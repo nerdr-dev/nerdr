@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"slices"
 	"strings"
 	"syscall"
 	"testing"
@@ -194,6 +195,18 @@ func TestFullRingNeverHoldsAProgramUp(t *testing.T) {
 			t.Fatal(err)
 		}
 		within(t, 20*time.Second, "a program no one reads", func() { <-p.exited })
+		// Its exit can come before the holder has drained the pipe: read
+		// only once all of it, "end" last, is in the ring, or the rest
+		// still coming in is read on top of the ring.
+		within(t, 20*time.Second, "all its output", func() {
+			for {
+				progs, _ := cl.List()
+				if i := slices.IndexFunc(progs, func(g Prog) bool { return g.ID == p.id }); i >= 0 && progs[i].Pos >= 3_000_005 {
+					return
+				}
+				time.Sleep(10 * time.Millisecond)
+			}
+		})
 		got := readUntil(t, p, "end")
 		if p.Lost() < 2_000_000 {
 			t.Errorf("pty %v: lost %d bytes, want most of 3 MB", pty, p.Lost())
