@@ -1,0 +1,656 @@
+---
+import '../styles/home.css';
+import { Image } from 'astro:assets';
+import waitingScreen from '../assets/waiting.png';
+import waitingList from '../assets/waiting-list.png';
+import HeroStage from '../components/home/HeroStage.astro';
+import WorktreesShowcase from '../components/home/WorktreesShowcase.astro';
+import ReviewShowcase from '../components/home/ReviewShowcase.astro';
+import AnywhereShowcase from '../components/home/AnywhereShowcase.astro';
+
+const base = import.meta.env.BASE_URL.replace(/\/?$/, '/');
+const title = 'nerdr — A team of coding agents, each in its own Git worktree';
+const description =
+	'Run a team of coding agents in their own Git worktrees across one or more repositories. Track progress, answer questions and review changes in one terminal app for Linux and macOS.';
+---
+
+<!doctype html>
+<html lang="en" data-theme="dark">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<title>{title}</title>
+		<meta name="description" content={description} />
+		<link rel="icon" href={`${base}favicon.svg`} type="image/svg+xml" />
+		<link rel="preconnect" href="https://fonts.googleapis.com" />
+		<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+		<link
+			href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
+			rel="stylesheet"
+		/>
+		<script is:inline>
+			(() => {
+				try {
+					const stored = localStorage.getItem('starlight-theme');
+					const theme = stored === 'light' || stored === 'dark' ? stored : 'dark';
+					document.documentElement.dataset.theme = theme;
+				} catch {
+					document.documentElement.dataset.theme = 'dark';
+				}
+			})();
+		</script>
+	</head>
+
+	<body data-pagefind-ignore>
+		<!-- Sticky Nav -->
+		<nav class="site-nav" aria-label="Primary">
+			<div class="container nav-inner">
+				<a class="brand" href="./">
+					<svg viewBox="0 0 256 256" aria-hidden="true">
+						<rect width="256" height="256" rx="56" fill="#0d1117" />
+						<path d="M44 118 L22 104 M212 118 L234 104" stroke="#e6edf3" stroke-width="12" stroke-linecap="round" fill="none" />
+						<path d="M118 124 Q128 112 138 124" stroke="#e6edf3" stroke-width="12" stroke-linecap="round" fill="none" />
+						<circle cx="82" cy="132" r="38" fill="#e3b341" stroke="#e6edf3" stroke-width="12" />
+						<circle cx="174" cy="132" r="38" fill="#3fb950" stroke="#e6edf3" stroke-width="12" />
+						<path d="M64 118 Q70 106 82 104 M156 118 Q162 106 174 104" stroke="#ffffff" stroke-opacity="0.75" stroke-width="7" stroke-linecap="round" fill="none" />
+					</svg>
+					<span>nerdr</span>
+				</a>
+
+				<div class="nav-links">
+					<a href="#worktrees">Worktrees</a>
+					<a href="#progress">Progress</a>
+					<a href="#review">Review</a>
+					<a href="#anywhere">Anywhere</a>
+					<a href="start/about/">Docs</a>
+					<a href="api/overview/">API</a>
+				</div>
+
+				<div class="nav-actions">
+					<button type="button" class="icon-btn" data-theme-toggle aria-label="Toggle light and dark theme" title="Toggle theme">
+						<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+							<circle cx="12" cy="12" r="4" />
+							<path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />
+						</svg>
+					</button>
+					<a class="nav-gh" href="https://github.com/nerdr-dev/nerdr">GitHub ↗</a>
+					<a class="btn-primary" href="start/install/">Get started</a>
+				</div>
+			</div>
+		</nav>
+
+		<main>
+			<!-- Hero -->
+			<header class="hero-wrap">
+				<div class="hero-bg" aria-hidden="true"></div>
+				<div class="container hero-inner">
+					<div class="hero-pill mono">
+						<span class="l-dot is-working" aria-hidden="true"></span>
+						<span class="l-dot is-input" aria-hidden="true"></span>
+						<span class="l-dot is-done" aria-hidden="true"></span>
+						<span>Linux &amp; macOS · Single binary · Apache 2.0</span>
+					</div>
+
+					<h1 class="hero-title">
+						A team of agents.<br />
+						One terminal.<br />
+						<em>You stay in charge.</em>
+					</h1>
+
+					<p class="hero-lede">
+						Run a team of coding agents in their own Git worktrees across one or more repositories. Track their progress, answer their questions and review their work, all in one terminal.
+					</p>
+
+					<!-- One-line Install Widget -->
+					<div class="install-widget" data-install-widget>
+						<div class="install-methods">
+							<div class="install-tabs" role="tablist" aria-label="Install method">
+								<button type="button" role="tab" aria-selected="true" class="inst-tab is-active mono" data-inst="curl">curl</button>
+								<button type="button" role="tab" aria-selected="false" class="inst-tab mono" data-inst="brew">Homebrew</button>
+								<button type="button" role="tab" aria-selected="false" class="inst-tab mono" data-inst="go">Go</button>
+							</div>
+							<span class="install-meta mono">Git 2.31+ · agent on PATH · gh optional for GitHub</span>
+						</div>
+						<div class="install-cmd-row">
+							<code class="mono"><span class="prompt">$</span><span data-inst-cmd>curl -fsSL https://nerdr.app/install.sh | sh</span></code>
+							<button type="button" class="copy-btn mono" data-copy-btn>Copy</button>
+						</div>
+					</div>
+
+					<p class="launch-hint">Run <code>nerdr</code> in the folder that holds your repositories. Your main checkout stays untouched. Type to talk to the agent, or press <kbd>ctrl+q ?</kbd> for nerdr commands.</p>
+
+					<div class="hero-links">
+						<a class="link-strong" href="start/quick-start/">Quick start in 10 minutes →</a>
+						<span>·</span>
+						<a href="start/about/">What is nerdr?</a>
+						<span>·</span>
+						<a href="start/install/">All install options</a>
+						<span>·</span>
+						<a href="https://github.com/nerdr-dev/nerdr">GitHub ↗</a>
+					</div>
+
+					<!-- Real Recordings & Screenshots Switcher -->
+					<HeroStage />
+				</div>
+			</header>
+
+			<!-- Supported Agents Strip -->
+			<section class="agents-strip" aria-label="Supported coding agents">
+				<div class="container agents-strip-inner">
+					<span class="agents-label">Use your agents’ existing sign-ins and settings. No separate nerdr account or API key is required.</span>
+					<div class="agent-pills">
+						<a class="agent-pill" href="configure/agents/">Claude Code <code>claude</code></a>
+						<a class="agent-pill" href="configure/agents/">OpenAI Codex <code>codex</code></a>
+						<a class="agent-pill" href="configure/agents/">GitHub Copilot <code>copilot</code></a>
+						<a class="agent-pill" href="configure/agents/">opencode <code>opencode</code></a>
+						<a class="agent-pill" href="configure/agents/">Cursor CLI <code>cursor-agent</code></a>
+						<a class="agent-pill" href="configure/agents/">Gemini CLI <code>gemini</code></a>
+						<a class="agent-pill" href="configure/agents/">Antigravity <code>agy</code></a>
+						<a class="agent-pill" href="configure/agents/">Grok Build <code>grok</code></a>
+						<a class="agent-pill is-more" href="configure/agents/">+ custom agents &amp; sandboxes →</a>
+					</div>
+				</div>
+			</section>
+
+			<!-- PILLAR 01: Isolation & Worktrees -->
+			<section class="pillar" id="worktrees">
+				<div class="container pillar-grid">
+					<div class="pillar-copy">
+						<div class="pillar-eyebrow mono">01 / One task, one tab</div>
+						<h2 class="pillar-title">Every task gets its own branch, worktrees, and ports.</h2>
+						<p class="pillar-body">
+							Two agents in the same checkout overwrite each other. nerdr starts each task on a fresh branch from <code>main</code> with its own Git worktree in every repository the task touches — such as a backend and a frontend — while your main checkout stays yours.
+						</p>
+						<ul class="pillar-points">
+							<li><strong>Start from anywhere:</strong> <code>main</code>, a GitHub issue (type <code>#123</code>), an open pull request, or stacked on another tab's branch.</li>
+							<li><strong>Dedicated ports:</strong> start each dev server on its tab’s <code>NERDR_PORT</code> to run previews side by side.</li>
+							<li><strong>Clean exit:</strong> close a merged tab to remove its worktrees and branch. nerdr asks for confirmation if changes are uncommitted or unpushed.</li>
+						</ul>
+						<div class="deep-links">
+							<a href="use/tabs/">Tabs &amp; worktrees →</a>
+							<a href="use/workbench/">The workbench →</a>
+						</div>
+					</div>
+					<div class="pillar-visual">
+						<WorktreesShowcase />
+					</div>
+				</div>
+			</section>
+
+			<!-- PILLAR 02: Progress -->
+			<section class="pillar is-reversed" id="progress">
+				<div class="container pillar-grid">
+					<div class="pillar-copy">
+						<div class="pillar-eyebrow mono">02 / Progress</div>
+						<h2 class="pillar-title">See who needs you.</h2>
+						<p class="pillar-body">
+							Every tab has a status light. Open the waiting list with <kbd>ctrl+q w</kbd>, or jump to the next tab with <kbd>ctrl+q n</kbd>. Answer agents with questions first, then work through the finished tasks one by one.
+						</p>
+						<ul class="pillar-points">
+							<li>Read the summary above each agent to see what it was asked to do and where it is now.</li>
+							<li>Check the badges for changed lines, pull requests, CI status, and files that two tabs both change.</li>
+							<li>Get notifications on your desktop or phone when an agent needs you.</li>
+						</ul>
+						<div class="deep-links"><a href="use/progress/">Progress and notifications →</a></div>
+					</div>
+					<div class="pillar-visual progress-figure">
+						<div class="lights">
+							<div class="orb working"><i></i><b>working</b></div>
+							<div class="orb background" title="The agent has finished its turn and a background process is still running"><i></i><b>background</b></div>
+							<div class="orb input"><i></i><b>needs you</b></div>
+							<div class="orb done"><i></i><b>done</b></div>
+							<div class="orb seen"><i></i><b>seen / idle</b></div>
+						</div>
+						<div class="window shot-crop">
+							<button type="button" class="zoom-trigger" data-zoom-trigger data-zoom-src={waitingScreen.src} data-zoom-alt="Full nerdr window with the waiting list, tab badges and agent status" aria-label="Enlarge the full waiting list screenshot">
+								<Image src={waitingList} alt="The waiting list: fix-cart-rounding in shop-api needs input and has waited 21 seconds; two agents are working" widths={[700, 1100, 1600]} sizes="(min-width: 62rem) 36rem, 100vw" />
+							</button>
+						</div>
+						<div class="badges">
+							<span><code class="green">+98-4</code>lines changed</span>
+							<span><code><b class="blue">#12</b><b class="green">✓</b></code>PR, CI passing</span>
+							<span><code class="purple">✓merged</code>ready to close</span>
+							<span><code class="yellow">⚠</code>files another tab changes too</span>
+							<span><code class="cyan">✉2</code>queued follow-ups (F3)</span>
+						</div>
+					</div>
+				</div>
+			</section>
+
+			<!-- PILLAR 03: Multi-Agent Code Review & Diffs -->
+			<section class="pillar" id="review">
+				<div class="container pillar-grid">
+					<div class="pillar-copy">
+						<div class="pillar-eyebrow mono">03 / Review</div>
+						<h2 class="pillar-title">Review before you merge.</h2>
+						<p class="pillar-body">
+							The changes sit beside the agent, word by word, sorted with the agent's notes on why. Ask for a guided walkthrough, or let a second agent review the work and send its findings back, round after round.
+						</p>
+						<div class="deep-links">
+							<a href="use/code-review/">Code review loop →</a>
+							<a href="panel/code-changes/">Code changes &amp; walkthroughs →</a>
+							<a href="panel/github/">GitHub PRs &amp; CI →</a>
+						</div>
+					</div>
+					<div class="pillar-visual">
+						<ReviewShowcase />
+					</div>
+					<ol class="review-loop" aria-label="From the agent's change to a merged pull request">
+						<li><span class="step">1</span><b>The agent writes</b><span>on its own branch</span></li>
+						<li class="accent"><span class="step">2</span><b>A second agent reviews</b><span class="mono yellow">codex: 2 findings (1 high, 1 low)</span></li>
+						<li><span class="step">3</span><b>Findings go back</b><span>the agent fixes · round 2 of 2</span></li>
+						<li><span class="step">4</span><b>You read the diff</b><span>with notes or a walkthrough · <kbd>F1</kbd></span></li>
+						<li><span class="step">5</span><b>Pull request</b><span class="mono"><b class="blue">#47</b> <b class="green">✓ CI</b> · <kbd>F2</kbd></span></li>
+						<li class="last"><span class="step">✓</span><b>Merged</b><span>close the tab: worktree and branch go too</span></li>
+					</ol>
+				</div>
+			</section>
+
+			<!-- PILLAR 04: Persistent Core, SSH Servers & Mobile -->
+			<section class="pillar is-reversed" id="anywhere">
+				<div class="container pillar-grid">
+					<div class="pillar-copy">
+						<div class="pillar-eyebrow mono">04 / Persistent sessions</div>
+						<h2 class="pillar-title">Your laptop, your servers, and your phone — in one flow.</h2>
+						<p class="pillar-body">
+							The TUI you see is just a client. Your agents live in nerdr's background core: close the window or drop SSH and every agent keeps working. Add remote servers over SSH to manage every machine in one tab list.
+						</p>
+						<ul class="pillar-points">
+							<li><strong>Move a live tab between machines:</strong> press <kbd>ctrl+q a m</kbd> to pack the branch, uncommitted changes, and full conversation handoff to a server or back.</li>
+							<li><strong>Answer from your phone:</strong> install the <strong>nerdr-mobile</strong> companion app and connector to see which agents wait for you, read what they ask, reply, and kick off new tabs away from your desk.</li>
+							<li><strong>SSH access:</strong> connect to remote machines over existing SSH access without opening another firewall port.</li>
+						</ul>
+						<div class="deep-links">
+							<a href="use/remote/">Other machines &amp; moving tabs →</a>
+							<a href="start/install/#on-your-phone">On your phone →</a>
+							<a href="reference/how-it-works/">How the core works →</a>
+						</div>
+					</div>
+					<div class="pillar-visual">
+						<AnywhereShowcase />
+					</div>
+				</div>
+			</section>
+
+			<!-- Two More Real Recordings: Agents Together & Plugins -->
+			<section class="clips-band" id="in-action">
+				<div class="container">
+					<div class="section-head">
+						<h2>Agents working together, and your own scripts as plugins</h2>
+						<p>
+							Two more unedited recordings showing how agents coordinate inside a tab and run your custom project tooling.
+						</p>
+					</div>
+
+					<div class="clips-grid">
+						<div class="clip-card">
+							<div class="clip-bar mono">
+								<span><strong>Agents messaging each other</strong> · <code>nerdr send</code></span>
+								<a href="use/agents-together/">Read more →</a>
+							</div>
+							<video
+								autoplay
+								loop
+								muted
+								playsinline
+								controls
+								aria-label="Claude and Codex play chess in one tab, sending moves with nerdr send, beside a terminal with the board"
+							>
+								<source src={`${base}chess.webm`} type="video/webm" />
+								<source src={`${base}chess.mp4`} type="video/mp4" />
+							</video>
+							<p class="clip-caption">
+								Claude opens a board in a terminal pane, spawns Codex beside it, and the two pass moves back and forth with <code>nerdr send</code>. A frontend agent can use the same command to ask a backend agent about an API change.
+							</p>
+						</div>
+
+						<div class="clip-card">
+							<div class="clip-bar mono">
+								<span><strong>Custom scripts as plugins</strong> · <kbd>ctrl+q t p</kbd></span>
+								<a href="configure/plugins/">Read more →</a>
+							</div>
+							<video
+								autoplay
+								loop
+								muted
+								playsinline
+								controls
+								aria-label="Running a custom plugin in a nerdr pane with parameters"
+							>
+								<source src={`${base}plugins.webm`} type="video/webm" />
+								<source src={`${base}plugins.mp4`} type="video/mp4" />
+							</video>
+							<p class="clip-caption">
+								Wrap Docker rebuilds, database seeds, or preview deploys as plugins that agents invoke with parameters or you run directly in a pane.
+							</p>
+						</div>
+					</div>
+				</div>
+			</section>
+
+			<!-- Complete Capabilities Bento -->
+			<section class="bento-band" id="more">
+				<div class="container">
+					<div class="section-head">
+						<h2>Everything else around the agent, built in</h2>
+						<p>
+							From team orchestration and GitHub workflows to custom scripts and a programmable API — without leaving your terminal.
+						</p>
+					</div>
+
+					<div class="bento-grid">
+						<a class="bento-card" href="use/agents-together/">
+							<span class="bento-kicker mono">ORCHESTRATION</span>
+							<h3>Agents working together</h3>
+							<p>Agents message each other with <code>nerdr send</code>, spawn helper agents in sibling panes, hand off context when you switch agents, and split work into new tabs.</p>
+							<span class="bento-more">Agents together →</span>
+						</a>
+
+						<a class="bento-card" href="panel/overview/">
+							<span class="bento-kicker mono">F1 – F5</span>
+							<h3>The review panel</h3>
+							<p>Read code changes in a dialog or docked pane (F1). Open dialogs for pull requests and CI (F2), follow-up tasks (F3), installed skills (F4), or nerdr’s status messages (F5).</p>
+							<span class="bento-more">Explore the panel →</span>
+						</a>
+
+						<a class="bento-card" href="panel/github/">
+							<span class="bento-kicker mono">TASK TO MERGE</span>
+							<h3>GitHub &amp; CI without context switching</h3>
+							<p>Commit, push, open pull requests, and hand review comments or failing CI logs straight back to the agent in a single keypress.</p>
+							<span class="bento-more">GitHub workflow →</span>
+						</a>
+
+						<a class="bento-card" href="panel/tasks/">
+							<h3>Queue a follow-up</h3>
+							<p>Capture the next task while the agent is working. Open F3 to review the queue.</p>
+							<span class="bento-more">Task queue →</span>
+						</a>
+
+						<a class="bento-card" href="api/overview/">
+							<span class="bento-kicker mono">EXTENSIBLE</span>
+							<h3>Build on nerdr's API</h3>
+							<p>Follow live agent state and talk to any tab from your own scripts or programs: custom notifications, a chat bot, or a status dashboard.</p>
+							<span class="bento-more">API overview →</span>
+						</a>
+
+						<a class="bento-card" href="configure/keyboard/">
+							<span class="bento-kicker mono">ERGONOMICS</span>
+							<h3>Keyboard and mouse, your way</h3>
+							<p>Everything you type goes straight to the agent. Prefix with <kbd>ctrl+q</kbd> for any nerdr command (<kbd>ctrl+q ?</kbd> searches them all), or click directly with the mouse.</p>
+							<span class="bento-more">Keyboard &amp; mouse →</span>
+						</a>
+					</div>
+				</div>
+			</section>
+
+			<!-- Structured Documentation Map -->
+			<section class="docs-map-band" id="docs">
+				<div class="container">
+					<div class="section-head">
+						<h2>Go deeper in the documentation</h2>
+						<p>Jump straight to installation, a ten-minute walkthrough, or any reference guide.</p>
+					</div>
+
+					<div class="docs-map-grid">
+						<div class="docs-col">
+							<div class="docs-col-head mono">Start here</div>
+							<ul class="docs-list">
+								<li>
+									<a href="start/install/">
+										<strong>Install nerdr <span>→</span></strong>
+										<small>Install script, Homebrew, Go, or build from source — plus nerdr-mobile.</small>
+									</a>
+								</li>
+								<li>
+									<a href="start/quick-start/">
+										<strong>Quick start <span>→</span></strong>
+										<small>From your first tab to a reviewed and merged pull request in ten minutes.</small>
+									</a>
+								</li>
+								<li>
+									<a href="start/about/">
+										<strong>About nerdr <span>→</span></strong>
+										<small>Why nerdr exists, supported agents, and how it fits together.</small>
+									</a>
+								</li>
+								<li>
+									<a href="start/concepts/">
+										<strong>Concepts <span>→</span></strong>
+										<small>The screen layout, the background core, worktrees, panes, and lights.</small>
+									</a>
+								</li>
+							</ul>
+						</div>
+
+						<div class="docs-col">
+							<div class="docs-col-head mono">Daily workflow</div>
+							<ul class="docs-list">
+								<li>
+									<a href="use/tabs/">
+										<strong>Tabs, branches &amp; worktrees <span>→</span></strong>
+										<small>Multi-repo tabs, .nerdr.toml setup, port ranges, and stacked branches.</small>
+									</a>
+								</li>
+								<li>
+									<a href="use/workbench/">
+										<strong>The workbench <span>→</span></strong>
+										<small>Terminals, second agents, status recaps, and switching agents mid-task.</small>
+									</a>
+								</li>
+								<li>
+									<a href="use/code-review/">
+										<strong>Code review <span>→</span></strong>
+										<small>Automated multi-round reviews with one or several reviewer agents.</small>
+									</a>
+								</li>
+								<li>
+									<a href="use/remote/">
+										<strong>Other machines <span>→</span></strong>
+										<small>SSH servers in one sidebar, moving live tabs, and persistent sessions.</small>
+									</a>
+								</li>
+							</ul>
+						</div>
+
+						<div class="docs-col">
+							<div class="docs-col-head mono">Configure &amp; build</div>
+							<ul class="docs-list">
+								<li>
+									<a href="configure/agents/">
+										<strong>Agents &amp; sandboxes <span>→</span></strong>
+										<small>Custom flags, wrappers, sandboxes, and adding new agent CLIs.</small>
+									</a>
+								</li>
+								<li>
+									<a href="configure/configuration/">
+										<strong>Configuration <span>→</span></strong>
+										<small>All settings in config.toml, per-machine rules, and defaults.</small>
+									</a>
+								</li>
+								<li>
+									<a href="api/overview/">
+										<strong>Build on nerdr (API) <span>→</span></strong>
+										<small>Connect over socket or SSH, stream events, and send requests.</small>
+									</a>
+								</li>
+								<li>
+									<a href="reference/security/">
+										<strong>Security &amp; reference <span>→</span></strong>
+										<small>Sandboxing model, SSH boundaries, agent commands, and troubleshooting.</small>
+									</a>
+								</li>
+							</ul>
+						</div>
+					</div>
+				</div>
+			</section>
+
+			<!-- Closing Install CTA -->
+			<section class="cta-band">
+				<div class="container">
+					<h2>Give every task its own branch — and its own team.</h2>
+					<p>
+						Install the single static binary, start it in the folder holding your repositories, and keep using the agents you already know.
+					</p>
+
+					<div class="install-widget" data-install-widget>
+						<div class="install-methods">
+							<div class="install-tabs" role="tablist" aria-label="Install method">
+								<button type="button" role="tab" aria-selected="true" class="inst-tab is-active mono" data-inst="curl">curl</button>
+								<button type="button" role="tab" aria-selected="false" class="inst-tab mono" data-inst="brew">Homebrew</button>
+								<button type="button" role="tab" aria-selected="false" class="inst-tab mono" data-inst="go">Go</button>
+							</div>
+							<span class="install-meta mono">Apache 2.0 · Linux &amp; macOS</span>
+						</div>
+						<div class="install-cmd-row">
+							<code class="mono"><span class="prompt">$</span><span data-inst-cmd>curl -fsSL https://nerdr.app/install.sh | sh</span></code>
+							<button type="button" class="copy-btn mono" data-copy-btn>Copy</button>
+						</div>
+					</div>
+
+					<p class="launch-hint mono">
+						Then run <code>cd ~/develop &amp;&amp; nerdr</code> · press <code>ctrl+q ?</code> to find any command
+					</p>
+				</div>
+			</section>
+		</main>
+
+		<!-- Footer -->
+		<footer class="site-footer">
+			<div class="container footer-inner">
+				<div class="footer-brand">
+					<svg viewBox="0 0 256 256" aria-hidden="true">
+						<rect width="256" height="256" rx="56" fill="#0d1117" />
+						<path d="M44 118 L22 104 M212 118 L234 104" stroke="#e6edf3" stroke-width="12" stroke-linecap="round" fill="none" />
+						<path d="M118 124 Q128 112 138 124" stroke="#e6edf3" stroke-width="12" stroke-linecap="round" fill="none" />
+						<circle cx="82" cy="132" r="38" fill="#e3b341" stroke="#e6edf3" stroke-width="12" />
+						<circle cx="174" cy="132" r="38" fill="#3fb950" stroke="#e6edf3" stroke-width="12" />
+					</svg>
+					<span>nerdr · Open source under Apache 2.0 · Inspired by <a href="https://herdr.dev" style="text-decoration:underline">herdr</a></span>
+				</div>
+				<div class="footer-links">
+					<a href="start/about/">Docs</a>
+					<a href="start/install/">Install</a>
+					<a href="start/install/#on-your-phone">Mobile</a>
+					<a href="reference/security/">Security</a>
+					<a href="https://github.com/nerdr-dev/nerdr">GitHub</a>
+					<a href="mailto:contact@nerdr.app">contact@nerdr.app</a>
+				</div>
+			</div>
+		</footer>
+
+		<!-- Screenshot Lightbox -->
+		<dialog class="lightbox" data-lightbox aria-label="Enlarged screenshot">
+			<div class="lightbox-inner">
+				<div class="lightbox-bar mono">
+					<span data-lightbox-alt></span>
+					<button type="button" class="lightbox-close mono" data-lightbox-close>Close · Esc</button>
+				</div>
+				<img src="" alt="" data-lightbox-img />
+			</div>
+		</dialog>
+
+		<script is:inline>
+			(() => {
+				// 1. Theme toggle synced with Starlight's localStorage key
+				const themeBtn = document.querySelector('[data-theme-toggle]');
+				themeBtn?.addEventListener('click', () => {
+					const next = document.documentElement.dataset.theme === 'light' ? 'dark' : 'light';
+					document.documentElement.dataset.theme = next;
+					try {
+						localStorage.setItem('starlight-theme', next);
+					} catch {}
+				});
+
+				// 2. Install command switcher + copy buttons
+				const COMMANDS = {
+					curl: 'curl -fsSL https://nerdr.app/install.sh | sh',
+					brew: 'brew install nerdr-dev/tap/nerdr',
+					go: 'go install github.com/nerdr-dev/nerdr/cmd/nerdr@latest',
+				};
+				document.querySelectorAll('[data-install-widget]').forEach((widget) => {
+					const cmdEl = widget.querySelector('[data-inst-cmd]');
+					const copyBtn = widget.querySelector('[data-copy-btn]');
+					const meta = widget.querySelector('.install-meta');
+					const defaultMeta = meta.textContent;
+					const tabs = widget.querySelectorAll('[data-inst]');
+					tabs.forEach((tab) => {
+						tab.addEventListener('click', () => {
+							const key = tab.getAttribute('data-inst');
+							tabs.forEach((t) => {
+								const active = t === tab;
+								t.classList.toggle('is-active', active);
+								t.setAttribute('aria-selected', String(active));
+							});
+							meta.textContent = key === 'go' ? defaultMeta + ' · Go 1.27+' : defaultMeta;
+							copyBtn.textContent = 'Copy';
+							if (cmdEl && key && COMMANDS[key]) cmdEl.textContent = COMMANDS[key];
+						});
+					});
+					copyBtn?.addEventListener('click', async () => {
+						const text = cmdEl?.textContent || '';
+						try {
+							await navigator.clipboard.writeText(text);
+							copyBtn.textContent = 'Copied ✓';
+							copyBtn.classList.add('is-copied');
+							setTimeout(() => {
+								copyBtn.textContent = 'Copy';
+								copyBtn.classList.remove('is-copied');
+							}, 1800);
+						} catch {
+							const range = document.createRange();
+							range.selectNodeContents(cmdEl);
+							const selection = window.getSelection();
+							selection.removeAllRanges();
+							selection.addRange(range);
+							copyBtn.textContent = 'Selected · copy manually';
+						}
+					});
+				});
+
+				// 3. Unified media switchers (Hero stage + Pillars 1–3)
+				document.querySelectorAll('[data-media-switcher]').forEach((switcher) => {
+					const tabs = switcher.querySelectorAll('[data-ms-tab]');
+					const panels = switcher.querySelectorAll('[data-ms-panel]');
+					tabs.forEach((tab) => {
+						tab.addEventListener('click', () => {
+							const id = tab.getAttribute('data-ms-tab');
+							tabs.forEach((t) => {
+								const active = t === tab;
+								t.classList.toggle('is-active', active);
+								t.setAttribute('aria-selected', String(active));
+							});
+							panels.forEach((p) => {
+								const active = p.getAttribute('data-ms-panel') === id;
+								p.classList.toggle('is-active', active);
+								p.hidden = !active;
+							});
+						});
+					});
+				});
+
+				// 4. Screenshot zoom lightbox
+				const dialog = document.querySelector('[data-lightbox]');
+				const lbImg = dialog?.querySelector('[data-lightbox-img]');
+				const lbAlt = dialog?.querySelector('[data-lightbox-alt]');
+				const lbClose = dialog?.querySelector('[data-lightbox-close]');
+
+				document.querySelectorAll('[data-zoom-trigger]').forEach((btn) => {
+					btn.addEventListener('click', () => {
+						const img = btn.querySelector('img');
+						if (!dialog || !lbImg || !img) return;
+						lbImg.src = btn.dataset.zoomSrc || img.currentSrc || img.src;
+						lbImg.alt = btn.dataset.zoomAlt || img.alt;
+						if (lbAlt) lbAlt.textContent = lbImg.alt;
+						dialog.showModal();
+					});
+				});
+
+				lbClose?.addEventListener('click', () => dialog?.close());
+				dialog?.addEventListener('click', (e) => {
+					if (e.target === dialog) dialog.close();
+				});
+			})();
+		</script>
+	</body>
+</html>

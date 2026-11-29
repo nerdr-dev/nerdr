@@ -1,0 +1,104 @@
+---
+// Pillar 02 Showcase: 100% real screenshots of the multi-agent review loop,
+// explained word-level diffs in F1, guided walkthroughs, and GitHub PRs in F2.
+import { Image } from 'astro:assets';
+import agentReviewImg from '../../assets/agent-review.png';
+import reviewSentImg from '../../assets/review-sent.png';
+import findingsImg from '../../assets/findings.png';
+import walkthroughImg from '../../assets/walkthrough.png';
+import myPrsImg from '../../assets/my-prs.png';
+---
+
+<div class="showcase-card" data-media-switcher>
+	<div class="showcase-tabs" role="tablist" aria-label="Code review screenshots">
+		<button type="button" role="tab" aria-selected="true" class="sc-tab is-active mono" data-ms-tab="review">
+			1 · Review
+		</button>
+		<button type="button" role="tab" aria-selected="false" class="sc-tab mono" data-ms-tab="sent">
+			2 · Findings sent
+		</button>
+		<button type="button" role="tab" aria-selected="false" class="sc-tab mono" data-ms-tab="diff">
+			3 · Diff (F1)
+		</button>
+		<button type="button" role="tab" aria-selected="false" class="sc-tab mono" data-ms-tab="walkthrough">
+			4 · Walkthrough
+		</button>
+		<button type="button" role="tab" aria-selected="false" class="sc-tab mono" data-ms-tab="prs">
+			5 · PRs (F2)
+		</button>
+	</div>
+
+	<div class="real-shot-panel is-active" data-ms-panel="review" role="tabpanel">
+		<button type="button" class="zoom-trigger" data-zoom-trigger aria-label="Enlarge agent review screenshot">
+			<Image
+				src={agentReviewImg}
+				alt="Codex reviewing Claude's rate-limit work in a pane beside it, finding two issues and asking whether to send them now"
+				widths={[720, 1280]}
+				sizes="(max-width: 960px) 100vw, 680px"
+			/>
+		</button>
+		<div class="real-shot-caption">
+			<span><strong>Fresh-eyes review:</strong> Codex reviews Claude's change in another pane without its conversation, flags 2 findings, and asks whether to send them now or queue them in F3.</span>
+			<kbd>ctrl+q t r</kbd>
+		</div>
+	</div>
+
+	<div class="real-shot-panel" data-ms-panel="sent" role="tabpanel" hidden>
+		<button type="button" class="zoom-trigger" data-zoom-trigger aria-label="Enlarge findings sent to Claude screenshot">
+			<Image
+				src={reviewSentImg}
+				alt="Codex's numbered findings delivered straight into Claude's pane while Codex waits to check round 2"
+				widths={[720, 1280]}
+				sizes="(max-width: 960px) 100vw, 680px"
+			/>
+		</button>
+		<div class="real-shot-caption">
+			<span><strong>Round after round:</strong> Findings land directly in Claude's input with file and line anchors. Once Claude fixes them, Codex checks the diff again.</span>
+		</div>
+	</div>
+
+	<div class="real-shot-panel" data-ms-panel="diff" role="tabpanel" hidden>
+		<button type="button" class="zoom-trigger" data-zoom-trigger aria-label="Enlarge F1 diff with findings and notes screenshot">
+			<Image
+				src={findingsImg}
+				alt="F1 code changes showing files in reading order beside a newly added file with Codex's high finding and Claude's inline notes"
+				widths={[720, 1280]}
+				sizes="(max-width: 960px) 100vw, 680px"
+			/>
+		</button>
+		<div class="real-shot-caption">
+			<span><strong>Inline notes &amp; findings (F1):</strong> Read files in suggested order alongside Codex's <code>⚑ high</code> findings, Claude's <code>✎</code> notes on why, and your own line comments.</span>
+			<kbd>F1</kbd>
+		</div>
+	</div>
+
+	<div class="real-shot-panel" data-ms-panel="walkthrough" role="tabpanel" hidden>
+		<button type="button" class="zoom-trigger" data-zoom-trigger aria-label="Enlarge guided walkthrough screenshot">
+			<Image
+				src={walkthroughImg}
+				alt="Guided walkthrough page in browser with summary cards, step graph, and annotated code hunks"
+				widths={[720, 1280]}
+				sizes="(max-width: 960px) 100vw, 680px"
+			/>
+		</button>
+		<div class="real-shot-caption">
+			<span><strong>Guided walkthrough:</strong> A local, offline browser tour grouped by what each step does — drawn live from Git with risk callouts.</span>
+			<kbd>F1 → g</kbd>
+		</div>
+	</div>
+
+	<div class="real-shot-panel" data-ms-panel="prs" role="tabpanel" hidden>
+		<button type="button" class="zoom-trigger" data-zoom-trigger aria-label="Enlarge GitHub PRs screenshot">
+			<Image
+				src={myPrsImg}
+				alt="F2 GitHub panel showing open pull requests across repos with review status, CI status, and fix-CI shortcut"
+				widths={[720, 1280]}
+				sizes="(max-width: 960px) 100vw, 680px"
+			/>
+		</button>
+		<div class="real-shot-caption">
+			<span><strong>Ship without leaving the terminal (F2):</strong> Commit, push, open pull requests, and send failing CI logs (<kbd>f</kbd>) or review comments (<kbd>a</kbd>) straight back to the agent.</span>
+			<kbd>F2</kbd>
+		</div>
+	</div>
+</div>

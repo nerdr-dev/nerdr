@@ -1,0 +1,25 @@
+---
+const base = import.meta.env.BASE_URL.replace(/\/?$/, '/');
+---
+
+<div class="media-stage">
+	<div class="media-stage-viewport">
+		<!-- 1. Live recording -->
+		<div class="ms-panel is-active">
+			<video
+				autoplay
+				loop
+				muted
+				playsinline
+				controls
+				aria-label="A checkout audit finds three bugs. Claude creates a tab for each fix across local and remote worktrees. Codex requests changes to Claude’s VAT fix, and a terminal test shows the refund rounding error."
+			>
+				<source src={`${base}overview.webm`} type="video/webm" />
+				<source src={`${base}overview.mp4`} type="video/mp4" />
+			</video>
+			<div class="ms-caption">
+				<strong>Real session:</strong> Claude finds three checkout bugs. Claude splits the fixes into separate tabs — two on a remote machine. Codex reviews the VAT fix and requests a change, while a test in the next pane reproduces the refund rounding error.
+			</div>
+		</div>
+	</div>
+</div>

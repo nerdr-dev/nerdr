@@ -1,0 +1,127 @@
+---
+// Pillar 03 Showcase: Real recording of moving a live tab between machines (move.webm),
+// real Machines dialog screenshot (machines.png), and the real Machines.astro architecture SVG.
+import { Image } from 'astro:assets';
+import machinesImg from '../../assets/machines.png';
+import mobileHome from '../../assets/mobile-home.png';
+import mobileAgent from '../../assets/mobile-agent.png';
+import MachinesDiagram from '../diagrams/Machines.astro';
+
+const base = import.meta.env.BASE_URL.replace(/\/?$/, '/');
+---
+
+<div class="showcase-card" data-media-switcher>
+	<div class="showcase-tabs" role="tablist" aria-label="Multi-machine and persistence media">
+		<button type="button" role="tab" aria-selected="true" class="sc-tab is-active mono" data-ms-tab="move">
+			Move a live tab
+		</button>
+		<button type="button" role="tab" aria-selected="false" class="sc-tab mono" data-ms-tab="machines">
+			Machines dialog
+		</button>
+		<button type="button" role="tab" aria-selected="false" class="sc-tab mono" data-ms-tab="arch">
+			How SSH cores connect
+		</button>
+		<button type="button" role="tab" aria-selected="false" class="sc-tab mono" data-ms-tab="phone">
+			On your phone
+		</button>
+	</div>
+
+	<div class="real-shot-panel is-active" data-ms-panel="move" role="tabpanel">
+		<div class="real-video-wrap">
+			<video
+				autoplay
+				loop
+				muted
+				playsinline
+				controls
+				aria-label="Moving rate-limit to box: the confirmation lists what goes and what stays, Claude writes a handoff, and the tab opens on box with its changes and conversation"
+			>
+				<source src={`${base}move.webm`} type="video/webm" />
+				<source src={`${base}move.mp4`} type="video/mp4" />
+			</video>
+		</div>
+		<div class="real-shot-caption">
+			<span><strong>Real recording:</strong> Moving <code>rate-limit</code> to <code>box</code> — nerdr packs the branch, uncommitted changes, and conversation handoff over SSH and resumes on the server.</span>
+			<kbd>ctrl+q a m</kbd>
+		</div>
+	</div>
+
+	<div class="real-shot-panel" data-ms-panel="machines" role="tabpanel" hidden>
+		<button type="button" class="zoom-trigger" data-zoom-trigger aria-label="Enlarge Machines dialog screenshot">
+			<Image
+				src={machinesImg}
+				alt="The Machines dialog listing this machine and box connected, and gpu unavailable with its connection error"
+				widths={[720, 1280]}
+				sizes="(max-width: 960px) 100vw, 680px"
+			/>
+		</button>
+		<div class="real-shot-caption">
+			<span><strong>Every machine in one sidebar:</strong> Add, reconnect, or disconnect SSH servers from <code>ctrl+q d</code>. Disconnecting leaves their agents running.</span>
+			<kbd>ctrl+q d</kbd>
+		</div>
+	</div>
+
+	<div class="real-shot-panel" data-ms-panel="arch" role="tabpanel" hidden>
+		<div class="real-diagram-wrap">
+			<MachinesDiagram />
+		</div>
+		<div class="real-shot-caption">
+			<span><strong>Zero open ports:</strong> Your laptop's TUI connects over SSH to <code>nerdr bridge</code> on each server. Close nerdr or drop SSH and every core keeps running.</span>
+		</div>
+	</div>
+	<div class="real-shot-panel" data-ms-panel="phone" role="tabpanel" hidden>
+		<div class="phone-preview">
+			<div class="phones">
+					<button type="button" class="phone-shot" data-zoom-trigger data-zoom-src={mobileHome.src}><Image src={mobileHome} alt="nerdr-mobile's home screen: what needs you, with nerdr's question and Yes and No, then the tabs" widths={[300, 450]} sizes="10rem" /></button>
+					<button type="button" class="phone-shot back" data-zoom-trigger data-zoom-src={mobileAgent.src}><Image src={mobileAgent} alt="An agent in nerdr-mobile asking to run a command, with keys to answer it" widths={[300, 450]} sizes="10rem" /></button>
+				</div>
+		</div>
+		<div class="real-shot-caption">
+			<span>nerdr-mobile shows which agents wait, what they ask, and lets you answer. <a href="start/install/#on-your-phone">Setup guide →</a></span>
+		</div>
+	</div>
+</div>
+
+<style>
+.phone-preview {
+	display: grid;
+	place-items: center;
+	padding: 2rem 1rem;
+}
+.phones {
+	position: relative;
+	flex: none;
+	width: 14rem;
+	height: 17rem;
+}
+.phone-shot img { display: block; width: 100%; height: auto; }
+.phone-shot {
+	padding: 0;
+	overflow: hidden;
+	cursor: zoom-in;
+	position: absolute;
+	width: 8rem;
+	height: auto;
+	border-radius: 1.1rem;
+	border: 3px solid #3a3d55;
+	box-shadow: 0 30px 60px -25px #000d;
+	transition: transform 0.4s;
+}
+.phone-shot:not(.back) {
+	left: 0;
+	top: 0.5rem;
+	z-index: 1;
+	transform: rotate(-5deg);
+}
+.phone-shot.back {
+	right: 0;
+	top: 0;
+	transform: rotate(5deg);
+}
+.phone-preview:hover .phone-shot:not(.back) {
+	transform: rotate(-2deg) translateY(-4px);
+}
+.phone-preview:hover .phone-shot.back {
+	transform: rotate(2deg) translateY(-4px);
+}
+</style>
