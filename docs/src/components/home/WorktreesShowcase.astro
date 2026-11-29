@@ -1,0 +1,66 @@
+---
+// Pillar 01 Showcase: Real screenshots for multi-repo tabs,
+// splitting work (spinoff), and the per-tab workbench.
+import { Image } from 'astro:assets';
+import newTabImg from '../../assets/new-tab.png';
+import splitImg from '../../assets/split.png';
+import workbenchImg from '../../assets/workbench.png';
+---
+
+<div class="showcase-card" data-media-switcher>
+	<div class="showcase-tabs" role="tablist" aria-label="Tabs and worktrees screenshots">
+		<button type="button" role="tab" aria-selected="true" class="sc-tab is-active mono" data-ms-tab="newtab">
+			Multi-repo tab
+		</button>
+		<button type="button" role="tab" aria-selected="false" class="sc-tab mono" data-ms-tab="spinoff">
+			Spinoff split
+		</button>
+		<button type="button" role="tab" aria-selected="false" class="sc-tab mono" data-ms-tab="workbench">
+			Workbench
+		</button>
+	</div>
+
+	<div class="real-shot-panel is-active" data-ms-panel="newtab" role="tabpanel">
+		<button type="button" class="zoom-trigger" data-zoom-trigger aria-label="Enlarge new-tab dialog screenshot">
+			<Image
+				src={newTabImg}
+				alt="The new-tab dialog with machine selection above shop-api and web, both ticked for one multi-repo tab"
+				widths={[720, 1280]}
+				sizes="(max-width: 960px) 100vw, 680px"
+			/>
+		</button>
+		<div class="real-shot-caption">
+			<span><strong>One branch across multiple repos:</strong> Pick a machine, tick <code>shop-api</code> and <code>web</code> — nerdr creates isolated worktrees in both and assigns a dedicated port pool.</span>
+			<kbd>ctrl+q c</kbd>
+		</div>
+	</div>
+
+	<div class="real-shot-panel" data-ms-panel="spinoff" role="tabpanel" hidden>
+		<button type="button" class="zoom-trigger" data-zoom-trigger aria-label="Enlarge spinoff dialog screenshot">
+			<Image
+				src={splitImg}
+				alt="Spinoff dialog approving part 1 of 3 split into separate tabs with branch name, machine, repository, and agent picker"
+				widths={[720, 1280]}
+				sizes="(max-width: 960px) 100vw, 680px"
+			/>
+		</button>
+		<div class="real-shot-caption">
+			<span><strong>Split work into fresh tabs:</strong> Ask an agent to split its work into branches. Approve the branch name, machine, repos, and agent for each part.</span>
+		</div>
+	</div>
+
+	<div class="real-shot-panel" data-ms-panel="workbench" role="tabpanel" hidden>
+		<button type="button" class="zoom-trigger" data-zoom-trigger aria-label="Enlarge workbench screenshot">
+			<Image
+				src={workbenchImg}
+				alt="Workbench with 1:claude, a terminal running go test, and 2:codex side by side in the same worktree"
+				widths={[720, 1280]}
+				sizes="(max-width: 960px) 100vw, 680px"
+			/>
+		</button>
+		<div class="real-shot-caption">
+			<span><strong>Everything in one worktree:</strong> Open terminals, a second agent, code changes, or plugins right beside the tab's agent.</span>
+			<kbd>ctrl+q t</kbd>
+		</div>
+	</div>
+</div>

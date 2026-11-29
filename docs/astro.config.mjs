@@ -16,11 +16,31 @@ export default defineConfig({
 	integrations: [
 		starlight({
 			title: 'nerdr',
+			logo: {
+				src: './src/assets/nerdr-glasses.svg',
+				alt: 'nerdr',
+			},
 			description:
 				'Run a team of coding agents in their own Git worktrees across one or more repositories, and review their work in one terminal app.',
 			favicon: '/favicon.svg',
+			head: [
+				{
+					tag: 'link',
+					attrs: { rel: 'preconnect', href: 'https://fonts.googleapis.com' },
+				},
+				{
+					tag: 'link',
+					attrs: { rel: 'preconnect', href: 'https://fonts.gstatic.com', crossorigin: '' },
+				},
+				{
+					tag: 'link',
+					attrs: {
+						rel: 'stylesheet',
+						href: 'https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap',
+					},
+				},
+			],
 			customCss: ['./src/styles/nerdr.css'],
-			routeMiddleware: './src/routeData.ts',
 			social: [{ icon: 'github', label: 'GitHub', href: 'https://github.com/nerdr-dev/nerdr' }],
 			lastUpdated: true,
 			plugins: [starlightLinksValidator({ errorOnRelativeLinks: false })],
