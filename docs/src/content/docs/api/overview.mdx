@@ -1,6 +1,6 @@
 ---
 title: Build on nerdr
-description: nerdr's API lets your own programs see what the agents are doing and talk to them — a phone app, a notifier, a chat bot, a dashboard.
+description: nerdr's API lets your own programs see what the agents are doing and talk to them — a notifier, a chat bot, a dashboard.
 ---
 
 import { Aside, CardGrid, Card } from '@astrojs/starlight/components';
@@ -24,11 +24,6 @@ window open or closed. Several programs can be connected at once.
 		finishes. It takes ten lines of shell; see
 		[Examples](../examples/#notify-when-an-agent-needs-you).
 	</Card>
-	<Card title="A phone app" icon="phone">
-		A connector on your machine that serves a small web app: the
-		waiting list, an agent's screen, a box to reply. It can be reached
-		over Tailscale or another private network.
-	</Card>
 	<Card title="A chat bot" icon="comment">
 		Agents that ask something post to Slack or Matrix, and your reply
 		is typed in to the agent.
@@ -38,6 +33,9 @@ window open or closed. Several programs can be connected at once.
 		reports each tab's pull request and CI to a dashboard.
 	</Card>
 </CardGrid>
+
+For your phone, there is [nerdr-mobile](https://github.com/nerdr-dev/nerdr-mobile), built on this
+API: see [On your phone](../../start/install/#on-your-phone).
 
 ## How it works
 

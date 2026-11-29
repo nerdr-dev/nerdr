@@ -39,7 +39,7 @@ question.*
   seeding a database) that agents can run with parameters, or that you can
   run directly in a pane (`ctrl+q t p`). [Plugins →](https://nerdr.app/configure/plugins/)
 - **Build on it.** An API lets your own programs follow the agents and
-  talk to them: notifications, a phone app, a chat bot.
+  talk to them: notifications, a chat bot, a dashboard.
   [Build on nerdr →](https://nerdr.app/api/overview/)
 - **Close it, and the agents work on.** Closing nerdr, or losing the SSH
   connection, leaves the agents running; start nerdr again to see them.
@@ -49,6 +49,9 @@ question.*
   nerdr on other machines and shows their tabs with yours. A tab can move
   between machines with its branch, its uncommitted changes and its
   conversation. [Other machines →](https://nerdr.app/use/remote/#several-machines-in-one-nerdr)
+- **On your phone too.** With [nerdr-mobile](https://github.com/nerdr-dev/nerdr-mobile), see which
+  agents wait for you, read what they ask, answer them and start new
+  work, away from your desk. [Install →](https://nerdr.app/start/install/#on-your-phone)
 - **Keyboard and mouse.** Every command has a key after `ctrl+q`, and
   most can be clicked.
   [Keys →](https://nerdr.app/configure/keyboard/)
