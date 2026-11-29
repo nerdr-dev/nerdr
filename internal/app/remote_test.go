@@ -83,7 +83,9 @@ func remoteTUI(t *testing.T, argv ...string) (*Model, *core.Core, *core.Tab, cha
 // ok, drawing meanwhile.
 func pump(t *testing.T, m *Model, told chan any, what string, ok func(v string) bool) string {
 	t.Helper()
-	deadline := time.Now().Add(5 * time.Second)
+	// Generous: it waits only until ok, and on a busy CI runner a move,
+	// packing, sending and unpacking a worktree, takes more than 5s.
+	deadline := time.Now().Add(20 * time.Second)
 	for {
 		select {
 		case msg := <-told:
