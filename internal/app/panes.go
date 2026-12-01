@@ -200,6 +200,9 @@ func (m *Model) focusTerms(t *core.Tab) {
 // paneClosed is p taken out of t's panes by core: the keyboard goes to the
 // one used last when p had it, mostly the one it was opened from.
 func (m *Model) paneClosed(t *core.Tab, p core.PaneRef) {
+	if m.reviewPick != nil && m.reviewPick.pane != nil && m.fleet.PaneRef(m.reviewPick.pane) == p {
+		m.reviewPick = nil // the model was being picked in it
+	}
 	for q := range m.paneLooks {
 		if m.fleet.PaneRef(q) == p {
 			delete(m.paneLooks, q)

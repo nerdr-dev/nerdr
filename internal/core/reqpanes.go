@@ -317,7 +317,10 @@ type StartTester struct {
 	T     TabRef
 	Kind  agents.Kind
 	Model string
-	P     PaneRef
+	// ModelSet is set when Model was picked, its own ("") included: the
+	// config's is not taken in its place.
+	ModelSet bool
+	P        PaneRef
 }
 
 func (q StartTester) Do(m *Core) Cmd {
@@ -325,7 +328,7 @@ func (q StartTester) Do(m *Core) Cmd {
 	if t == nil {
 		return nil
 	}
-	spec := TesterSpec{Kind: q.Kind, Model: q.Model}
+	spec := TesterSpec{Kind: q.Kind, Model: q.Model, ModelSet: q.ModelSet}
 	if _, p := m.PaneByRef(q.P); p != nil && p.Tester && p.A == nil {
 		spec.Pane = p
 	}

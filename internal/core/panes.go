@@ -282,7 +282,7 @@ func (m *Core) NewAgentWith(t *Tab, k agents.Kind, model, task string, quiet, sa
 		a.StartedBy = by.ID
 		a.OwesStarter = task != ""
 	}
-	if ts := m.TesterOf(t); ts != nil && !t.TesterOff {
+	if ts := m.TesterOf(t); ts != nil && t.TesterTold {
 		// Told as the others were when the tester started.
 		note := tester.CoderStart(ts.Num, string(ts.Agent))
 		if task != "" {

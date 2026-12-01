@@ -125,6 +125,10 @@ type Tab struct {
 	// (git.WorkTree, one tree for each of the tab's worktrees): what it is
 	// told has changed since, when the other agents change it.
 	TesterTree string `json:"tester_tree,omitempty"`
+	// TesterTold is set, on the tab's first agent, while the tab's agents
+	// have been told a tester runs, and not yet that it stopped: told
+	// once, across restarts and moves.
+	TesterTold bool `json:"tester_told,omitempty"`
 	// Sandboxed is set once any agent in the tab's worktree has run in a
 	// sandbox, so git commit and push know not to run hooks on its files.
 	Sandboxed bool `json:"sandboxed,omitempty"`

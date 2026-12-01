@@ -61,3 +61,31 @@ func TestTesterPanePicksAgentAndModel(t *testing.T) {
 	}
 	t.Cleanup(func() { m.home().Core.ClosePane(tb, ts.PaneOf(), nil) })
 }
+
+// TestModelPickStaysInItsPane: a model picked in the tester's pane is
+// that pane's alone: a review pane beside it lists its reviewers, and its
+// keys pick one, rather than the tester's model; a new review drops it.
+func TestModelPickStaysInItsPane(t *testing.T) {
+	m := testModel(t)
+	argvAgent(t, m)
+	tb := reviewOn(t, m)
+	m.runCommand("t e")
+	tp := m.focused(tb)
+	m.reviewerCursor = 0
+	m.handleKey(keyMsg("m"))
+	if !m.pickingIn(tp) {
+		t.Fatal("m picks a model in the tester's pane")
+	}
+	rp := &core.PaneTab{Kind: core.PaneReview, Of: tb}
+	if m.pickingIn(rp) {
+		t.Fatal("the pick is every pane's")
+	}
+	view := ansi.Strip(strings.Join(m.reviewPaneLines(tb, rp, 120, 30), "\n"))
+	if strings.Contains(view, "with the model:") || !strings.Contains(view, "Review ") {
+		t.Fatalf("the review pane shows the tester's pick:\n%s", view)
+	}
+	m.runCommand("t r")
+	if m.reviewPick != nil {
+		t.Fatal("a new review pane kept the tester's pick")
+	}
+}

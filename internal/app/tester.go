@@ -39,7 +39,10 @@ func (m *Model) startTester() tea.Cmd {
 			return m.goToPane(t, p)
 		}
 	}
-	m.reviewerCursor, m.reviewPick = 0, nil
+	m.reviewerCursor = 0
+	if m.reviewPick != nil && m.reviewPick.tester() {
+		m.reviewPick = nil
+	}
 	cmds := []tea.Cmd{m.do(core.OpenTesterPane{T: m.fleet.Ref(t)})}
 	for _, k := range m.testerKinds(t) {
 		cmds = append(cmds, m.do(core.AskModels{Kind: k}))
@@ -47,10 +50,11 @@ func (m *Model) startTester() tea.Cmd {
 	return tea.Batch(cmds...)
 }
 
-// startTesterWith starts tab t's tester, agent k with model ("" for the
-// config's), in pane p, where it was picked.
-func (m *Model) startTesterWith(t *core.Tab, p *core.PaneTab, k agents.Kind, model string) tea.Cmd {
-	return m.do(core.StartTester{T: m.fleet.Ref(t.Owner()), Kind: k, Model: model, P: m.fleet.PaneRef(p)})
+// startTesterWith starts tab t's tester, agent k with model, in pane p,
+// where it was picked; picked, a model of "" is the agent's own, else the
+// config's.
+func (m *Model) startTesterWith(t *core.Tab, p *core.PaneTab, k agents.Kind, model string, picked bool) tea.Cmd {
+	return m.do(core.StartTester{T: m.fleet.Ref(t.Owner()), Kind: k, Model: model, ModelSet: picked, P: m.fleet.PaneRef(p)})
 }
 
 // testerKinds are the agents that can test t's work: the one the config
@@ -61,7 +65,7 @@ func (m *Model) testerKinds(t *core.Tab) []agents.Kind {
 	o := t.Owner()
 	var kinds []agents.Kind
 	for _, k := range append([]agents.Kind{c.TesterKind(o)}, c.Available()...) {
-		if (o.InSandbox || c.SandboxedKind(o.Agent)) && !c.SandboxedKind(k) {
+		if c.TesterConfined(o) && !c.SandboxedKind(k) {
 			continue
 		}
 		if !slices.Contains(kinds, k) {
@@ -89,13 +93,13 @@ func (m *Model) testerPickKey(t *core.Tab, p *core.PaneTab, msg tea.KeyMsg) tea.
 	case "down", "j":
 		m.reviewerCursor = min(m.reviewerCursor+1, len(kinds)-1)
 	case "enter":
-		return m.startTesterWith(t, p, kinds[m.reviewerCursor], "")
+		return m.startTesterWith(t, p, kinds[m.reviewerCursor], "", false)
 	case "m":
 		return m.openModelPick(kinds[m.reviewerCursor], p)
 	default:
 		if n, err := strconv.Atoi(k); err == nil && n >= 1 && n <= len(kinds) {
 			m.reviewerCursor = n - 1
-			return m.startTesterWith(t, p, kinds[n-1], "")
+			return m.startTesterWith(t, p, kinds[n-1], "", false)
 		}
 	}
 	return nil
@@ -135,7 +139,7 @@ func (m *Model) testerPaneLines(t *core.Tab, p *core.PaneTab, w, h int) []string
 		}
 		row := m.onClick(cursor+label, func(m *Model) tea.Cmd {
 			m.reviewerCursor = i
-			return tea.Batch(m.goToPane(t, p), m.startTesterWith(t, p, k, ""))
+			return tea.Batch(m.goToPane(t, p), m.startTesterWith(t, p, k, "", false))
 		})
 		if agents.TakesModel(k) {
 			row += "  " + m.onClick(buttonStyle.Render(" "+cmp.Or(m.tabOn().Core.TesterModel(k), "model")+" ▾ "), func(m *Model) tea.Cmd {

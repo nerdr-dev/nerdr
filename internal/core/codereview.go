@@ -30,16 +30,15 @@ func (m *Core) Live(t *Tab) bool {
 // "other", another kind than t's that is installed — codex for claude and
 // claude for the rest, where they are — or t's own when there is no other.
 func (m *Core) ReviewKind(t *Tab) agents.Kind {
-	return m.otherKind(t, m.Cfg.Review.Agent)
+	return m.otherKind(t, m.Cfg.Review.Agent, m.Confined(hooks.Report{}, t))
 }
 
 // otherKind is the agent set for a second look at t's work, as [review]
-// and [tester] set it: kind, unless it is "other", or not sandboxed for
-// an agent in a sandbox; otherwise another kind than t's that is
-// installed, or t's own when there is no other.
-func (m *Core) otherKind(t *Tab, kind string) agents.Kind {
+// and [tester] set it: kind, unless it is "other", or not sandboxed when
+// confined; otherwise another kind than t's that is installed, or t's own
+// when there is no other.
+func (m *Core) otherKind(t *Tab, kind string, confined bool) agents.Kind {
 	avail := m.Available()
-	confined := m.Confined(hooks.Report{}, t)
 	if k := agents.Kind(kind); k != config.ReviewOther && k != "" {
 		if !confined || m.SandboxedKind(k) {
 			return k
@@ -166,8 +165,8 @@ func (m *Core) LookAtTree(t *Tab, why TreeWhy, by Reviewer) Cmd {
 // afterTurn is called when t's agent has finished a turn: a review is
 // started if one is due, or one waiting on the agent's fixes goes on.
 func (m *Core) AfterTurn(t *Tab) Cmd {
-	if t.ReviewOf != nil || t.Tester || t.Handoff != nil || t.Spinoff != nil {
-		return nil // a tester's tests are not work for a review
+	if t.ReviewOf != nil || t.Handoff != nil || t.Spinoff != nil {
+		return nil
 	}
 	if run := t.Review; run != nil {
 		if run.Phase == Fixing && t.FindMessage(run.FixMsg) < 0 {
@@ -179,7 +178,8 @@ func (m *Core) AfterTurn(t *Tab) Cmd {
 	if t.NextAuto() >= 0 {
 		return nil // more is coming: the review waits for the end of it
 	}
-	if t.ReviewAsk == nil && (!m.Cfg.Review.Auto || m.WaitsForReady(t)) {
+	// A tester's tests are reviewed when asked for, not by themselves.
+	if t.ReviewAsk == nil && (t.Tester || !m.Cfg.Review.Auto || m.WaitsForReady(t)) {
 		return nil
 	}
 	t.ReviewLook = true
@@ -1057,7 +1057,7 @@ func (m *Core) AddReviewer(t *Tab, by Reviewer) Cmd {
 func (m *Core) ReviewPaneFor(of, r *Tab) *PaneTab {
 	o := of.Owner()
 	for _, p := range o.Panes() {
-		if p.Kind == PaneReview && p.Of == of && p.A == nil {
+		if p.Kind == PaneReview && p.Of == of && p.A == nil && !p.Tester {
 			p.A = r
 			return p
 		}

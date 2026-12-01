@@ -39,7 +39,7 @@ func (m *Model) newReviewPane() tea.Cmd {
 		return nil
 	}
 	of := m.focused(t).Agent()
-	m.reviewerCursor = 0
+	m.reviewerCursor, m.reviewPick = 0, nil
 	cmds := []tea.Cmd{m.do(core.OpenReviewPane{T: m.fleet.Ref(t), Of: m.fleet.Ref(of)})}
 	for _, k := range m.reviewKinds(of) {
 		cmds = append(cmds, m.do(core.AskModels{Kind: k}))
@@ -58,7 +58,7 @@ func (m *Model) startReviewWith(of *core.Tab, by core.Reviewer) tea.Cmd {
 func (m *Model) reviewPickKey(t *core.Tab, p *core.PaneTab, msg tea.KeyMsg) tea.Cmd {
 	k := msg.String()
 	of := p.Of
-	if m.reviewPick != nil {
+	if m.pickingIn(p) {
 		return m.modelPickKey(of, msg)
 	}
 	if p.Tester {
@@ -108,7 +108,7 @@ func (m *Model) reviewPaneLines(t *core.Tab, p *core.PaneTab, w, h int) []string
 		return append(fitLines(head, w, reviewerHeadRows), m.paneLines(t, p, w, max(h-reviewerHeadRows, 1))...)
 	}
 
-	if m.reviewPick != nil {
+	if m.pickingIn(p) {
 		return m.modelPickLines(t, p, w, h)
 	}
 	if p.Tester {

@@ -51,10 +51,15 @@ func TestCoderNotes(t *testing.T) {
 	if !strings.Contains(stop, "agent 3 (codex), this tab's tester, was closed") || !strings.Contains(stop, "write and run tests yourself again") {
 		t.Errorf("stop:\n%s", stop)
 	}
-	if !IsCoderNote(start) || !IsCoderNote(stop) {
-		t.Error("its own notes not known")
+	if n, k, st, ok := NoteOf(start); !ok || n != 3 || k != "codex" || !st {
+		t.Errorf("start read as %d %q %v %v", n, k, st, ok)
 	}
-	if IsCoderNote("nerdr: agent 2 (codex) is done") || IsCoderNote(Changed(nil)) {
-		t.Error("another message taken for a note")
+	if n, k, st, ok := NoteOf(stop); !ok || n != 3 || k != "codex" || st {
+		t.Errorf("stop read as %d %q %v %v", n, k, st, ok)
+	}
+	for _, other := range []string{"nerdr: agent 2 (codex) is done", Changed(nil), "nerdr: agent x (codex) is now this tab's tester."} {
+		if _, _, _, ok := NoteOf(other); ok {
+			t.Errorf("%q taken for a note", other)
+		}
 	}
 }
