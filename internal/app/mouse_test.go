@@ -61,16 +61,15 @@ func TestScanZones(t *testing.T) {
 	}
 }
 
-// usersConfig is where the config is read from outside the tests.
-var usersConfig = os.Getenv("XDG_CONFIG_HOME")
-
 // testModel is a model with two tabs in repo "app" and one in "lib",
 // drawn at 120×30, with nothing running.
 func testModel(t *testing.T) *Model {
 	t.Setenv("XDG_STATE_HOME", t.TempDir())
 	// What is picked in a review pane is saved in the config: not the
-	// user's, unless the test gave one of its own.
-	if os.Getenv("XDG_CONFIG_HOME") == usersConfig {
+	// user's, unless the test gave one of its own. TestMain unsets
+	// XDG_CONFIG_HOME, so set means a test set it; CI's runners set it
+	// for the whole run, which once had the tests share one config.
+	if os.Getenv("XDG_CONFIG_HOME") == "" {
 		t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	}
 	yes, no := true, false

@@ -23,8 +23,9 @@ question.*
   in each. Start from an issue, a pull request or another tab's branch. [Tabs and worktrees →](https://nerdr.app/use/tabs/)
 - **See who needs you.** Status lights show which agents work, wait for
   input or are done; the waiting list takes you to them. [Progress →](https://nerdr.app/use/progress/)
-- **A workbench per tab.** Terminals, more agents and code reviews beside
-  the agent, in the same worktree. Agents message each other and share
+- **A workbench per tab.** Terminals, more agents, code reviews and a
+  tester that writes and runs the tests, beside the agent, in the same
+  worktree. Agents message each other and share
   out the work. [The workbench →](https://nerdr.app/use/workbench/)
 - **Review before you merge.** Word-level diffs, the agent's notes on why,
   guided walkthroughs, and a second agent that reviews the work and sends
