@@ -772,7 +772,8 @@ type Tab struct {
 	// but the tester have ended, and TesterSeenGen is the count as the
 	// tester was last told of the changes, or found there were none.
 	// TesterAsker and TesterReply are, on a tester starting, the agent that
-	// asked for it and its answer, until it has started or failed to. See
+	// asked for it and its answer, until it has started or failed to, and
+	// TesterDeadline when that agent stops waiting. See
 	// tester.go.
 	TesterWaiting  bool               `json:"-"`
 	TesterDue      time.Time          `json:"-"`
@@ -782,6 +783,7 @@ type Tab struct {
 	TesterSeenGen  int                `json:"-"`
 	TesterAsker    *Tab               `json:"-"`
 	TesterReply    func(hooks.Answer) `json:"-"`
+	TesterDeadline time.Time          `json:"-"`
 	// RecapWaiting is while RecapLater waits, till RecapDue; see panel.go.
 	RecapWaiting bool       `json:"-"`
 	RecapDue     time.Time  `json:"-"`

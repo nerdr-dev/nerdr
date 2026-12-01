@@ -65,6 +65,9 @@ type TesterSpec struct {
 	By       *Tab
 	Confined bool
 	Reply    func(hooks.Answer)
+	// Deadline is when the agent that asked stops waiting for the answer;
+	// zero for none.
+	Deadline time.Time
 	// Pane is the pane the user picked the tester in, which it takes; nil
 	// for one in a new pane.
 	Pane *PaneTab
@@ -169,7 +172,7 @@ func (m *Core) onTesterLook(ev testerLook) Cmd {
 		coders = append(coders, strconv.Itoa(a.Num)+":"+string(a.Agent))
 	}
 	task := tester.Task(strconv.Itoa(num)+":"+string(k), strings.Join(coders, ", "), o.Goal, ev.Base, spec.Focus)
-	a, cmd := m.NewAgentWith(o, k, spec.Model, task, spec.By != nil, spec.Confined, nil)
+	a, cmd := m.NewAgentWith(o, k, spec.Model, task, spec.By != nil, spec.Confined || m.TesterConfined(o), nil)
 	if a == nil {
 		m.testerAnswer(o, spec, hooks.Answer{Err: "the tab is gone"})
 		return nil
@@ -186,7 +189,7 @@ func (m *Core) onTesterLook(ev testerLook) Cmd {
 		return cmd
 	}
 	a.Tester, a.TesterTree = true, ev.Tree
-	a.TesterAsker, a.TesterReply = spec.By, spec.Reply
+	a.TesterAsker, a.TesterReply, a.TesterDeadline = spec.By, spec.Reply, spec.Deadline
 	m.intoPickPane(o, a, spec.Pane)
 	o.TesterSeenGen = o.TesterCoderGen
 	m.SaveSession()
@@ -207,8 +210,13 @@ func (m *Core) TesterSpawned(t *Tab) {
 		return
 	}
 	o := t.Owner()
-	reply := t.TesterReply
-	t.TesterReply = nil
+	reply, asker := t.TesterReply, t.TesterAsker
+	t.TesterReply, t.TesterAsker = nil, nil
+	if !t.TesterDeadline.IsZero() && !time.Now().Before(t.TesterDeadline) {
+		// It has stopped waiting for the answer: told as the others are.
+		reply, asker = nil, nil
+	}
+	t.TesterDeadline = time.Time{}
 	if t.Pane == nil || t.Light == StExited {
 		if reply != nil {
 			reply(hooks.Answer{Err: fmt.Sprintf("the tester, agent %d (%s), could not start: %s", t.Num, t.Agent, t.Err)})
@@ -217,11 +225,10 @@ func (m *Core) TesterSpawned(t *Tab) {
 		return
 	}
 	if !o.TesterTold {
-		m.tellCoders(o, t, true, "", t.TesterAsker)
+		m.tellCoders(o, t, true, "", asker)
 		o.TesterTold = true
 		m.Toast(o.Name + ": " + m.AgentLabel(o, t) + " is the tab's tester · the other agents leave the tests to it")
 	}
-	t.TesterAsker = nil
 	if reply != nil {
 		with := string(t.Agent)
 		if t.Model != "" {
@@ -258,15 +265,14 @@ func (m *Core) tellCoders(o, ts *Tab, start bool, how string, skip *Tab) {
 		text = tester.CoderStart(ts.Num, string(ts.Agent))
 	}
 	for _, c := range append([]*Tab{o}, o.ExtraAgents()...) {
-		if c == ts || c == skip || c.Tester {
+		if c == ts || c.Tester {
 			continue
 		}
-		n := len(c.Messages)
-		c.Messages = slices.DeleteFunc(c.Messages, func(msg state.Message) bool {
-			num, kind, wasStart, ok := tester.NoteOf(msg.Text)
-			return msg.Auto && ok && num == ts.Num && kind == string(ts.Agent) && wasStart != start
-		})
-		if len(c.Messages) == n {
+		var taken bool
+		c.Messages, taken = takeOpposite(c.Messages, ts.Num, string(ts.Agent), start)
+		// The agent that asked is answered instead: what it has waiting of
+		// the other kind is taken back all the same.
+		if !taken && c != skip {
 			m.AddMessage(c, text, true)
 		}
 	}
@@ -274,10 +280,48 @@ func (m *Core) tellCoders(o, ts *Tab, start bool, how string, skip *Tab) {
 	m.Tell(PanesMsg{})
 }
 
+// takeOpposite takes out of msgs a note waiting to be typed in that says
+// the opposite of start of tester num of kind, and reports whether there
+// was one.
+func takeOpposite(msgs []state.Message, num int, kind string, start bool) ([]state.Message, bool) {
+	n := len(msgs)
+	msgs = slices.DeleteFunc(msgs, func(msg state.Message) bool {
+		nm, k, wasStart, ok := tester.NoteOf(msg.Text)
+		return msg.Auto && ok && nm == num && k == kind && wasStart != start
+	})
+	return msgs, len(msgs) != n
+}
+
+// TesterLeftBehind is msgs, the messages of a tab moving to another
+// machine without its tester ts, made right: its agent is told the tester
+// stopped, if it was told it runs, and none of it if it was not yet.
+func TesterLeftBehind(o, ts *Tab, msgs []state.Message) []state.Message {
+	if ts == nil || !o.TesterTold {
+		return msgs
+	}
+	msgs, taken := takeOpposite(msgs, ts.Num, string(ts.Agent), false)
+	if !taken {
+		msgs = append(msgs, state.Message{Text: tester.CoderStop(ts.Num, string(ts.Agent), "stayed behind as the tab moved to another machine"), Auto: true})
+	}
+	return msgs
+}
+
+// testerAbandoned answers the agent waiting to hear whether tester ts
+// started, as it will not: why.
+func testerAbandoned(ts *Tab, why string) {
+	if reply := ts.TesterReply; reply != nil {
+		reply(hooks.Answer{Err: fmt.Sprintf("the tester, agent %d (%s), %s before it started", ts.Num, ts.Agent, why)})
+	}
+	ts.TesterReply, ts.TesterAsker = nil, nil
+}
+
 // TesterGone tells the other agents of o's tab but by, which stopped it
 // and is answered, that tester ts has stopped, how ("was closed"): they
 // test again themselves. Only when they were told it runs.
 func (m *Core) TesterGone(o, ts *Tab, how string, by *Tab) {
+	if ts.Tester {
+		testerAbandoned(ts, how)
+	}
 	if m.Quitting || !ts.Tester || !o.TesterTold {
 		return
 	}
@@ -288,9 +332,12 @@ func (m *Core) TesterGone(o, ts *Tab, how string, by *Tab) {
 }
 
 // TesterConfined reports whether any agent of o's tab runs in a sandbox,
-// or is set to: the tester reads and runs what they write in the
+// is set to, or has (the tab's Sandboxed, kept): the tester reads and runs what they write in the
 // worktree, so it runs in one too.
 func (m *Core) TesterConfined(o *Tab) bool {
+	if o.Sandboxed {
+		return true // one has written in the worktree from a sandbox before
+	}
 	for _, a := range append([]*Tab{o}, o.ExtraAgents()...) {
 		if !a.Tester && (a.InSandbox || m.SandboxedKind(a.Agent)) {
 			return true
@@ -445,9 +492,9 @@ func (m *Core) onTesterTree(ev testerTree) Cmd {
 			// moved from another machine): the tester lists them itself.
 			ev.Files = nil
 		}
-		// From a worktree an agent in a sandbox writes, to a tester outside
-		// one: it waits for the user.
-		m.AddMessageFrom(ts, tester.Changed(ev.Files), true, m.TesterConfined(o) && !ts.InSandbox)
+		// Marked by where the files come from: a tester outside a sandbox,
+		// as it is or is started again, has it only once the user says.
+		m.AddMessageFrom(ts, tester.Changed(ev.Files), true, m.TesterConfined(o))
 		Debugf("tester %s: told of %d changed files", m.AgentName(ts), len(ev.Files))
 		m.Tell(PanesMsg{})
 	}
@@ -569,7 +616,8 @@ func (m *Core) onTester(rep hooks.Report, listed bool) Cmd {
 		}
 		model = id
 	}
-	return m.AskTester(o, TesterSpec{Kind: k, Model: model, Focus: rep.Focus, By: from, Confined: m.Confined(rep, from), Reply: reply})
+	return m.AskTester(o, TesterSpec{Kind: k, Model: model, Focus: rep.Focus, By: from, Confined: m.Confined(rep, from), Reply: reply,
+		Deadline: rep.Deadline})
 }
 
 // onTesterListed keeps the models listed for a request for a tester, and

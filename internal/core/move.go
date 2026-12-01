@@ -391,7 +391,7 @@ func (m *Core) movePack(t *Tab, summary string) Cmd {
 	m.Tell(PanesMsg{})
 	man := moveManifest{
 		Name: t.Name, Group: t.Group, Note: t.Note, Goal: t.Goal,
-		Messages: slices.Clone(t.Messages), Agent: t.Agent,
+		Messages: TesterLeftBehind(t, m.TesterOf(t), slices.Clone(t.Messages)), Agent: t.Agent,
 		Sandboxed: t.InSandbox || m.SandboxedKind(t.Agent) || t.HasSandboxed(),
 		Handoff:   summary,
 	}
