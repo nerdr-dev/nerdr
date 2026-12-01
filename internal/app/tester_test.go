@@ -1,6 +1,9 @@
 package app
 
 import (
+	"os"
+	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -18,6 +21,19 @@ import (
 func TestTesterPanePicksAgentAndModel(t *testing.T) {
 	m := testModel(t)
 	argvAgent(t, m)
+	// The stand-in in the config file too: core reads the file again once
+	// the model is saved, and would start the real codex otherwise, which
+	// CI does not have.
+	var cmd []string
+	for _, a := range m.home().Core.Cfg.Agents[agents.Codex].Command {
+		cmd = append(cmd, strconv.Quote(a))
+	}
+	if err := os.MkdirAll(filepath.Dir(config.Path()), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(config.Path(), []byte("[agents.codex]\ncommand = ["+strings.Join(cmd, ", ")+"]\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	tb := reviewOn(t, m)
 	m.home().Core.Cfg.Tester.Agent = "codex"
 	m.runCommand("t e")
@@ -48,8 +64,7 @@ func TestTesterPanePicksAgentAndModel(t *testing.T) {
 	if cfg, err := config.Load(); err != nil || cfg.Tester.Models[agents.Codex] != "gpt-6-astra" {
 		t.Fatalf("saved %v, %v", cfg.Tester.Models, err)
 	}
-	// Started with it, in a pane of its own; the config saved above is read
-	// again, without the stand-in, so the command line is not looked at.
+	// Started with it, in a pane of its own.
 	ts := m.home().Core.TesterOf(tb)
 	if ts == nil || ts.Agent != agents.Codex || ts.Model != "gpt-6-astra" || ts.PaneOf() == nil || ts.PaneOf().Kind != core.PaneAgent {
 		t.Fatalf("no tester in a pane: %+v", ts)
