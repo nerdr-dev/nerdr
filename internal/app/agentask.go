@@ -1,6 +1,7 @@
 package app
 
 import (
+	"github.com/nerdr-dev/nerdr/internal/core"
 	"github.com/nerdr-dev/nerdr/internal/review"
 
 	tea "github.com/charmbracelet/bubbletea"
@@ -29,6 +30,12 @@ func (m *Model) askAgent(msg review.AgentMsg) tea.Cmd {
 	if t == nil {
 		m.toast("no tab works in " + msg.Dir)
 		return nil
+	}
+	if msg.Send {
+		// nerdr's own request, quoting no one: queued for the agent, sent
+		// when it is idle, with the tab left as it is. The panel has said
+		// what it asked for; a request not done says why.
+		return m.do(core.AddMessages{To: []core.TabRef{m.fleet.Ref(t)}, Text: msg.Text, Auto: true})
 	}
 	var cmd tea.Cmd
 	if t != m.Cur() {

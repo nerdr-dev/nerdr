@@ -650,7 +650,7 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, m.openWalkthrough()
 
 		case "G":
-			return m, m.askWalk()
+			return m, m.askWalk(false)
 
 		case "i":
 			prev, _ := m.currentFile()

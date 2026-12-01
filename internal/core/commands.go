@@ -89,6 +89,7 @@ func KeyGroups() map[string]CommandGroup {
 			{Key: "p", Label: "All my pull requests", Run: "g p", Desc: "yours across the repositories, or m: everyone's, those asking your review marked; enter goes to, or opens, the branch's tab"},
 			{Key: "b", Label: "Open the PR in the browser", Run: "g b", Desc: "the tab's pull request on GitHub, in your browser"},
 			{Key: "r", Label: "Repositories of the tab", Run: "g r", Desc: "add repositories to the tab, each a worktree on its branch, or take them away; its last one stays"},
+			{Key: "x", Label: "Guide to the change (walkthrough)", Run: "g x", Desc: "the agent writes a walkthrough of the tab's change, which opens in your browser when it is done; one as new as the change opens at once"},
 			{Key: "o", Label: "Open issues", Run: "g o", Desc: "the issues assigned to you, or all open (a); enter starts a tab for one"},
 			{Key: "l", Label: "git and gh calls", Run: "g l", Rare: true, Desc: "how many times nerdr has run git and gh for each tab, and which commands, since it started; and what of nerdr's was turned down, as in a sandbox"},
 		}},

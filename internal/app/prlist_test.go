@@ -128,6 +128,27 @@ func TestAgentRequestOpensAMessageForTheTab(t *testing.T) {
 	}
 }
 
+// TestAgentRequestSent covers nerdr's own requests, such as the
+// walkthrough the prefix and g x asks for: queued for the tab's agent at
+// once, sent when it is idle, with no dialog and the tab left as it is.
+func TestAgentRequestSent(t *testing.T) {
+	m := tabsModel(t,
+		state.Tab{ID: "a", Name: "a", Dir: "/w/a", Worktrees: []workspace.Worktree{{Path: "/w/a"}}},
+		state.Tab{ID: "b", Name: "b", Dir: "/w/b", Worktrees: []workspace.Worktree{{Path: "/w/b/app"}}},
+	)
+	cur := m.Cur().ID
+	m.askAgent(review.AgentMsg{Dir: "/w/b/app", Text: "make a walkthrough", Send: true})
+	if m.dialog != nil {
+		t.Fatalf("a request sent opens no dialog: %T", m.dialog)
+	}
+	if m.Cur().ID != cur {
+		t.Fatal("a request sent moves to its tab")
+	}
+	if q := m.home().Core.Tabs[1].Messages; len(q) != 1 || !q[0].Auto || q[0].Text != "make a walkthrough" {
+		t.Fatalf("the request is not queued for the tab: %v", q)
+	}
+}
+
 // TestAgentRequestSaysWhenItIsSent covers review comments sent from F1:
 // the panel hears that the message went, to take them away, only when it
 // was queued, not when it was cancelled.

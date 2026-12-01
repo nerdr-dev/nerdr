@@ -27,6 +27,10 @@ type AgentMsg struct {
 	// Sent, if set, is handed back to the panel once the message has been
 	// sent or queued, and not if it is cancelled.
 	Sent tea.Msg
+	// Send queues Text for the agent, sent when it is idle, instead of
+	// opening it to be read first: for nerdr's own requests, which quote
+	// no one.
+	Send bool
 }
 
 // askAgent is the command that hands text to nerdr for the worktree's
@@ -44,6 +48,16 @@ const (
 	lineQuestion = "Briefly explain what this line does and why it is written this way."
 	fileQuestion = "What does this change to the file do, and what should a reviewer look at closely?"
 )
+
+// sendAgent is askAgent for a request of nerdr's own, queued for the
+// agent without the message dialog.
+func (m *Model) sendAgent(text string) tea.Cmd {
+	if m.wtIdx < 0 || m.wtIdx >= len(m.worktrees) {
+		return nil
+	}
+	msg := AgentMsg{Dir: m.worktrees[m.wtIdx].Path, Text: text, Send: true}
+	return func() tea.Msg { return msg }
+}
 
 // askSelected is "a" (question set) and "s" (question empty, for the user
 // to write) on whatever you are standing on: a line in the diff, the file
