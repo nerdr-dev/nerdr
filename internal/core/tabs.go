@@ -164,6 +164,7 @@ func (m *Core) launchStillCurrent(t *Tab, key string) bool {
 	if t.ReviewOf != nil {
 		m.ReviewerNotStarted(t)
 	}
+	m.TesterSpawned(t)
 	return false
 }
 
@@ -289,9 +290,6 @@ func (m *Core) Start(t *Tab, resume bool) Cmd {
 	}
 	t.Light = StStarting
 	t.Err = ""
-	if t.Tester {
-		m.TesterBack(t.Owner(), t) // started again, after it stopped
-	}
 	if t.InSandbox || m.SandboxedKind(t.Agent) {
 		t.ResumeArgv = nil
 	}
@@ -579,6 +577,9 @@ func (m *Core) OnSpawnReady(ev SpawnReady) Cmd {
 
 // SpawnPrepared is Spawn, with what the agent's CLI was asked.
 func (m *Core) SpawnPrepared(t *Tab, l agents.Launch, resume bool, prep SpawnPrep) Cmd {
+	if t.Tester {
+		defer m.TesterSpawned(t) // started or not, the tab's agents are told
+	}
 	if prep.Check != nil {
 		if why := m.OnSandboxChecked(*prep.Check); prep.Check.Refused() {
 			// The whole of why: the tab shows it until it is started
@@ -766,14 +767,21 @@ type Tab struct {
 	GoalLooking bool
 	// TesterWaiting is while TesterAfterTurn waits, till TesterDue, and
 	// TesterLooking while the worktree is looked at for the tab's tester;
-	// TesterCoderTurn is set when an agent of the tab but the tester has
-	// ended a turn since it last looked, and TesterOff once the other
-	// agents have been told the tester stopped. See tester.go.
-	TesterWaiting   bool      `json:"-"`
-	TesterDue       time.Time `json:"-"`
-	TesterLooking   bool      `json:"-"`
-	TesterCoderTurn bool      `json:"-"`
-	TesterOff       bool      `json:"-"`
+	// TesterAgain is set when the wait ended during a look, for another
+	// once it is in. TesterCoderGen counts the turns the agents of the tab
+	// but the tester have ended, and TesterSeenGen is the count as the
+	// tester was last told of the changes, or found there were none.
+	// TesterAsker and TesterReply are, on a tester starting, the agent that
+	// asked for it and its answer, until it has started or failed to. See
+	// tester.go.
+	TesterWaiting  bool               `json:"-"`
+	TesterDue      time.Time          `json:"-"`
+	TesterLooking  bool               `json:"-"`
+	TesterAgain    bool               `json:"-"`
+	TesterCoderGen int                `json:"-"`
+	TesterSeenGen  int                `json:"-"`
+	TesterAsker    *Tab               `json:"-"`
+	TesterReply    func(hooks.Answer) `json:"-"`
 	// RecapWaiting is while RecapLater waits, till RecapDue; see panel.go.
 	RecapWaiting bool       `json:"-"`
 	RecapDue     time.Time  `json:"-"`

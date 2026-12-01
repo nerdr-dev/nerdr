@@ -32,6 +32,12 @@ type modelPick struct {
 	pane *core.PaneTab
 }
 
+// pickingIn reports whether a model is being picked in pane p: the pick
+// is that pane's alone, not every review or tester pane's.
+func (m *Model) pickingIn(p *core.PaneTab) bool {
+	return m.reviewPick != nil && m.reviewPick.pane == p
+}
+
 // tester reports whether the model is picked for the tab's tester.
 func (p *modelPick) tester() bool { return p.pane != nil && p.pane.Tester }
 
@@ -76,7 +82,7 @@ func (m *Model) pickModel(of *core.Tab, k agents.Kind, model string) tea.Cmd {
 	cfg, table := &m.tabOn().Core.Cfg.Review.Models, "review.models"
 	if p != nil && p.tester() {
 		pane := p.pane
-		start = func() tea.Cmd { return m.startTesterWith(of, pane, k, model) }
+		start = func() tea.Cmd { return m.startTesterWith(of, pane, k, model, true) }
 		cfg, table = &m.tabOn().Core.Cfg.Tester.Models, "tester.models"
 	}
 	if model != (*cfg)[k] {

@@ -48,14 +48,16 @@ func (m *Core) TesterOf(t *Tab) *Tab {
 // the config's, or with "other", another kind than t's, as ReviewKind
 // picks; one in a sandbox for an agent in one.
 func (m *Core) TesterKind(t *Tab) agents.Kind {
-	return m.otherKind(t, m.Cfg.Tester.Agent)
+	return m.otherKind(t, m.Cfg.Tester.Agent, m.TesterConfined(t.Owner()))
 }
 
 // TesterSpec is a tester asked for.
 type TesterSpec struct {
-	// Kind and Model are the agent and its model, "" for the config's.
-	Kind  agents.Kind
-	Model string
+	// Kind and Model are the agent and its model, "" for the config's;
+	// with ModelSet, a Model of "" is the agent's own, picked as such.
+	Kind     agents.Kind
+	Model    string
+	ModelSet bool
 	// Focus is what the one asking wants tested most, if anything.
 	Focus string
 	// By is the agent that asked (nerdr tester), nil for the user; Confined
@@ -94,6 +96,7 @@ func (m *Core) testerRefusal(o *Tab, spec *TesterSpec) string {
 	if spec.Kind == "" {
 		spec.Kind = m.TesterKind(o)
 	}
+	confined := spec.Confined || m.TesterConfined(o)
 	k := spec.Kind
 	if avail := m.Available(); !slices.Contains(avail, k) {
 		names := make([]string, len(avail))
@@ -104,13 +107,13 @@ func (m *Core) testerRefusal(o *Tab, spec *TesterSpec) string {
 	}
 	// The tester reads the worktree the tab's agents write, and what they
 	// send it: a sandboxed agent's work is tested in a sandbox too.
-	if (spec.Confined || m.Confined(hooks.Report{}, o)) && !m.SandboxedKind(k) {
+	if confined && !m.SandboxedKind(k) {
 		return m.StartRefusal(k)
 	}
 	if spec.Model != "" && !agents.TakesModel(k) {
 		return fmt.Sprintf("nerdr cannot start %s with a model of its choosing: leave the model out, and it tests with its own", k)
 	}
-	if spec.Model == "" {
+	if spec.Model == "" && !spec.ModelSet {
 		spec.Model = m.Cfg.Tester.Models[k]
 	}
 	if !agents.TakesModel(k) {
@@ -171,23 +174,62 @@ func (m *Core) onTesterLook(ev testerLook) Cmd {
 		m.testerAnswer(o, spec, hooks.Answer{Err: "the tab is gone"})
 		return nil
 	}
-	if a.Pane == nil && a.Err != "" {
-		m.testerAnswer(o, spec, hooks.Answer{Err: fmt.Sprintf("the tester, agent %d (%s), could not start: %s", a.Num, a.Agent, a.Err)})
+	if a.Pane == nil && a.Light == StExited {
+		// It could not start at once: NewAgentWith has said why. Its pane
+		// goes; the one it was picked in stays, to pick another.
+		if spec.Reply != nil {
+			spec.Reply(hooks.Answer{Err: fmt.Sprintf("the tester, %s, could not start: %s", a.Agent, a.Err)})
+		}
+		m.DropPane(o, a.PaneOf())
+		m.SaveSession()
+		m.Tell(LayoutMsg{})
 		return cmd
 	}
 	a.Tester, a.TesterTree = true, ev.Tree
+	a.TesterAsker, a.TesterReply = spec.By, spec.Reply
 	m.intoPickPane(o, a, spec.Pane)
-	o.TesterCoderTurn, o.TesterOff = false, false
-	m.tellCoders(o, a, true, "", spec.By)
+	o.TesterSeenGen = o.TesterCoderGen
 	m.SaveSession()
 	m.Tell(PanesMsg{})
-	with := string(k)
-	if a.Model != "" {
-		with += ", model " + a.Model
+	if a.Pane != nil {
+		m.TesterSpawned(a) // started at once; otherwise when SpawnPrepared has
 	}
-	m.Toast(o.Name + ": " + m.AgentLabel(o, a) + " is the tab's tester · the other agents leave the tests to it")
-	m.testerAnswer(o, spec, hooks.Answer{Text: tester.Started(a.Num, with)})
 	return cmd
+}
+
+// TesterSpawned goes on from an attempt to start tester t's program, at
+// SpawnPrepared's end, or when it could not get that far: started, the
+// other agents of the tab are told it runs, unless they believe so
+// already, and whoever asked for it that it started; not, why, and that
+// it is not there.
+func (m *Core) TesterSpawned(t *Tab) {
+	if !t.Tester {
+		return
+	}
+	o := t.Owner()
+	reply := t.TesterReply
+	t.TesterReply = nil
+	if t.Pane == nil || t.Light == StExited {
+		if reply != nil {
+			reply(hooks.Answer{Err: fmt.Sprintf("the tester, agent %d (%s), could not start: %s", t.Num, t.Agent, t.Err)})
+		}
+		m.TesterGone(o, t, "could not start", nil)
+		return
+	}
+	if !o.TesterTold {
+		m.tellCoders(o, t, true, "", t.TesterAsker)
+		o.TesterTold = true
+		m.Toast(o.Name + ": " + m.AgentLabel(o, t) + " is the tab's tester · the other agents leave the tests to it")
+	}
+	t.TesterAsker = nil
+	if reply != nil {
+		with := string(t.Agent)
+		if t.Model != "" {
+			with += ", model " + t.Model
+		}
+		reply(hooks.Answer{Text: tester.Started(t.Num, with)})
+	}
+	m.SaveSession()
 }
 
 // intoPickPane puts tester a in pick, the pane it was picked in, in place
@@ -207,9 +249,9 @@ func (m *Core) intoPickPane(o, a *Tab, pick *PaneTab) {
 }
 
 // tellCoders tells the agents of o's tab but tester ts, and skip, that ts
-// has started (start) or has stopped, how. A note of the other kind still
-// waiting to be typed in to one is taken back instead: it has not heard
-// of the tester, or still believes it there, and that holds.
+// has started (start) or has stopped, how. The opposite note for the same
+// tester, still waiting to be typed in to one, is taken back instead: it
+// has not heard of the tester, or still believes it there, and that holds.
 func (m *Core) tellCoders(o, ts *Tab, start bool, how string, skip *Tab) {
 	text := tester.CoderStop(ts.Num, string(ts.Agent), how)
 	if start {
@@ -221,7 +263,8 @@ func (m *Core) tellCoders(o, ts *Tab, start bool, how string, skip *Tab) {
 		}
 		n := len(c.Messages)
 		c.Messages = slices.DeleteFunc(c.Messages, func(msg state.Message) bool {
-			return msg.Auto && tester.IsCoderNote(msg.Text)
+			num, kind, wasStart, ok := tester.NoteOf(msg.Text)
+			return msg.Auto && ok && num == ts.Num && kind == string(ts.Agent) && wasStart != start
 		})
 		if len(c.Messages) == n {
 			m.AddMessage(c, text, true)
@@ -233,24 +276,27 @@ func (m *Core) tellCoders(o, ts *Tab, start bool, how string, skip *Tab) {
 
 // TesterGone tells the other agents of o's tab but by, which stopped it
 // and is answered, that tester ts has stopped, how ("was closed"): they
-// test again themselves.
+// test again themselves. Only when they were told it runs.
 func (m *Core) TesterGone(o, ts *Tab, how string, by *Tab) {
-	if m.Quitting || !ts.Tester || o.TesterOff {
+	if m.Quitting || !ts.Tester || !o.TesterTold {
 		return
 	}
 	m.tellCoders(o, ts, false, how, by)
-	o.TesterOff = true
+	o.TesterTold = false
+	m.SaveSession()
 	m.Toast(o.Name + ": the tester " + how + " · the other agents test again themselves")
 }
 
-// TesterBack tells the other agents of o's tab that tester ts, which had
-// stopped, runs again.
-func (m *Core) TesterBack(o, ts *Tab) {
-	if !ts.Tester || !o.TesterOff {
-		return
+// TesterConfined reports whether any agent of o's tab runs in a sandbox,
+// or is set to: the tester reads and runs what they write in the
+// worktree, so it runs in one too.
+func (m *Core) TesterConfined(o *Tab) bool {
+	for _, a := range append([]*Tab{o}, o.ExtraAgents()...) {
+		if !a.Tester && (a.InSandbox || m.SandboxedKind(a.Agent)) {
+			return true
+		}
 	}
-	o.TesterOff = false
-	m.tellCoders(o, ts, true, "", nil)
+	return false
 }
 
 // TesterAfterTurn is called when agent t has ended a turn: the tester of
@@ -266,8 +312,14 @@ func (m *Core) TesterAfterTurn(t *Tab) Cmd {
 		return nil
 	}
 	if t != ts {
-		o.TesterCoderTurn = true
+		o.TesterCoderGen++
 	}
+	return m.testerWait(o)
+}
+
+// testerWait waits TesterWait before looking at o's worktree for its
+// tester: from now, putting off a wait going on.
+func (m *Core) testerWait(o *Tab) Cmd {
 	o.TesterDue = time.Now().Add(TesterWait)
 	if o.TesterWaiting {
 		return nil // put off, as the wait going on sees
@@ -315,13 +367,17 @@ func (m *Core) onTesterTick(ev testerTick) Cmd {
 		return m.testerTick(o, left)
 	}
 	ts := m.TesterOf(o)
-	if ts == nil || o.TesterLooking || !TesterMayLook(o, ts) {
+	if ts == nil || !TesterMayLook(o, ts) {
+		return nil
+	}
+	if o.TesterLooking {
+		o.TesterAgain = true // looked again once the look going on is in
 		return nil
 	}
 	o.TesterLooking = true
-	paths, from := tabPaths(o), ts.TesterTree
+	paths, from, gen := tabPaths(o), ts.TesterTree, o.TesterCoderGen
 	return func() Event {
-		ev := testerTree{O: o, From: from}
+		ev := testerTree{O: o, From: from, Gen: gen}
 		ev.Tree, _ = lookTrees(paths)
 		if ev.Tree != "" && from != "" && from != ev.Tree {
 			ev.Files, ev.Err = changedFiles(paths, from, ev.Tree)
@@ -335,8 +391,11 @@ func (m *Core) onTesterTick(ev testerTick) Cmd {
 type testerTree struct {
 	O          *Tab
 	From, Tree string
-	Files      []string
-	Err        error
+	// Gen is the count of the others' turns (Tab.TesterCoderGen) as the
+	// look began.
+	Gen   int
+	Files []string
+	Err   error
 }
 
 // TesterNext says what a look at the worktree for the tester comes to:
@@ -362,16 +421,23 @@ func TesterNext(from, tree string, coderTurn bool) (tell bool, next string) {
 func (m *Core) onTesterTree(ev testerTree) Cmd {
 	o := ev.O
 	o.TesterLooking = false
+	again := o.TesterAgain || ev.Gen != o.TesterCoderGen
+	o.TesterAgain = false
 	ts := m.TesterOf(o)
 	if !m.Live(o) || ts == nil || ts.TesterTree != ev.From {
 		return nil
 	}
-	tell, next := TesterNext(ev.From, ev.Tree, o.TesterCoderTurn)
-	if tell && !TesterMayLook(o, ts) {
+	if again {
+		// A turn ended while it was looked at: what it saw may be the
+		// middle of that turn. Look again, after the wait.
+		return m.testerWait(o)
+	}
+	if !TesterMayLook(o, ts) {
 		return nil // one is at work again: the end of its turn looks again
 	}
+	tell, next := TesterNext(ev.From, ev.Tree, ev.Gen != o.TesterSeenGen)
 	if ev.Tree != "" {
-		o.TesterCoderTurn = false
+		o.TesterSeenGen = ev.Gen
 	}
 	if tell {
 		if ev.Err != nil {
@@ -379,7 +445,9 @@ func (m *Core) onTesterTree(ev testerTree) Cmd {
 			// moved from another machine): the tester lists them itself.
 			ev.Files = nil
 		}
-		m.AddMessage(ts, tester.Changed(ev.Files), true)
+		// From a worktree an agent in a sandbox writes, to a tester outside
+		// one: it waits for the user.
+		m.AddMessageFrom(ts, tester.Changed(ev.Files), true, m.TesterConfined(o) && !ts.InSandbox)
 		Debugf("tester %s: told of %d changed files", m.AgentName(ts), len(ev.Files))
 		m.Tell(PanesMsg{})
 	}
@@ -471,6 +539,14 @@ func (m *Core) onTester(rep hooks.Report, listed bool) Cmd {
 		ts := m.TesterOf(o)
 		if ts == nil {
 			reply(hooks.Answer{Text: "The tab has no tester: its agents test themselves."})
+			return nil
+		}
+		switch {
+		case m.Confined(rep, from) && !m.InSandbox(ts):
+			reply(hooks.Answer{Err: fmt.Sprintf("you run in a sandbox, and the tester, agent %d, does not: you cannot stop it", ts.Num)})
+			return nil
+		case ts == from:
+			reply(hooks.Answer{Err: "you are the tester: the user closes your pane"})
 			return nil
 		}
 		num, kind := ts.Num, ts.Agent

@@ -12,6 +12,7 @@ import (
 	"github.com/nerdr-dev/nerdr/internal/agents"
 	"github.com/nerdr-dev/nerdr/internal/hooks"
 	"github.com/nerdr-dev/nerdr/internal/state"
+	"github.com/nerdr-dev/nerdr/internal/term"
 	"github.com/nerdr-dev/nerdr/internal/tester"
 )
 
@@ -140,13 +141,13 @@ func TestTesterAfterTurnWaits(t *testing.T) {
 	m = &Core{}
 	o, extra := testerTab(m, t.TempDir(), agents.Claude, true, agents.Codex, agents.Codex)
 	coder, ts := extra[0], extra[1]
-	if cmd := m.TesterAfterTurn(ts); cmd == nil || !o.TesterWaiting || o.TesterCoderTurn {
-		t.Fatalf("the tester's turn: waiting %v, coder's turn %v", o.TesterWaiting, o.TesterCoderTurn)
+	if cmd := m.TesterAfterTurn(ts); cmd == nil || !o.TesterWaiting || o.TesterCoderGen != 0 {
+		t.Fatalf("the tester's turn: waiting %v, coders' turns %d", o.TesterWaiting, o.TesterCoderGen)
 	}
 	due := o.TesterDue
 	time.Sleep(time.Millisecond)
-	if cmd := m.TesterAfterTurn(coder); cmd != nil || !o.TesterCoderTurn || !o.TesterDue.After(due) {
-		t.Fatalf("a second turn during the wait: a second wait, or not put off (coder's turn %v)", o.TesterCoderTurn)
+	if cmd := m.TesterAfterTurn(coder); cmd != nil || o.TesterCoderGen != 1 || !o.TesterDue.After(due) {
+		t.Fatalf("a second turn during the wait: a second wait, or not put off (coders' turns %d)", o.TesterCoderGen)
 	}
 
 	// Its end, before the wait put off is over: it waits on.
@@ -260,10 +261,10 @@ func TestTesterToldOfChanges(t *testing.T) {
 	}
 }
 
-// TestTesterTellsTheCoders: the tab's other agents are told as the tester
-// starts and stops, but the one that asked for it, which is answered; a
-// note not yet typed in is taken back by the one after it, rather than
-// both going; the tester is never told.
+// TestTesterTellsTheCoders: the tab's other agents are told once the
+// tester has started, but the one that asked for it, which is answered;
+// a note not yet typed in is taken back by the opposite one for the same
+// tester, rather than both going; the tester is never told.
 func TestTesterTellsTheCoders(t *testing.T) {
 	m := &Core{}
 	o, extra := testerTab(m, t.TempDir(), agents.Claude, true, agents.Codex, agents.Codex)
@@ -275,18 +276,27 @@ func TestTesterTellsTheCoders(t *testing.T) {
 		}
 		return out
 	}
+	var answer hooks.Answer
+	ts.TesterAsker, ts.TesterReply = coder, func(a hooks.Answer) { answer = a }
+	ts.Pane = &term.Pane{}
+	ts.Light = StStarting
 
-	m.tellCoders(o, ts, true, "", coder)
-	if got := notes(o); len(got) != 1 || got[0] != tester.CoderStart(3, "codex") {
+	m.TesterSpawned(ts)
+	if got := notes(o); len(got) != 1 || got[0] != tester.CoderStart(3, "codex") || !o.TesterTold {
 		t.Fatalf("the tab's agent was told %q", got)
 	}
-	if got := notes(coder); len(got) != 0 {
-		t.Fatalf("the agent that asked was told %q", got)
+	if got := notes(coder); len(got) != 0 || !strings.Contains(answer.Text, "Started agent 3 (codex)") {
+		t.Fatalf("the agent that asked was told %q, answered %+v", got, answer)
+	}
+	// Started again, as after a restart: told once.
+	m.TesterSpawned(ts)
+	if got := notes(o); len(got) != 1 {
+		t.Fatalf("told twice it started: %q", got)
 	}
 
 	// Stopped before the first note was typed in: neither goes.
 	m.TesterGone(o, ts, "was closed", nil)
-	if got := notes(o); len(got) != 0 || !o.TesterOff {
+	if got := notes(o); len(got) != 0 || o.TesterTold {
 		t.Fatalf("both notes left: %q", got)
 	}
 	if got := notes(coder); len(got) != 1 || !strings.Contains(got[0], "write and run tests yourself again") {
@@ -295,21 +305,172 @@ func TestTesterTellsTheCoders(t *testing.T) {
 	if got := notes(ts); len(got) != 0 {
 		t.Fatalf("the tester was told %q", got)
 	}
-
 	// Gone once: told once.
 	m.TesterGone(o, ts, "has stopped", nil)
 	if got := notes(coder); len(got) != 1 {
 		t.Fatalf("told twice it stopped: %q", got)
 	}
 
-	// Started again, once the note it stopped has been typed in.
-	coder.Messages = nil
-	m.TesterBack(o, ts)
-	if got := notes(coder); len(got) != 1 || got[0] != tester.CoderStart(3, "codex") || o.TesterOff {
-		t.Fatalf("back: %q", got)
+	// Another tester starts while the note that the first stopped still
+	// waits: both go, the one about the first not taken back.
+	other := &Tab{PartOf: o}
+	other.Agent, other.Num, other.Tester, other.Light, other.Pane = agents.OpenCode, 4, true, StStarting, &term.Pane{}
+	m.TesterSpawned(other)
+	if got := notes(coder); len(got) != 2 || got[1] != tester.CoderStart(4, "opencode") {
+		t.Fatalf("another tester: %q", got)
 	}
-	if got := notes(o); len(got) != 1 {
-		t.Fatalf("back, the tab's agent: %q", got)
+}
+
+// TestTesterNotStarted: a tester whose program could not start, at once
+// or later, does not have the others told it runs; the one that asked is
+// told why; and its pane goes when it failed at once.
+func TestTesterNotStarted(t *testing.T) {
+	m := &Core{}
+	o, extra := testerTab(m, t.TempDir(), agents.Claude, true, agents.Codex)
+	ts := extra[0]
+	var answer hooks.Answer
+	ts.TesterReply = func(a hooks.Answer) { answer = a }
+	ts.Light, ts.Err = StExited, "could not start codex: no such file"
+	m.TesterSpawned(ts)
+	if len(o.Messages) != 0 || o.TesterTold || !strings.Contains(answer.Err, "no such file") {
+		t.Fatalf("told %+v, answered %+v", o.Messages, answer)
+	}
+
+	// Told it runs, then a restart that fails: told it stopped.
+	ts.Pane, ts.Light = &term.Pane{}, StStarting
+	m.TesterSpawned(ts)
+	o.Messages = nil // typed in
+	ts.Light = StExited
+	m.TesterSpawned(ts)
+	if len(o.Messages) != 1 || o.TesterTold {
+		t.Fatalf("a restart that failed: %+v", o.Messages)
+	}
+}
+
+// TestTesterLookRacesATurn: a turn of another agent that ends while the
+// worktree is looked at has it looked at again, rather than what was seen
+// in the middle of the turn taken for the tester's own; and a wait that
+// ends during the look is not lost.
+func TestTesterLookRacesATurn(t *testing.T) {
+	m := &Core{}
+	o, extra := testerTab(m, t.TempDir(), agents.Claude, true, agents.Codex)
+	ts := extra[0]
+	ts.TesterTree = "a"
+	o.TesterLooking = true
+	// The look began before the agent's turn; the turn ended meanwhile.
+	m.TesterAfterTurn(o)
+	ev := testerTree{O: o, From: "a", Tree: "b", Gen: 0}
+	if cmd := m.onTesterTree(ev); cmd != nil && !o.TesterWaiting {
+		t.Fatal("no wait for the look again")
+	}
+	if ts.TesterTree != "a" || len(ts.Messages) != 0 || o.TesterSeenGen != 0 {
+		t.Fatalf("a look from before the turn taken: from %q, told %+v", ts.TesterTree, ts.Messages)
+	}
+	// The wait's end while a look is under way: one more after it.
+	o.TesterLooking, o.TesterDue = true, time.Now().Add(-time.Second)
+	if cmd := m.onTesterTick(testerTick{O: o}); cmd != nil || !o.TesterAgain {
+		t.Fatal("a wait that ended during the look was lost")
+	}
+	ev = testerTree{O: o, From: "a", Tree: "b", Gen: o.TesterCoderGen}
+	m.onTesterTree(ev)
+	if ts.TesterTree != "a" || !o.TesterWaiting {
+		t.Fatal("not looked at again")
+	}
+	// Looked at again, settled: told.
+	o.TesterWaiting = false
+	m.onTesterTree(testerTree{O: o, From: "a", Tree: "b", Gen: o.TesterCoderGen})
+	if ts.TesterTree != "b" || len(ts.Messages) != 1 {
+		t.Fatalf("not told: from %q, %+v", ts.TesterTree, ts.Messages)
+	}
+	// One starting work while the tester's own changes are looked at: not
+	// moved on past what it may write.
+	o.Light = StWorking
+	m.onTesterTree(testerTree{O: o, From: "b", Tree: "c", Gen: o.TesterCoderGen})
+	if ts.TesterTree != "b" {
+		t.Fatalf("moved on while an agent works: %q", ts.TesterTree)
+	}
+}
+
+// TestTesterInASandboxedTab: an agent of the tab in a sandbox, not only
+// its first, has its tester in one; changes go to a tester outside one,
+// started before, only once the user says; and an agent in a sandbox does
+// not stop one outside, nor the tester itself.
+func TestTesterInASandboxedTab(t *testing.T) {
+	m := &Core{Agents: []agents.Kind{agents.Claude, agents.Codex, agents.OpenCode}}
+	m.AgentsAt = time.Now()
+	m.Cfg.Agents = map[agents.Kind]agents.Spec{agents.OpenCode: {Sandboxed: true}}
+	o, extra := testerTab(m, t.TempDir(), agents.Claude, false, agents.Codex)
+	extra[0].InSandbox = true
+	spec := TesterSpec{Kind: agents.Claude}
+	if why := m.testerRefusal(o, &spec); !strings.Contains(why, "you run in a sandbox") {
+		t.Fatalf("an unsandboxed tester for a sandboxed agent's worktree: %q", why)
+	}
+	if k := m.TesterKind(o); k != agents.OpenCode {
+		t.Fatalf("tested by %s, want the sandboxed opencode", k)
+	}
+
+	m = &Core{}
+	m.Cfg.Agents = map[agents.Kind]agents.Spec{agents.Codex: {Sandboxed: true}}
+	o, extra = testerTab(m, t.TempDir(), agents.Claude, true, agents.Codex, agents.Claude)
+	sandboxed, ts := extra[0], extra[1]
+	sandboxed.InSandbox, sandboxed.HookID = true, "hook-s"
+	ts.TesterTree = "a"
+	o.TesterCoderGen = 1
+	m.onTesterTree(testerTree{O: o, From: "a", Tree: "b", Gen: 1})
+	if len(ts.Messages) != 1 || !ts.Messages[0].Sandboxed {
+		t.Fatalf("changes from a sandbox to a tester outside one: %+v", ts.Messages)
+	}
+
+	reply := make(chan hooks.Answer, 1)
+	m.OnTester(hooks.Report{Method: hooks.Tester, Pane: "hook-s", Stop: true, Reply: reply})
+	if a := <-reply; !strings.Contains(a.Err, "you cannot stop it") || m.TesterOf(o) == nil {
+		t.Fatalf("a sandboxed agent stopped the tester: %+v", a)
+	}
+	ts.HookID = "hook-t"
+	m.OnTester(hooks.Report{Method: hooks.Tester, Pane: "hook-t", Stop: true, Reply: reply})
+	if a := <-reply; !strings.Contains(a.Err, "you are the tester") {
+		t.Fatalf("the tester stopped itself: %+v", a)
+	}
+}
+
+// TestReviewLeavesTheTesterPick: a review of the tab's agent opens a pane
+// of its own rather than taking the one the tester is being picked in.
+func TestReviewLeavesTheTesterPick(t *testing.T) {
+	m := &Core{}
+	o, _ := testerTab(m, t.TempDir(), agents.Claude, false)
+	pick := &PaneTab{Kind: PaneReview, Of: o, Tester: true}
+	o.PaneList = append(o.Panes(), pick)
+	r := &Tab{ReviewOf: o}
+	if p := m.ReviewPaneFor(o, r); p == pick || pick.A != nil {
+		t.Fatal("the review took the tester's pick pane")
+	}
+}
+
+// TestTesterIsReviewedWhenAsked: a tester's turns start no review by
+// themselves, but one it asked for goes on.
+func TestTesterIsReviewedWhenAsked(t *testing.T) {
+	m := &Core{}
+	m.Cfg.Review.Auto, m.Cfg.Review.When = true, "turn"
+	_, extra := testerTab(m, t.TempDir(), agents.Claude, true, agents.Codex)
+	ts := extra[0]
+	if cmd := m.AfterTurn(ts); cmd != nil {
+		t.Fatal("a tester's turn reviewed by itself")
+	}
+	ts.ReviewAsk = &ReadyAsk{}
+	if cmd := m.AfterTurn(ts); cmd == nil {
+		t.Fatal("a review the tester asked for did not start")
+	}
+}
+
+// TestTesterModelPicked: its own model, picked, is not the config's.
+func TestTesterModelPicked(t *testing.T) {
+	m := &Core{Agents: []agents.Kind{agents.Claude, agents.Codex}}
+	m.AgentsAt = time.Now()
+	m.Cfg.Tester.Models = map[agents.Kind]string{agents.Codex: "gpt-old"}
+	o, _ := testerTab(m, t.TempDir(), agents.Claude, false)
+	spec := TesterSpec{Kind: agents.Codex, ModelSet: true}
+	if why := m.testerRefusal(o, &spec); why != "" || spec.Model != "" {
+		t.Fatalf("its own, picked: %q, %q", why, spec.Model)
 	}
 }
 
@@ -319,6 +480,7 @@ func TestClosingTheTesterTellsTheCoders(t *testing.T) {
 	m := &Core{}
 	o, extra := testerTab(m, t.TempDir(), agents.Claude, true, agents.Codex, agents.Codex)
 	coder, ts := extra[0], extra[1]
+	o.TesterTold = true // told it runs
 	m.ClosePane(o, coder.PaneOf(), nil)
 	if len(o.Messages) != 0 {
 		t.Fatalf("closing a coder: %+v", o.Messages)

@@ -10,6 +10,7 @@ package tester
 
 import (
 	"fmt"
+	"strconv"
 	"strings"
 )
 
@@ -110,9 +111,31 @@ func CoderStop(num int, kind, how string) string {
 		"There is nothing to answer.", num, kind, how)
 }
 
-// IsCoderNote reports whether text is one of the messages CoderStart and
-// CoderStop write: one of each is enough in an agent's queue.
-func IsCoderNote(text string) bool {
-	return strings.HasPrefix(text, "nerdr: agent ") &&
-		(strings.Contains(text, " is now this tab's tester.") || strings.Contains(text, ", this tab's tester, "))
+// NoteOf reads text as one of the notes CoderStart and CoderStop write:
+// the tester's number and kind, and whether it says it started.
+func NoteOf(text string) (num int, kind string, start, ok bool) {
+	rest, found := strings.CutPrefix(text, "nerdr: agent ")
+	if !found {
+		return 0, "", false, false
+	}
+	n, rest, found := strings.Cut(rest, " (")
+	if !found {
+		return 0, "", false, false
+	}
+	kind, rest, found = strings.Cut(rest, ")")
+	if !found {
+		return 0, "", false, false
+	}
+	switch {
+	case strings.HasPrefix(rest, " is now this tab's tester."):
+		start = true
+	case strings.HasPrefix(rest, ", this tab's tester, "):
+	default:
+		return 0, "", false, false
+	}
+	num, err := strconv.Atoi(n)
+	if err != nil {
+		return 0, "", false, false
+	}
+	return num, kind, start, true
 }
