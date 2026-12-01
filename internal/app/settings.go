@@ -341,7 +341,7 @@ func (m *Model) settingRows() []settingRow {
 
 		{label: "Tester"},
 		{table: "tester", key: "agent", kind: sChoice, choices: m.reviewAgents(), def: `"other"`,
-			desc: "Which agent is a tab's tester, when you start one with +tester (the prefix and t e) or the agent starts one without naming an agent. " +
+			desc: "Which agent is first in the list +tester (the prefix and t e) opens, and the tester an agent starts without naming one. " +
 				"The tester takes over the tab's testing: it checks the coverage of the work, writes the tests and runs them, and the other agents leave the tests to it while it runs.\n" +
 				"other: an agent of another kind than the tab's, for a fresh pair of eyes: Codex tests Claude's work, and Claude the rest's.\n" +
 				"Or name one, and that agent always tests.",
@@ -425,7 +425,7 @@ func (m *Model) settingRows() []settingRow {
 				example: string(k) + ` = "` + reviewModelExample(k) + `"`},
 				settingRow{table: "tester.models", key: string(k), label: "tester model", kind: sText,
 					desc: "The model this agent tests with, as a tab's tester, in its own names; empty: the one it starts with otherwise. " +
-						"A model given to nerdr tester goes for that tester instead.",
+						"A model picked in the tester's pane (m) is kept here; one given to nerdr tester goes for that tester instead.",
 					example: string(k) + ` = "` + reviewModelExample(k) + `"`})
 		}
 	}

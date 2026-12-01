@@ -115,6 +115,15 @@ func (m *Core) ReviewModel(k agents.Kind) string {
 	return m.AgentModels[k].Own
 }
 
+// TesterModel is the model k tests with, for its button in the tester's
+// pane, as ReviewModel is for a review.
+func (m *Core) TesterModel(k agents.Kind) string {
+	if c := m.Cfg.Tester.Models[k]; c != "" {
+		return c
+	}
+	return m.AgentModels[k].Own
+}
+
 // PickChoice is a line of the list: a model, or the agent's own.
 type PickChoice struct {
 	Model, Label string

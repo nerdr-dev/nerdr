@@ -35,7 +35,7 @@ This requests a review when the agent's turn ends. Without the skill, the agent 
      nerdr tester --agent codex --model "astra 6.2" "Test focus"
      nerdr tester --stop
 
-The +tester button above the panes (ctrl+q t e) starts the tester you set up in [tester], even with this skill off. Without the skill, the agent loses guidance on starting a tester with the agent and model you name, and on leaving the tests to the tester while it runs; nerdr still tells the tab's agents when it starts and stops. The tester uses tokens for as long as it runs.`
+The +tester button above the panes (ctrl+q t e) lets you pick the tester's agent and model, even with this skill off. Without the skill, the agent loses guidance on starting a tester with the agent and model you name, and on leaving the tests to the tester while it runs; nerdr still tells the tab's agents when it starts and stops. The tester uses tokens for as long as it runs.`
 	case "nerdr-send":
 		return `CLI: nerdr agents
      nerdr send 2 "Message"

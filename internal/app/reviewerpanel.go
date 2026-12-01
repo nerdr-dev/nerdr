@@ -61,6 +61,9 @@ func (m *Model) reviewPickKey(t *core.Tab, p *core.PaneTab, msg tea.KeyMsg) tea.
 	if m.reviewPick != nil {
 		return m.modelPickKey(of, msg)
 	}
+	if p.Tester {
+		return m.testerPickKey(t, p, msg)
+	}
 	switch k {
 	case "esc", "q":
 		return tea.Batch(m.do(core.DropPane{P: m.fleet.PaneRef(p)}), m.resize())
@@ -82,7 +85,7 @@ func (m *Model) reviewPickKey(t *core.Tab, p *core.PaneTab, msg tea.KeyMsg) tea.
 	case "enter":
 		return m.startReviewWith(of, core.Reviewer{Kind: kinds[m.reviewerCursor]})
 	case "m":
-		return m.openModelPick(kinds[m.reviewerCursor])
+		return m.openModelPick(kinds[m.reviewerCursor], p)
 	default:
 		if n, err := strconv.Atoi(k); err == nil && n >= 1 && n <= len(kinds) {
 			m.reviewerCursor = n - 1
@@ -107,6 +110,9 @@ func (m *Model) reviewPaneLines(t *core.Tab, p *core.PaneTab, w, h int) []string
 
 	if m.reviewPick != nil {
 		return m.modelPickLines(t, p, w, h)
+	}
+	if p.Tester {
+		return m.testerPaneLines(t, p, w, h)
 	}
 	var lines []string
 	switch {
@@ -152,7 +158,7 @@ func (m *Model) reviewPaneLines(t *core.Tab, p *core.PaneTab, w, h int) []string
 		if agents.TakesModel(k) {
 			row += "  " + m.onClick(buttonStyle.Render(" "+cmp.Or(m.tabOn().Core.ReviewModel(k), "model")+" ▾ "), func(m *Model) tea.Cmd {
 				m.reviewerCursor = i
-				return tea.Batch(m.goToPane(t, p), m.openModelPick(k))
+				return tea.Batch(m.goToPane(t, p), m.openModelPick(k, p))
 			})
 		}
 		lines = append(lines, row)

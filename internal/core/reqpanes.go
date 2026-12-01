@@ -13,7 +13,7 @@ import (
 func init() {
 	registerRequests(SeeAgent{}, ClosePane{}, DropPane{}, NewAgent{}, NewShell{}, NewView{}, EditInTab{}, MovePane{},
 		OpenReviewPane{}, AskModels{}, StartReview{}, StopReview{}, SetRounds{}, DropReviewDone{},
-		SendFindings{}, CarryOnConversation{}, StartTester{})
+		SendFindings{}, CarryOnConversation{}, StartTester{}, OpenTesterPane{})
 }
 
 // SeeAgent is the user going to agent A's pane, or looking at it: what it
@@ -298,14 +298,36 @@ func (q CarryOnConversation) Do(m *Core) Cmd {
 	return Batch(cmd, start)
 }
 
-// StartTester starts the tester of tab T, which takes over its testing, as
-// the config sets it up.
-type StartTester struct{ T TabRef }
+// OpenTesterPane opens a pane in tab T to pick its tester in: the agent
+// and its model.
+type OpenTesterPane struct{ T TabRef }
+
+func (q OpenTesterPane) Do(m *Core) Cmd {
+	t := m.ByRef(q.T)
+	if t == nil {
+		return nil
+	}
+	return m.AddPane(t, &PaneTab{Kind: PaneReview, Of: t, Tester: true}, false)
+}
+
+// StartTester starts the tester of tab T, which takes over its testing:
+// agent Kind with Model, "" for the config's; in pane P, the one it was
+// picked in, when it is given.
+type StartTester struct {
+	T     TabRef
+	Kind  agents.Kind
+	Model string
+	P     PaneRef
+}
 
 func (q StartTester) Do(m *Core) Cmd {
 	t := m.ByRef(q.T)
 	if t == nil {
 		return nil
 	}
-	return m.AskTester(t, TesterSpec{})
+	spec := TesterSpec{Kind: q.Kind, Model: q.Model}
+	if _, p := m.PaneByRef(q.P); p != nil && p.Tester && p.A == nil {
+		spec.Pane = p
+	}
+	return m.AskTester(t, spec)
 }
