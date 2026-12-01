@@ -86,5 +86,6 @@ more work, write it again whole. `"${NERDR_BIN:-nerdr}" walkthrough show`
 prints the one recorded.
 
 Then tell the user in one
-or two lines how many steps and risks there are, and that g in F1 opens it.
+or two lines how many steps and risks there are, and that nerdr opens it in
+the browser when it was asked for there (g in F1 opens it again).
 Do not open the page yourself.

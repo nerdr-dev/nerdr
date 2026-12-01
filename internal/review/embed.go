@@ -114,6 +114,7 @@ func (m Model) Pin(pins []Pin) (Model, tea.Cmd) {
 	m.focus = focusFiles
 	m.cursor = 0
 	m.pinPending = true
+	m.guideWanted = false // g x asked of the tab left behind
 	return m, m.loadPinned()
 }
 
@@ -126,6 +127,12 @@ func (m *Model) loadPinned() tea.Cmd {
 	if m.hidden {
 		return nil
 	}
+	return m.readPinned()
+}
+
+// readPinned is loadPinned whether the panel is on screen or not: for g x,
+// which needs the tab's worktree from anywhere.
+func (m *Model) readPinned() tea.Cmd {
 	m.pinPending = false
 	if m.repoIdx < 0 || m.repoIdx >= len(m.pins) || m.repoIdx >= len(m.repos) {
 		m.worktrees, m.wtIdx = nil, 0
@@ -203,9 +210,14 @@ func (m *Model) onPinned(msg pinnedMsg) tea.Cmd {
 		return nil
 	}
 	m.refreshing = false
+	guide := m.guideWanted
+	m.guideWanted = false
 	if !msg.found {
 		m.worktrees, m.wtIdx = nil, 0 // as filterPinned leaves it
 		m.switchWorktree()
+		if guide {
+			m.setToast("no worktree to make a guide of")
+		}
 		return nil
 	}
 	m.worktrees[0].Branch, m.worktrees[0].Head = msg.listed.Branch, msg.listed.Head
@@ -219,6 +231,9 @@ func (m *Model) onPinned(msg pinnedMsg) tea.Cmd {
 	m.fileStats = msg.stats
 	m.setFiles(msg.files, msg.stamps, true)
 	m.setWalk(msg.walk, msg.hasWalk, msg.walkOld)
+	if guide {
+		return tea.Batch(m.loadDiff(), m.MakeGuide())
+	}
 	return tea.Batch(m.loadDiff(), m.walkArrived())
 }
 
