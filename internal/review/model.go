@@ -200,6 +200,9 @@ type Model struct {
 	walkOld    bool
 	walkWanted string
 	walkNudged bool
+	// guideWanted is g x pressed before the tab's worktree was read, as
+	// it is not while the panel is off screen: it is done once it is.
+	guideWanted bool
 	// folderTree lists the files in their folders, as GitHub does,
 	// instead of by reading order or imports (t). showFolder puts the
 	// folder behind a file's name where the reading order has a line on
@@ -393,6 +396,10 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.pollTicks = 0
 			refresh = m.refreshIfShown()
 		}
+		// A walkthrough asked for while the panel is off screen is looked
+		// for on every tick too: the watch may not be on its worktree, or
+		// may not see where it is kept.
+		refresh = tea.Batch(refresh, m.lookForWalk())
 		return m, tea.Batch(refresh, m.autoRefresh(), tickCmd())
 
 	case walkMsg:

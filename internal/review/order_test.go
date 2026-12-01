@@ -408,3 +408,44 @@ func TestMakeGuide(t *testing.T) {
 		t.Fatal("g x on a walkthrough as new as the change asks for another")
 	}
 }
+
+// The prefix and g x on a tab switched to with the panel off screen,
+// whose worktree is not read yet: it reads it, asks the tab's agent, and
+// looks for the walkthrough on every tick until it comes, without F1.
+func TestMakeGuideOffScreen(t *testing.T) {
+	parent := setupJumpRepo(t, map[string]string{"a.go": "package a\n"}, nil)
+	wt := filepath.Join(parent, "repo")
+	m := NewEmbedded(Local{})
+	m, _ = m.SetShown(false)
+	m, cmd := m.Pin([]Pin{{Repo: wt, Path: wt}})
+	if cmd != nil || !m.pinPending {
+		t.Fatal("the panel off screen reads the tab's worktree at once")
+	}
+
+	var asked *AgentMsg
+	for _, msg := range runCmds(m.MakeGuide()) {
+		nm, more := m.Update(msg)
+		m = nm.(Model)
+		for _, msg := range runCmds(more) {
+			if a, ok := msg.(AgentMsg); ok {
+				asked = &a
+			}
+		}
+	}
+	if asked == nil || !asked.Send || asked.Dir != wt {
+		t.Fatalf("g x off screen does not ask the tab's agent: %#v", asked)
+	}
+	if m.walkWanted != wt || m.curWT != wt {
+		t.Fatalf("the walkthrough asked for will not open: wanted %q, shown %q", m.walkWanted, m.curWT)
+	}
+
+	if _, err := walkthrough.Add(wt, walkthrough.Walkthrough{Title: "t", Summary: "s", Branch: m.worktrees[0].Branch,
+		Steps: []walkthrough.Step{{ID: "a", Title: "a", Text: "a"}}}); err != nil {
+		t.Fatal(err)
+	}
+	if look := m.lookForWalk(); look == nil {
+		t.Fatal("does not look for the walkthrough off screen")
+	} else if m.onWalk(look().(walkMsg)) == nil || m.walkWanted != "" {
+		t.Fatal("the walkthrough does not open once it is written")
+	}
+}

@@ -106,6 +106,14 @@ func (m *Model) oldNote() string {
 // request straight away, without the message dialog g and G open, and
 // the page opens when it is written.
 func (m *Model) MakeGuide() tea.Cmd {
+	if m.pinPending {
+		// The tab was switched to with the panel off screen, so its
+		// worktree is not read yet: read it, and decide once it is.
+		cmd := m.readPinned()
+		m.guideWanted = true
+		m.setToast("looking for the walkthrough…")
+		return cmd
+	}
 	if m.wtIdx < 0 || m.wtIdx >= len(m.worktrees) {
 		m.setToast("no worktree to make a guide of")
 		return nil
