@@ -28,7 +28,9 @@ without, the reviewer the user set up reviews.
 
 Give --agent once for each agent the user named, up to 4, each followed
 by its own --model if the user gave one: they review together, and their
-findings come to you as one message. Each kind reviews once.
+findings come to you as one message. One kind can review more than once,
+each with its own --model ("copilot on astra 6.2 and copilot on gemini
+neon"); the same kind with the same model reviews once.
 
 Run it once, when you have finished what you were asked to do, then end
 your turn. Unless nerdr told you code review is on in this tab, run it

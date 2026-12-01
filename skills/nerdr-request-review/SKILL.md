@@ -44,8 +44,10 @@ which it took.
 
 When the user names more than one, give `--agent` for each, each
 followed by its own `--model` if the user gave one; they review together
-("review it with codex on astra and agy on gemini 4"), up to 4, each kind
-once:
+("review it with codex on astra and agy on gemini 4"), up to 4. One kind
+can be given more than once with a model of its own each ("copilot on
+astra 6.2 and copilot on gemini neon"); the same kind with the same model
+reviews once:
 
 ```sh
 "${NERDR_BIN:-nerdr}" request-review --agent codex --model astra --agent agy --model "gemini 4" "The retry loop in fetch.go."

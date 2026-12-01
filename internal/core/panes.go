@@ -847,7 +847,11 @@ func (m *Core) PaneName(t *Tab, p *PaneTab) string {
 		if p.A == nil {
 			return "review of " + m.AgentLabel(t, p.Of) + "…"
 		}
-		return string(p.A.Agent) + " reviews " + m.AgentLabel(t, p.Of)
+		name := string(p.A.Agent)
+		if p.Of.Review != nil {
+			name = p.Of.Review.Name(p.A) // two of a kind, told apart
+		}
+		return name + " reviews " + m.AgentLabel(t, p.Of)
 	case PaneView:
 		name := "changes"
 		if p.Screen == ViewPlugins {

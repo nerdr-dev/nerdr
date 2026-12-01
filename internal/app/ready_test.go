@@ -3,6 +3,7 @@ package app
 import (
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/nerdr-dev/nerdr/internal/agents"
 	"github.com/nerdr-dev/nerdr/internal/config"
@@ -91,7 +92,8 @@ func TestReadyWithAutoOff(t *testing.T) {
 }
 
 // TestReadyWithTwoReviewers: an agent that names two reviewers has them
-// review together, in the same round; a kind named twice reviews once.
+// review together, in the same round; a kind named twice, with no model
+// to tell them apart, reviews once.
 func TestReadyWithTwoReviewers(t *testing.T) {
 	m := testModel(t)
 	// cat stands in for codex and agy, which CI does not have.
@@ -112,6 +114,43 @@ func TestReadyWithTwoReviewers(t *testing.T) {
 	}
 	if a, b := tb.Review.Seats[0].R.Agent, tb.Review.Seats[1].R.Agent; a != agents.Codex || b != agents.Antigravity {
 		t.Fatalf("reviewers %s and %s", a, b)
+	}
+}
+
+// TestReadyWithTwoOfAKind: two reviewers of one kind with models of
+// their own review side by side, told apart by their models; the same
+// kind with the same model reviews once.
+func TestReadyWithTwoOfAKind(t *testing.T) {
+	m := testModel(t)
+	// cat stands in for codex, which CI does not have.
+	c := &m.home().Core
+	c.Cfg.Agents = map[agents.Kind]agents.Spec{agents.Codex: {Command: []string{"cat"}}}
+	c.AgentModels = map[agents.Kind]core.ModelList{agents.Codex: {
+		Models: []agents.AgentModel{{ID: "astra-6.2"}, {ID: "gemini-neon"}}, At: time.Now()}}
+	tb := m.Cur()
+	tb.Dir = t.TempDir()
+	tb.Light = core.StWorking
+	c.OnReady(hooks.Report{Method: hooks.RequestReview, Pane: tb.HookKey(), Reviewers: []hooks.Reviewer{
+		{Kind: "codex", Model: "astra-6.2"}, {Kind: "codex", Model: "gemini-neon"}, {Kind: "codex", Model: "ASTRA-6.2"}}})
+	if a := tb.ReviewAsk; a == nil || len(a.By) != 2 {
+		t.Fatalf("ask = %+v", a)
+	}
+	tb.Light = core.StIdle
+	c.OnTree(core.TreeMsg{T: tb, Why: core.TreeAuto, Changed: true, Tree: "t1"})
+	t.Cleanup(func() { c.EndReview(tb, "done", false) })
+	run := tb.Review
+	if run == nil || len(run.Seats) != 2 {
+		t.Fatalf("review = %+v", run)
+	}
+	a, b := run.Seats[0].R, run.Seats[1].R
+	if a.ID == b.ID {
+		t.Fatalf("both reviewers are %s", a.ID)
+	}
+	if run.Name(a) != "codex (astra-6.2)" || run.Name(b) != "codex (gemini-neon)" {
+		t.Fatalf("reviewers %q and %q", run.Name(a), run.Name(b))
+	}
+	if got := c.ReviewerNames(tb); got != "codex (astra-6.2) and codex (gemini-neon)" {
+		t.Fatalf("names %q", got)
 	}
 }
 

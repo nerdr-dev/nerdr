@@ -13,7 +13,8 @@ import (
 // and when the agent has worked on them, the reviewer looks again, until
 // it approves or the rounds run out.
 //
-// Several agents can review the same work side by side, one of each kind:
+// Several agents can review the same work side by side, two of a kind
+// with models of their own:
 // a round ends when all of them have sent their review, and their findings
 // go to the agent together, in one message. One that approves is let go;
 // the others look again at the agent's fixes.
