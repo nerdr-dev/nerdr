@@ -66,7 +66,7 @@ type InfoMsg struct {
 // InfoTickN, with a client or without.
 func (m *Core) InfoTick(now time.Time) Cmd {
 	m.noteDenied()
-	return Batch(m.RefreshInfo(), m.TickPRs(now), m.TickIssues(now), m.SleepIdle(now), m.lookForGh(), m.tickScan(now), m.lookForAgents(now), m.lookAtSkills(now), m.lookAtConfig(), m.noticeRefusedGit())
+	return Batch(m.RefreshInfo(), m.TickPRs(now), m.TickIssues(now), m.SleepIdle(now), m.lookForGh(), m.tickScan(now), m.lookForAgents(now), m.lookAtSkills(now), m.lookAtConfig(), m.noticeRefusedGit(), m.lookAtTokens(now))
 }
 
 // GhMsg is whether the gh CLI is there, for Core.NoGh.

@@ -279,3 +279,23 @@ func LoadClaude(dir string) (Saved, bool) {
 	s.Report = *s.Report.Checked()
 	return s, s.Session != nil || s.Weekly != nil
 }
+
+// CodexLimits is what one line of a codex log says of the account's
+// limits, when it is a token_count event that has them.
+func CodexLimits(b []byte) (Report, bool) {
+	if !bytes.Contains(b, []byte(`"rate_limits"`)) {
+		return Report{}, false
+	}
+	var e codexEvent
+	if json.Unmarshal(b, &e) != nil || e.Payload.Type != "token_count" {
+		return Report{}, false
+	}
+	l := e.Payload.RateLimits
+	if l == nil || l.Primary == nil && l.Secondary == nil {
+		return Report{}, false
+	}
+	var r Report
+	r.Session, r.Weekly = codexWindows(l.Primary, l.Secondary)
+	r.Plan = l.Plan
+	return *r.Checked(), true
+}

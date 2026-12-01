@@ -1,10 +1,14 @@
 package app
 
 import (
+	"math"
 	"strconv"
 	"strings"
+	"time"
 
+	"github.com/nerdr-dev/nerdr/internal/agents"
 	"github.com/nerdr-dev/nerdr/internal/core"
+	"github.com/nerdr-dev/nerdr/internal/usage"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
@@ -18,7 +22,9 @@ import (
 //   - in the middle, the active tab's git: its branch, how far it is ahead
 //     of and behind its base, the files not committed, the commits not
 //     pushed, the lines changed, its pull request and CI;
-//   - on the right, the tab's tasks (F3) and the saved prompts.
+//   - on the right, the tokens the tab's agents have used and what is
+//     left of their accounts' limits, the tab's tasks (F3) and the saved
+//     prompts.
 //
 // While it shows, the news badges, the overlap warning and the active
 // tab's details are its alone, not the top bar's as well.
@@ -267,12 +273,14 @@ func (m *Model) footPR(t *core.Tab) string {
 	}), tip+" · click: in F2 · right-click: in the browser")
 }
 
-// footRight is the bottom bar's right part: the tab's tasks and the
-// saved prompts.
+// footRight is the bottom bar's right part: the tokens the tab's agents
+// have used and what is left of their accounts' limits, the tab's tasks
+// and the saved prompts.
 func (m *Model) footRight() string {
 	t := m.Cur()
 	var s string
 	if t != nil && !m.global.shown {
+		s += m.footTokens(t)
 		n := len(t.TaskRefs())
 		label, tip := " ✉ tasks ", "The tab's tasks for its agents (F3) · click: show them"
 		st := footStyle("244")
@@ -297,4 +305,110 @@ func (m *Model) openSavedPrompts() tea.Cmd {
 	cmd := m.openMessages()
 	m.showSaved(true)
 	return cmd
+}
+
+// footTokens is the tokens the tab's agents have used, and what is left
+// of the limits of the accounts of those that keep count, a click away
+// from the usage dialog; "" when none of them keeps count.
+func (m *Model) footTokens(t *core.Tab) string {
+	label, tip := tokensLabel(t.Tokens)
+	if label == "" {
+		return ""
+	}
+	s := footStyle("244").Render(" " + label + " ")
+	mc := m.machineOf(t)
+	now := time.Now()
+	var limits []string
+	for _, k := range t.Tokens.Kinds {
+		var r *usage.Report
+		switch k {
+		case agents.Claude:
+			r = mc.Core.ClaudeLimits
+		case agents.Codex:
+			r = mc.Core.CodexLimits
+		}
+		if l, lt := limitsLabel(r, now); l != "" {
+			if len(t.Tokens.Kinds) > 1 {
+				l = footStyle("244").Render(string(k)+" ") + l
+			}
+			limits = append(limits, l)
+			tip += " · " + string(k) + ": " + lt
+		}
+	}
+	if len(limits) > 0 {
+		s += strings.Join(limits, footStyle("238").Render(" · ")) + footStyle("244").Render(" left ")
+	}
+	return m.tip(m.onClick(s, (*Model).openUsage), tip+" · click: usage and rate limits")
+}
+
+// tokensLabel is the tokens of the tab's agents as the bottom bar shows
+// them, "1.2M tok" for those not read from the prompt cache, with a + when
+// some agents could not be counted, and its tooltip; "" when none could.
+func tokensLabel(c core.TabTokens) (label, tip string) {
+	if c.Known == 0 {
+		return "", ""
+	}
+	n := c.Tokens
+	label = shortCount(n.Input+n.CacheWrite+n.Output) + " tok"
+	tip = "Tokens the tab's agents have used, closed ones and reviewers too: " +
+		shortCount(n.Input) + " in, " + shortCount(n.CacheWrite) + " written to the cache, " +
+		shortCount(n.Output) + " out, and " + shortCount(n.CacheRead) + " read from the cache"
+	if c.Unknown > 0 {
+		label += "+"
+		tip += " · " + core.Plural(c.Unknown, "agent") + " not counted: it keeps no token counts nerdr can read"
+	}
+	return label, tip
+}
+
+// limitsLabel is what is left of an account's five hours and week, "5h 58%
+// wk 82%", coloured by how near used up each is, and its tooltip; "" when
+// neither is known. A window past its reset is all left.
+func limitsLabel(r *usage.Report, now time.Time) (label, tip string) {
+	if r == nil {
+		return "", ""
+	}
+	var parts, tips []string
+	for _, w := range []struct {
+		short, long string
+		w           *usage.Window
+	}{{"5h", "5-hour limit", r.Session}, {"wk", "weekly limit", r.Weekly}} {
+		if w.w == nil {
+			continue
+		}
+		used := w.w.Used
+		resets := w.w.Resets()
+		if !resets.IsZero() && !resets.After(now) {
+			used = 0
+		}
+		left := int(math.Round(max(100-used, 0)))
+		c := "71"
+		switch {
+		case used >= 90:
+			c = "203"
+		case used >= 70:
+			c = "214"
+		}
+		parts = append(parts, footStyle("244").Render(w.short+" ")+footStyle(c).Render(strconv.Itoa(left)+"%"))
+		t := strconv.Itoa(left) + "% of the " + w.long + " left"
+		if resets.After(now) {
+			t += ", resets " + core.ResetTime(resets, now)
+		}
+		tips = append(tips, t)
+	}
+	return strings.Join(parts, footStyle("244").Render(" ")), strings.Join(tips, ", ")
+}
+
+// shortCount is n said shortly: 950, 12K, 1.2M.
+func shortCount(n int64) string {
+	switch {
+	case n >= 9_950_000:
+		return strconv.FormatInt((n+500_000)/1_000_000, 10) + "M"
+	case n >= 999_500:
+		return strconv.FormatFloat(float64(n)/1e6, 'f', 1, 64) + "M"
+	case n >= 9_950:
+		return strconv.FormatInt((n+500)/1000, 10) + "K"
+	case n >= 1000:
+		return strconv.FormatFloat(float64(n)/1e3, 'f', 1, 64) + "K"
+	}
+	return strconv.FormatInt(n, 10)
 }

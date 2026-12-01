@@ -747,6 +747,9 @@ type Tab struct {
 	// Info is what the background look at the tab's branches found; see
 	// info.go.
 	Info TabInfo
+	// Tokens are what the tab's agents have used, for the bottom bar; see
+	// tokens.go. Not saved: they are read again from the logs.
+	Tokens TabTokens `json:",omitzero"`
 
 	// Reports is set when the agent was started with an integration that
 	// reports to nerdr as it works, heard once anything it ran has reached

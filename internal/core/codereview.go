@@ -380,6 +380,9 @@ func (m *Core) keepListed(lists []ModelsMsg) Cmd {
 // as one, so the tab it reviews never carries it on as its own: it was had
 // in the same worktree.
 func (m *Core) SetSession(t *Tab, id string) {
+	if t.SessionID != id {
+		m.endSession(t, t.Agent, t.SessionID)
+	}
 	t.SessionID = id
 	m.SaveSession()
 	if t.ReviewOf != nil && id != "" {

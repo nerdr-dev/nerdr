@@ -5,9 +5,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/nerdr-dev/nerdr/internal/agents"
 	"github.com/nerdr-dev/nerdr/internal/core"
 	"github.com/nerdr-dev/nerdr/internal/github"
 	"github.com/nerdr-dev/nerdr/internal/state"
+	"github.com/nerdr-dev/nerdr/internal/usage"
 	"github.com/nerdr-dev/nerdr/internal/workspace"
 
 	tea "github.com/charmbracelet/bubbletea"
@@ -136,5 +138,62 @@ func TestBottomBarUnderADialog(t *testing.T) {
 	clickOn(t, m, "●4", tea.MouseButtonLeft)
 	if m.dialog != d || d.input.Value() != "half a message" {
 		t.Fatalf("a click on the bottom bar under the commit dialog: dialog %T", m.dialog)
+	}
+}
+
+func TestTokensLabel(t *testing.T) {
+	for _, c := range []struct {
+		tokens core.TabTokens
+		want   string
+	}{
+		{core.TabTokens{Tokens: agents.Tokens{Input: 1_000_000, CacheWrite: 150_000, CacheRead: 9_000_000, Output: 50_000}, Known: 2}, "1.2M tok"},
+		{core.TabTokens{Tokens: agents.Tokens{Input: 900, Output: 40}, Known: 1, Unknown: 1}, "940 tok+"},
+		{core.TabTokens{Tokens: agents.Tokens{Input: 12_340}, Known: 1}, "12K tok"},
+		{core.TabTokens{Known: 1}, "0 tok"},
+		// Nothing counted: nothing shown, not 0 or ?.
+		{core.TabTokens{Unknown: 2}, ""},
+		{core.TabTokens{}, ""},
+	} {
+		if got, _ := tokensLabel(c.tokens); got != c.want {
+			t.Errorf("%+v: %q, want %q", c.tokens, got, c.want)
+		}
+	}
+	_, tip := tokensLabel(core.TabTokens{Tokens: agents.Tokens{CacheRead: 9_000_000}, Known: 1, Unknown: 2})
+	for _, want := range []string{"9.0M read from the cache", "2 agents not counted"} {
+		if !strings.Contains(tip, want) {
+			t.Errorf("the tip lacks %q: %q", want, tip)
+		}
+	}
+}
+
+func TestLimitsLabel(t *testing.T) {
+	now := time.Now()
+	r := &usage.Report{
+		Session: &usage.Window{Used: 42, ResetsAt: now.Add(time.Hour).Unix()},
+		// Past its reset: all of it left.
+		Weekly: &usage.Window{Used: 95, ResetsAt: now.Add(-time.Hour).Unix()},
+	}
+	label, tip := limitsLabel(r, now)
+	if got := ansi.Strip(label); got != "5h 58% wk 100%" {
+		t.Errorf("label = %q", got)
+	}
+	if !strings.Contains(tip, "58% of the 5-hour limit left, resets") {
+		t.Errorf("tip = %q", tip)
+	}
+	if l, _ := limitsLabel(nil, now); l != "" {
+		t.Errorf("limits not known: %q", l)
+	}
+}
+
+func TestBottomBarShowsTheTabsTokensAndLimits(t *testing.T) {
+	m := footModel(t)
+	if strings.Contains(lastLine(m), "tok") {
+		t.Fatalf("tokens before any are known: %q", lastLine(m))
+	}
+	tb := m.home().Core.Tabs[0]
+	tb.Tokens = core.TabTokens{Tokens: agents.Tokens{Input: 3_400}, Known: 2, Unknown: 1, Kinds: []agents.Kind{agents.Claude}}
+	m.home().Core.ClaudeLimits = &usage.Report{Session: &usage.Window{Used: 25}, Weekly: &usage.Window{Used: 10}}
+	if foot := lastLine(m); !strings.Contains(foot, "3.4K tok+ 5h 75% wk 90% left") {
+		t.Fatalf("the bottom bar lacks the tab's tokens and limits: %q", foot)
 	}
 }
