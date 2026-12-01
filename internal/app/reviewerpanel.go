@@ -186,7 +186,7 @@ func (m *Model) reviewerButtons(t *core.Tab, p *core.PaneTab) string {
 	if run == nil {
 		return ""
 	}
-	label := " stop " + string(r.Agent) + " "
+	label := " stop " + run.Name(r) + " "
 	if len(run.Seats) == 1 {
 		label = " stop the review "
 	}

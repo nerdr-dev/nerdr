@@ -135,8 +135,9 @@ func (m *Core) APIReview(id, kind, model string) (Cmd, error) {
 			return nil, fmt.Errorf("%s is on the findings; another reviewer can join when the work is reviewed again", of.Agent)
 		}
 		for _, s := range run.Seats {
-			if s.R.Agent == k {
-				return nil, fmt.Errorf("%s is reviewing already", k)
+			// Another of the kind can join with a model of its own.
+			if s.R.Agent == k && (model == "" || s.R.Model == model) {
+				return nil, fmt.Errorf("%s is reviewing already; another %s can join with a model of its own", run.Name(s.R), k)
 			}
 		}
 	}

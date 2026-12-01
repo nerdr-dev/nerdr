@@ -89,9 +89,24 @@ const (
 func (m *Core) ReviewerNames(t *Tab) string {
 	var names []string
 	for _, s := range t.Review.Seats {
-		names = append(names, string(s.R.Agent))
+		names = append(names, t.Review.Name(s.R))
 	}
 	return strings.Join(names, " and ")
+}
+
+// Name is reviewer r as words: its kind, with the model it reviews with
+// when another reviewer of the kind reviews beside it, to tell them apart.
+func (run *ReviewRun) Name(r *Tab) string {
+	return seatName(run.Seats, r)
+}
+
+func seatName(seats []*Seat, r *Tab) string {
+	for _, s := range seats {
+		if s.R != r && s.R.Agent == r.Agent {
+			return Reviewer{Kind: r.Agent, Model: r.Model}.String()
+		}
+	}
+	return string(r.Agent)
 }
 
 // RoundDone reports whether all of t's reviewers have sent their review.
@@ -109,7 +124,7 @@ func ReviewSays(seats []*Seat) []state.ReviewSaid {
 	var out []state.ReviewSaid
 	for _, s := range seats {
 		if s.Res != nil {
-			out = append(out, state.ReviewSaid{Agent: string(s.R.Agent), Brief: s.Res.Brief(), Summary: s.Res.Summary,
+			out = append(out, state.ReviewSaid{Agent: seatName(seats, s.R), Brief: s.Res.Brief(), Summary: s.Res.Summary,
 				Approved: s.Res.Verdict == codereview.Approve})
 		}
 	}
@@ -277,14 +292,18 @@ func (m *Core) onReady(rep hooks.Report, listed bool) Cmd {
 		k := agents.Kind(r.Kind)
 		switch {
 		case k == "":
-		case slices.ContainsFunc(ask.By, func(b Reviewer) bool { return b.Kind == k }):
-			toasts = append(toasts, string(k)+" reviews once; a second "+string(k)+" is left out")
 		case !Contains(m.Available(), k):
 			toasts = append(toasts, "there is no agent "+string(k)+" here to review with")
 		case r.Model != "" && !agents.TakesModel(k):
+			if slices.Contains(ask.By, Reviewer{Kind: k}) {
+				toasts = append(toasts, string(k)+" is named twice; it reviews once")
+				continue
+			}
 			toasts = append(toasts, "nerdr cannot start "+string(k)+" with a model of its choosing; it reviews with its own")
 			ask.By = append(ask.By, Reviewer{Kind: k})
 		default:
+			// Two of a kind review side by side, with models of their
+			// own; the same agent with the same model, only once.
 			model := r.Model
 			if model != "" {
 				id, err := m.ResolveModel(k, model)
@@ -293,9 +312,16 @@ func (m *Core) onReady(rep hooks.Report, listed bool) Cmd {
 					return nil
 				}
 				model = id
+			}
+			b := Reviewer{Kind: k, Model: model}
+			if slices.Contains(ask.By, b) {
+				toasts = append(toasts, b.String()+" is named twice; it reviews once")
+				continue
+			}
+			if model != "" {
 				said = append(said, string(k)+" reviews with "+model)
 			}
-			ask.By = append(ask.By, Reviewer{Kind: k, Model: model})
+			ask.By = append(ask.By, b)
 		}
 	}
 	if len(rep.Reviewers) > 0 && len(ask.By) == 0 {
@@ -359,13 +385,13 @@ func (m *Core) OnReview(rep hooks.Report) Cmd {
 	if len(t.Worktrees) > 0 {
 		worktree, branch = t.Worktrees[0].Path, t.Worktrees[0].Branch
 	}
-	rec := codereview.Record{Result: res, Worktree: worktree, Branch: branch, Agent: string(r.Agent),
+	rec := codereview.Record{Result: res, Worktree: worktree, Branch: branch, Agent: run.Name(r), Reviewer: r.ID,
 		Author: string(t.Agent), Round: run.Round, Time: time.Now().Format(time.RFC3339), Run: run.Id}
 	if err := codereview.Save(rec); err != nil {
 		m.Toast(t.Name + ": could not keep the review: " + err.Error())
 	}
 	if !m.RoundDone(t) {
-		m.Toast(t.Name + ": " + string(r.Agent) + ": " + res.Brief() + " · waiting for the other reviewers")
+		m.Toast(t.Name + ": " + run.Name(r) + ": " + res.Brief() + " · waiting for the other reviewers")
 		m.Tell(PanesMsg{})
 		return m.Tell(ReviewMsg{})
 	}
@@ -380,12 +406,13 @@ func (m *Core) EndRound(t *Tab) Cmd {
 	var changes []codereview.Review
 	var stay []*Seat
 	for _, s := range run.Seats {
-		briefs = append(briefs, string(s.R.Agent)+": "+s.Res.Brief())
+		name := run.Name(s.R)
+		briefs = append(briefs, name+": "+s.Res.Brief())
 		if s.Res.Verdict != codereview.Approve || len(s.Res.Findings) > 0 {
-			changes = append(changes, codereview.Review{Agent: string(s.R.Agent), Result: *s.Res})
+			changes = append(changes, codereview.Review{Agent: name, Result: *s.Res})
 		}
 		if s.Res.Verdict == codereview.Approve {
-			run.Approved = append(run.Approved, string(s.R.Agent)+": approved")
+			run.Approved = append(run.Approved, name+": approved")
 			continue
 		}
 		stay = append(stay, s)
@@ -425,7 +452,7 @@ func (m *Core) EndRound(t *Tab) Cmd {
 			// nerdr's own words, with nothing of the reviewers'.
 			var who []string
 			for _, s := range run.Seats {
-				who = append(who, string(s.R.Agent))
+				who = append(who, run.Name(s.R))
 			}
 			t.Messages = append([]state.Message{{Text: codereview.ApprovedPrompt(who, run.Round, run.Rounds), Auto: true}}, t.Messages...)
 		}
@@ -593,17 +620,17 @@ func (m *Core) DetectSeat(t *Tab, s *Seat, now time.Time) Cmd {
 			// A model it does not have stops it as it starts.
 			why += ", started with model " + r.Model + ": if " + string(r.Agent) + " has none of that name, pick another with its model button in a review pane"
 		}
-		return m.DropReviewer(t, r, string(r.Agent)+" stopped before it sent a review"+why, true)
+		return m.DropReviewer(t, r, t.Review.Name(r)+" stopped before it sent a review"+why, true)
 	}
 	if was.AtWork() && (r.Light == StIdle || r.Light == StDone) && t.Review.Phase == Reviewing && s.Res == nil && r.IdleUnasked() {
 		// It ended its turn with no review sent: asking the user
 		// something in words, it lost the thread, or what it ran to send
 		// it never reached nerdr.
 		if m.CutOff(r) != "" {
-			m.Tell(ReviewNewsMsg{T: m.Ref(t), Text: "waits: " + string(r.Agent) + " could not send its review to nerdr"})
+			m.Tell(ReviewNewsMsg{T: m.Ref(t), Text: "waits: " + t.Review.Name(r) + " could not send its review to nerdr"})
 			m.TellCutOff(r)
 		} else {
-			m.Tell(ReviewNewsMsg{T: m.Ref(t), Text: "waits: " + string(r.Agent) + " stopped without sending one: see its pane"})
+			m.Tell(ReviewNewsMsg{T: m.Ref(t), Text: "waits: " + t.Review.Name(r) + " stopped without sending one: see its pane"})
 		}
 		m.Tell(PanesMsg{})
 	}
@@ -777,6 +804,14 @@ func (t *Tab) ReviewHolds() bool {
 type Reviewer struct {
 	Kind  agents.Kind
 	Model string
+}
+
+// String is b as words: its kind, and its model when it has one.
+func (b Reviewer) String() string {
+	if b.Model == "" {
+		return string(b.Kind)
+	}
+	return string(b.Kind) + " (" + b.Model + ")"
 }
 
 // askAgain is the command that asks for another review by the same
@@ -987,14 +1022,19 @@ func (m *Core) AddReviewer(t *Tab, by Reviewer) Cmd {
 		m.Toast(t.Name + ": " + string(t.Agent) + " is on the findings · another reviewer can join when the work is reviewed again")
 		return nil
 	}
+	// Another of the kind can join with a model of its own.
 	for _, s := range run.Seats {
-		if s.R.Agent == k {
-			m.Toast(t.Name + ": " + string(k) + " is reviewing already")
+		if s.R.Agent == k && s.R.Model == model {
+			m.Toast(t.Name + ": " + Reviewer{Kind: k, Model: model}.String() + " is reviewing already")
 			return nil
 		}
 	}
+	id := t.ID + "-review-" + string(k)
+	for n := 2; slices.ContainsFunc(run.Seats, func(s *Seat) bool { return s.R.ID == id }); n++ {
+		id = t.ID + "-review-" + string(k) + "-" + strconv.Itoa(n)
+	}
 	r := &Tab{AgentState: Agent{Tab: state.Tab{
-		ID: t.ID + "-review-" + string(k), Name: t.Owner().Name + " · review", Dir: t.Dir, Agent: k, Worktrees: t.Worktrees,
+		ID: id, Name: t.Owner().Name + " · review", Dir: t.Dir, Agent: k, Worktrees: t.Worktrees,
 		Model: model,
 	}, Light: StStarting}, ReviewOf: t}
 	req := codereview.Request(string(t.Agent), string(k), run.Base, run.Focus, run.Round, run.Rounds)
@@ -1020,10 +1060,7 @@ func (m *Core) AddReviewer(t *Tab, by Reviewer) Cmd {
 	m.saveReview()
 	m.Tell(TermsMsg{T: m.Ref(t.Owner())})
 	m.Tell(PanesMsg{}) // the panes say so
-	with := string(k)
-	if model != "" {
-		with += " (" + model + ")"
-	}
+	with := Reviewer{Kind: k, Model: model}.String()
 	Debugf("review %s: %s started", m.AgentName(t), with)
 	m.Toast(m.AgentName(t) + ": " + with + " reviews " + string(t.Agent) + "'s work, in a pane beside it")
 	return cmd

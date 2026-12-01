@@ -16,6 +16,7 @@
 package codereview
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -92,6 +93,16 @@ type Record struct {
 	// Run is the review the record belongs to, the same for all the
 	// agents reviewing the work side by side.
 	Run string `json:"run,omitempty"`
+	// Reviewer is the reviewer the record is from, the same in every
+	// round: Agent, its name in words, can change between rounds, as two
+	// of a kind are told apart by their models only while both review.
+	// Records kept before it are told apart by Agent.
+	Reviewer string `json:"reviewer,omitempty"`
+}
+
+// who is the reviewer r is from, to keep its latest record only.
+func (r Record) who() string {
+	return cmp.Or(r.Reviewer, r.Agent)
 }
 
 // Parse reads a Result and checks it, saying what is wrong so the reviewer
@@ -222,7 +233,7 @@ func Latest(worktree string) (recs []Record, read int) {
 			recs = recs[:0] // a newer review
 		}
 		for i := range recs {
-			if recs[i].Agent == r.Agent {
+			if recs[i].who() == r.who() {
 				recs[i] = r
 				return
 			}

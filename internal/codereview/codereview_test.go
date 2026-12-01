@@ -81,6 +81,23 @@ func TestLatestAndNotes(t *testing.T) {
 	if len(recs) != 2 || recs[0].Summary != "c2" || recs[1].Summary != "a1" {
 		t.Fatalf("latest of two reviewers = %+v", recs)
 	}
+
+	// Two of a kind: named with their models while both review, the one
+	// left after the other approved is named by its kind alone, and its
+	// new record still takes the place of its old one.
+	for _, r := range []Record{
+		{Worktree: wt, Agent: "codex (a)", Reviewer: "t1-review-codex", Round: 1, Run: "c", Result: Result{Verdict: Changes, Summary: "a1", Findings: first.Findings}},
+		{Worktree: wt, Agent: "codex (b)", Reviewer: "t1-review-codex-2", Round: 1, Run: "c", Result: Result{Verdict: Approve, Summary: "b1"}},
+		{Worktree: wt, Agent: "codex", Reviewer: "t1-review-codex", Round: 2, Run: "c", Result: Result{Verdict: Approve, Summary: "a2"}},
+	} {
+		if err := Save(r); err != nil {
+			t.Fatal(err)
+		}
+	}
+	recs, _ = Latest(wt)
+	if len(recs) != 2 || recs[0].Summary != "a2" || recs[1].Summary != "b1" {
+		t.Fatalf("latest of two of a kind = %+v", recs)
+	}
 	if _, err := os.Stat(filepath.Join(wt, ".git", "nerdr", FileName)); err != nil {
 		t.Fatal(err)
 	}
