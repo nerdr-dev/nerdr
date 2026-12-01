@@ -63,6 +63,9 @@ func (m *Core) closeTab(t *Tab, remove, force bool, heads map[string]string, del
 		if a.Review != nil {
 			m.EndReview(a, "stopped", false)
 		}
+		if a.Tester {
+			testerAbandoned(a, "was closed with its tab")
+		}
 	}
 	var progs []*term.Pane
 	for _, p := range t.Panes() {

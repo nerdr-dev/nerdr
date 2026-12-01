@@ -80,12 +80,16 @@ what changed, and what fails.
 
 Close its pane: `×`, or `ctrl+q t x` in it. Or ask an agent, which runs
 `nerdr tester --stop`. The tester is kept with the tab, like any agent in
-it: it is resumed when nerdr starts again, and goes with the tab when the
-tab moves to another machine. If it stops by itself, the others test again
-until it is restarted.
+it: it is resumed when nerdr starts again. It does not go with the tab
+when the tab moves to another machine, as no agent beside the tab's own
+does: the agent that moves is told to test itself again, and you can
+start a tester there. If it stops by itself, or cannot start, the others
+test again until it runs.
 
 <Aside type="tip" title="Sandboxes">
-A sandboxed agent's work is tested only by a sandboxed agent, as with
-reviews. If the configured tester is not sandboxed, nerdr picks a
-sandboxed agent instead.
+A worktree any agent of the tab has written in from a sandbox, now or
+before, is tested only by a sandboxed agent, as with reviews. If the
+configured tester is not sandboxed, nerdr picks a sandboxed agent instead.
+The changes nerdr tells a tester of from such a worktree wait for you if
+the tester runs outside a sandbox.
 </Aside>

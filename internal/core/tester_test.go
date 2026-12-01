@@ -360,7 +360,9 @@ func TestTesterLookRacesATurn(t *testing.T) {
 	// The look began before the agent's turn; the turn ended meanwhile.
 	m.TesterAfterTurn(o)
 	ev := testerTree{O: o, From: "a", Tree: "b", Gen: 0}
-	if cmd := m.onTesterTree(ev); cmd != nil && !o.TesterWaiting {
+	o.TesterWaiting = false // the turn's wait has ended, as the look's result comes in
+	due := o.TesterDue
+	if cmd := m.onTesterTree(ev); cmd == nil || !o.TesterWaiting || o.TesterDue.Before(due) {
 		t.Fatal("no wait for the look again")
 	}
 	if ts.TesterTree != "a" || len(ts.Messages) != 0 || o.TesterSeenGen != 0 {
@@ -565,5 +567,118 @@ func TestTesterTakesItsPickPane(t *testing.T) {
 	}
 	if got := m.PaneName(o, pick); got != "tester…" {
 		t.Errorf("the pick pane is named %q", got)
+	}
+}
+
+// TestTesterAfterASandboxedAgentLeft: a worktree an agent wrote in from a
+// sandbox stays one for the tester after that agent is closed; the files
+// told of from it are marked so whatever runs the tester.
+func TestTesterAfterASandboxedAgentLeft(t *testing.T) {
+	m := &Core{Agents: []agents.Kind{agents.Claude, agents.Codex}}
+	m.AgentsAt = time.Now()
+	o, _ := testerTab(m, t.TempDir(), agents.Claude, false)
+	o.Sandboxed = true // an agent closed since ran in a sandbox here
+	spec := TesterSpec{Kind: agents.Codex}
+	if why := m.testerRefusal(o, &spec); !strings.Contains(why, "you run in a sandbox") {
+		t.Fatalf("an unsandboxed tester after a sandboxed agent: %q", why)
+	}
+
+	m = &Core{}
+	o, extra := testerTab(m, t.TempDir(), agents.Claude, true, agents.Codex)
+	ts := extra[0]
+	o.Sandboxed, ts.InSandbox, ts.TesterTree, o.TesterCoderGen = true, true, "a", 1
+	m.onTesterTree(testerTree{O: o, From: "a", Tree: "b", Gen: 1})
+	if len(ts.Messages) != 1 || !ts.Messages[0].Sandboxed {
+		t.Fatalf("to a sandboxed tester, unmarked: %+v", ts.Messages)
+	}
+}
+
+// TestTesterStopTakesBackTheAskersNote: the agent that stops the tester
+// before its note that it started was typed in has that note taken back,
+// though it is answered rather than told.
+func TestTesterStopTakesBackTheAskersNote(t *testing.T) {
+	m := &Core{}
+	o, extra := testerTab(m, t.TempDir(), agents.Claude, true, agents.Codex)
+	ts := extra[0]
+	ts.Pane, ts.Light = &term.Pane{}, StStarting
+	m.TesterSpawned(ts)
+	if len(o.Messages) != 1 {
+		t.Fatalf("not told: %+v", o.Messages)
+	}
+	m.TesterGone(o, ts, "was closed", o)
+	if len(o.Messages) != 0 {
+		t.Fatalf("the note it started left: %+v", o.Messages)
+	}
+}
+
+// TestTesterLeftBehind: a tab moving without its tester has its agent
+// told it stopped, or its note that it started taken back.
+func TestTesterLeftBehind(t *testing.T) {
+	m := &Core{}
+	o, extra := testerTab(m, t.TempDir(), agents.Claude, true, agents.Codex)
+	ts := extra[0]
+	if got := TesterLeftBehind(o, ts, nil); len(got) != 0 {
+		t.Fatalf("never told: %+v", got)
+	}
+	o.TesterTold = true
+	got := TesterLeftBehind(o, ts, nil)
+	if len(got) != 1 || !strings.Contains(got[0].Text, "stayed behind") {
+		t.Fatalf("told: %+v", got)
+	}
+	waiting := []state.Message{{Text: tester.CoderStart(2, "codex"), Auto: true}, {Text: "go on", Auto: true}}
+	if got := TesterLeftBehind(o, ts, waiting); len(got) != 1 || got[0].Text != "go on" {
+		t.Fatalf("its note waiting: %+v", got)
+	}
+}
+
+// TestTesterAskerAfterItsWait: the agent that asked for a tester, when it
+// has stopped waiting for the answer, or the tester failed to start and
+// started later, is told as the others are.
+func TestTesterAskerAfterItsWait(t *testing.T) {
+	m := &Core{}
+	o, extra := testerTab(m, t.TempDir(), agents.Claude, true, agents.Codex)
+	ts := extra[0]
+	ts.TesterAsker, ts.TesterDeadline = o, time.Now().Add(-time.Second)
+	ts.TesterReply = func(hooks.Answer) { t.Fatal("answered after it stopped waiting") }
+	ts.Pane, ts.Light = &term.Pane{}, StStarting
+	m.TesterSpawned(ts)
+	if len(o.Messages) != 1 {
+		t.Fatalf("the asker not told: %+v", o.Messages)
+	}
+
+	m = &Core{}
+	o, extra = testerTab(m, t.TempDir(), agents.Claude, true, agents.Codex)
+	ts = extra[0]
+	ts.TesterAsker, ts.Light = o, StExited
+	m.TesterSpawned(ts)
+	ts.Pane, ts.Light = &term.Pane{}, StStarting
+	m.TesterSpawned(ts) // restarted by the user
+	if len(o.Messages) != 1 {
+		t.Fatalf("the asker of a tester that failed, then ran, not told: %+v", o.Messages)
+	}
+}
+
+// TestTesterClosedWhileStarting: the agent waiting to hear whether the
+// tester started is told it did not, when its pane, or its tab, is closed
+// first.
+func TestTesterClosedWhileStarting(t *testing.T) {
+	m := &Core{}
+	o, extra := testerTab(m, t.TempDir(), agents.Claude, true, agents.Codex)
+	ts := extra[0]
+	var answer hooks.Answer
+	ts.TesterReply = func(a hooks.Answer) { answer = a }
+	m.ClosePane(o, ts.PaneOf(), nil)
+	if !strings.Contains(answer.Err, "was closed before it started") {
+		t.Fatalf("pane closed: %+v", answer)
+	}
+
+	m = &Core{}
+	o, extra = testerTab(m, t.TempDir(), agents.Claude, true, agents.Codex)
+	ts = extra[0]
+	answer = hooks.Answer{}
+	ts.TesterReply = func(a hooks.Answer) { answer = a }
+	m.CloseTab(o, false, false, nil)
+	if !strings.Contains(answer.Err, "was closed with its tab") {
+		t.Fatalf("tab closed: %+v", answer)
 	}
 }
