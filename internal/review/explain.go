@@ -83,7 +83,7 @@ func (m *Model) openWalkthrough() tea.Cmd {
 		return nil
 	}
 	if !m.walk {
-		return m.askWalk()
+		return m.askWalk(false)
 	}
 	if m.walkKey != m.walkBefore {
 		m.walkWanted = "" // the one asked for, opened by hand
@@ -100,10 +100,27 @@ func (m *Model) oldNote() string {
 	return " — it is older than the change; G asks for a new one"
 }
 
+// MakeGuide is the prefix and g x, from anywhere: the walkthrough of the
+// worktree the panel shows opened in the browser. One that is there and
+// as new as the change opens at once; otherwise the agent is sent the
+// request straight away, without the message dialog g and G open, and
+// the page opens when it is written.
+func (m *Model) MakeGuide() tea.Cmd {
+	if m.wtIdx < 0 || m.wtIdx >= len(m.worktrees) {
+		m.setToast("no worktree to make a guide of")
+		return nil
+	}
+	if m.walk && !m.walkOld && m.walkWanted == "" {
+		return showWalkthrough(m.src, m.worktrees[m.wtIdx], "")
+	}
+	return m.askWalk(true)
+}
+
 // askWalk is G, and g with no walkthrough: it asks the agent for a new
 // one, which opens when it is written. Pressed again while the agent
-// writes it, it says so; once more, it asks anew.
-func (m *Model) askWalk() tea.Cmd {
+// writes it, it says so; once more, it asks anew. send queues the
+// request for the agent instead of opening it to be read first.
+func (m *Model) askWalk(send bool) tea.Cmd {
 	if m.wtIdx < 0 || m.wtIdx >= len(m.worktrees) {
 		return nil
 	}
@@ -118,6 +135,9 @@ func (m *Model) askWalk() tea.Cmd {
 		m.setToast("asked the agent for a new walkthrough — it opens when it is done")
 	} else {
 		m.setToast("asked the agent for a walkthrough — it opens when it is done")
+	}
+	if send {
+		return m.sendAgent(walkthroughRequest)
 	}
 	return m.askAgent(walkthroughRequest)
 }

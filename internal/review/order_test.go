@@ -358,7 +358,7 @@ func TestNewWalkthrough(t *testing.T) {
 		t.Fatalf("g on an old walkthrough does not offer a new one: %q", n)
 	}
 
-	cmd := m.askWalk()
+	cmd := m.askWalk(false)
 	if msg, ok := cmd().(AgentMsg); !ok || msg.Text != walkthroughRequest {
 		t.Fatalf("G does not ask the agent: %#v", cmd())
 	}
@@ -376,5 +376,35 @@ func TestNewWalkthrough(t *testing.T) {
 	}
 	if m.walkArrived() == nil || m.walkWanted != "" {
 		t.Fatal("the new walkthrough does not open when it comes")
+	}
+}
+
+// The prefix and g x sends the request straight to the agent, with no
+// walkthrough or an old one, and opens one as new as the change at once.
+func TestMakeGuide(t *testing.T) {
+	m := orderModel(t)
+	root := t.TempDir()
+	m.worktrees = []git.Worktree{{Path: root, Branch: "work"}}
+	m.curWT, m.hidden = root, true
+
+	cmd := m.MakeGuide()
+	if msg, ok := cmd().(AgentMsg); !ok || !msg.Send || msg.Text != walkthroughRequest || msg.Dir != root {
+		t.Fatalf("g x with no walkthrough does not send the request: %#v", msg)
+	}
+	if m.walkWanted != root {
+		t.Fatal("the walkthrough asked for does not open when it is written")
+	}
+	if m.MakeGuide() != nil {
+		t.Fatal("g x again sends the request again while the agent writes it")
+	}
+	m.walkWanted, m.walkNudged = "", false
+
+	m.walk, m.walkOld, m.walkKey = true, true, "old"
+	if msg, ok := m.MakeGuide()().(AgentMsg); !ok || !msg.Send {
+		t.Fatalf("g x on an old walkthrough does not ask for a new one: %#v", msg)
+	}
+	m.walkWanted, m.walkOld = "", false
+	if _, ok := m.MakeGuide()().(AgentMsg); ok || m.walkWanted != "" {
+		t.Fatal("g x on a walkthrough as new as the change asks for another")
 	}
 }

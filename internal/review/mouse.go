@@ -336,7 +336,7 @@ func (m *Model) clickFilesHint(x, w int) tea.Cmd {
 			case 'g':
 				return m.openWalkthrough()
 			case 'G':
-				return m.askWalk()
+				return m.askWalk(false)
 			case 'L':
 				return m.toggleSide()
 			case 'R':

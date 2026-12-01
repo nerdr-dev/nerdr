@@ -612,6 +612,11 @@ func (m *Model) run(id string, msg tea.KeyMsg) tea.Cmd {
 		return m.openRepos()
 	case "g o":
 		return m.showIssues()
+	case "g x":
+		if m.Cur() == nil {
+			return nil
+		}
+		return m.review.MakeGuide()
 	case "f", " ":
 		return m.openSwitcher()
 	case "r":
