@@ -130,6 +130,9 @@ type Report struct {
 	Restart bool
 	// Clear is set when `nerdr status --clear` clears the tab's status.
 	Clear bool
+	// Stop is set on a Tester report that stops the tab's tester rather
+	// than starting one.
+	Stop bool
 	// Part is the id nerdr gave the part a SpinoffPrompt's Text is the
 	// prompt of.
 	Part string
@@ -185,6 +188,10 @@ const (
 	// agent's work is ready for a review, with what to look at most, if
 	// anything.
 	RequestReview = "nerdr.request_review"
+	// Tester is nerdr's own: `nerdr tester` starts an agent beside the
+	// tab's that takes over its testing, with the agent and model the user
+	// named, if any, or stops it; and waits for nerdr's answer.
+	Tester = "nerdr.tester"
 	// Message is nerdr's own: `nerdr send` sends a message to another
 	// agent in the same tab, and waits for nerdr's answer.
 	Message = "nerdr.send"
@@ -319,6 +326,7 @@ type params struct {
 	Lines            int                `json:"lines"`
 	Restart          bool               `json:"restart"`
 	Clear            bool               `json:"clear"`
+	Stop             bool               `json:"stop"`
 	Branch           string             `json:"branch"`
 	Part             string             `json:"part"`
 	Repo             string             `json:"repo"`
@@ -775,6 +783,7 @@ func init() {
 		Handoff:            handleHandoff,
 		Review:             handleReview,
 		RequestReview:      handleRequestReview,
+		Tester:             handleTester,
 		Message:            handleMessage,
 		NewAgent:           handleNewAgent,
 		Query:              handleQuery,
@@ -884,6 +893,26 @@ func handleRequestReview(c *client, id string, p params) []byte {
 		by = append(by, Reviewer{Kind: kind, Model: model})
 	}
 	return c.answeredWithin(id, Report{Method: RequestReview, Pane: p.PaneID, Focus: focus, Reviewers: by}, ReviewAnswerWait)
+}
+
+// handleTester takes `nerdr tester`: the agent and model to test with, as
+// the user named them, and what to look at most; or a stop.
+func handleTester(c *client, id string, p params) []byte {
+	focus := strings.TrimSpace(clean.Text(p.Focus))
+	kind, model := strings.ToLower(clean.Line(p.Kind)), clean.Line(p.Model)
+	switch {
+	case len(focus) > codereview.MaxFocus:
+		return invalid(id, "focus is too long")
+	case len(kind) > 40:
+		return invalid(id, "kind is not an agent")
+	case model != "" && kind == "":
+		return invalid(id, "a model is the model of an agent: give the agent too")
+	case badNamedModel(model) != "":
+		return invalid(id, badNamedModel(model))
+	case p.Stop && (kind != "" || focus != ""):
+		return invalid(id, "--stop takes nothing else")
+	}
+	return c.answeredWithin(id, Report{Method: Tester, Pane: p.PaneID, Kind: kind, Model: model, Focus: focus, Stop: p.Stop}, ReviewAnswerWait)
 }
 
 // ReviewAnswerWait is how long a request for a review waits for nerdr's

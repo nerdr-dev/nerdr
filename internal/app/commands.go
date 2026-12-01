@@ -6,6 +6,10 @@ func (m *Model) commandOff(run string) string {
 	switch run {
 	case "t r", "a c":
 		return m.reviewOff()
+	case "t e":
+		if m.Cur() == nil {
+			return "no tab open"
+		}
 	case "C":
 		if tabRepo(m.Cur()) == "" {
 			return "a branch is stacked on a tab with one repository"

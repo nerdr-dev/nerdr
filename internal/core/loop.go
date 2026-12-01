@@ -494,6 +494,14 @@ func (m *Core) Handle(ev Event) (Cmd, bool) {
 		return m.OnModels(ev), true
 	case readyListed:
 		return m.onReadyListed(ev), true
+	case testerListed:
+		return m.onTesterListed(ev), true
+	case testerLook:
+		return m.onTesterLook(ev), true
+	case testerTick:
+		return m.onTesterTick(ev), true
+	case testerTree:
+		return m.onTesterTree(ev), true
 	case LaunchMsg:
 		if !m.Live(ev.T) || ev.Kind != ev.T.Agent {
 			return nil, true // closed or switched while its conversation was being looked up

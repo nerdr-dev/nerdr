@@ -339,6 +339,14 @@ func (m *Model) settingRows() []settingRow {
 				"agent: nerdr takes only the agent's own names, and the agent asking for the review looks the name up itself.",
 			example: `model_names = "agent"`},
 
+		{label: "Tester"},
+		{table: "tester", key: "agent", kind: sChoice, choices: m.reviewAgents(), def: `"other"`,
+			desc: "Which agent is a tab's tester, when you start one with +tester (the prefix and t e) or the agent starts one without naming an agent. " +
+				"The tester takes over the tab's testing: it checks the coverage of the work, writes the tests and runs them, and the other agents leave the tests to it while it runs.\n" +
+				"other: an agent of another kind than the tab's, for a fresh pair of eyes: Codex tests Claude's work, and Claude the rest's.\n" +
+				"Or name one, and that agent always tests.",
+			example: `agent = "codex"`},
+
 		{label: "Automatic asks"},
 		{table: "auto", key: "ci_failed", kind: sChoice, choices: []string{"off", "ask", "auto"}, def: `"off"`,
 			desc: "When a CI check comes to fail on a pull request of yours that a tab works on, once the rest of the run has ended: the message F2's f writes, asking the tab's agent to fix it, with the failing jobs' logs.\n" +
@@ -414,7 +422,11 @@ func (m *Model) settingRows() []settingRow {
 			rows = append(rows, settingRow{table: "review.models", key: string(k), label: "review model", kind: sText,
 				desc: "The model this agent reviews with, in its own names; empty: the one it starts with otherwise. " +
 					"A model picked in the review pane (m), or given to nerdr request-review, goes for that review instead.",
-				example: string(k) + ` = "` + reviewModelExample(k) + `"`})
+				example: string(k) + ` = "` + reviewModelExample(k) + `"`},
+				settingRow{table: "tester.models", key: string(k), label: "tester model", kind: sText,
+					desc: "The model this agent tests with, as a tab's tester, in its own names; empty: the one it starts with otherwise. " +
+						"A model given to nerdr tester goes for that tester instead.",
+					example: string(k) + ` = "` + reviewModelExample(k) + `"`})
 		}
 	}
 	// Each heading starts a group of its tab, the first in settingTabs
@@ -445,7 +457,7 @@ var settingTabs = []struct {
 	{"Screen", []string{"Screen"}},
 	{"Tabs", []string{"Tabs"}},
 	{"Notifications", []string{"Notifications"}},
-	{"Agents", []string{"Code review", "Agent: "}},
+	{"Agents", []string{"Code review", "Tester", "Agent: "}},
 }
 
 // reviewArgsExample is review args' example for agent k: its own

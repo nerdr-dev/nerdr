@@ -1,0 +1,82 @@
+---
+title: Tester
+description: An agent beside the others takes over the tab's testing — it checks the coverage, writes the tests and runs them — while the others leave the tests to it.
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+A tester is an agent in a pane of the tab that takes over all of its
+testing. It checks how well the work is covered by tests, writes the tests
+that are missing and runs them, and sends the agent that changed the code
+the tests that fail. The other agents in the tab leave the tests to it
+while it runs.
+
+Like a [reviewer](../code-review/), it has none of the other agents'
+conversation, on purpose: it is given the tab's task and the change, and
+tests what the code is meant to do, not only what it happens to do. Another
+kind of agent than the one writing the code — Codex testing Claude's work —
+is worth more than a cheaper model of the same kind: a weak tester gives
+false confidence.
+
+## Starting the tester
+
+Click `+tester` beside `+review` above the panes, or press `ctrl+q t e`.
+The tester starts at once, in a pane of its own, with the agent and model
+`[tester]` sets up: by default an agent of another kind than the tab's.
+It starts by checking the coverage of the change and writing the tests
+that are missing. With a tester running, the button goes to its pane.
+
+Or ask the agent, in your own words: *"start a test agent in codex with
+model astra 6.2"*. With the `nerdr-tester` skill, it runs
+
+```sh
+nerdr tester --agent codex --model "astra 6.2"
+```
+
+and nerdr finds Codex's own name for the model, as it does for a
+[review](../code-review/#when-the-agent-says-it-is-ready). A tab has one
+tester at most.
+
+## What the others are told
+
+When the tester starts, nerdr tells each other agent of the tab, the next
+time it is idle, that agent N is the tester: not to write, change or run
+tests until it stops, to leave the test files to it, to ask it for tests of
+some behaviour with `nerdr send N`, and to fix the code, not the tests,
+when it sends failing ones. An agent started in the tab later is told
+too. `nerdr agents` and `nerdr send` list it as `(the tester)`, and its
+pane is named `N:kind · tester`.
+
+When the tester is closed or stops, they are told they test again
+themselves. A note not yet typed in is taken back by the next, rather
+than both going.
+
+## Keeping up with the work
+
+The tester stays until you close it. Each time an agent of the tab ends a
+turn, nerdr waits 15 seconds for the others to settle; then, when none of
+them is working, asking you something or about to be sent something, and
+the tester is idle, it compares the worktree with where the tester last
+looked. If another agent has changed it, the tester is sent the list of
+files changed, and decides whether the tests need updating or running
+again. A turn that changed nothing, and the tester's own tests, send
+nothing. There is no polling: a turn ending is what makes nerdr look.
+
+The tester shares the worktree with the others. It is told to change only
+tests and test data, to run tests while the others are not editing, not to
+commit, and to keep what it sends short: what it tested, the coverage of
+what changed, and what fails.
+
+## Stopping it
+
+Close its pane: `×`, or `ctrl+q t x` in it. Or ask an agent, which runs
+`nerdr tester --stop`. The tester is kept with the tab, like any agent in
+it: it is resumed when nerdr starts again, and goes with the tab when the
+tab moves to another machine. If it stops by itself, the others test again
+until it is restarted.
+
+<Aside type="tip" title="Sandboxes">
+A sandboxed agent's work is tested only by a sandboxed agent, as with
+reviews. If the configured tester is not sandboxed, nerdr picks a
+sandboxed agent instead.
+</Aside>

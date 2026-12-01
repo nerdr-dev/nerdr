@@ -383,6 +383,7 @@ func (m *Model) newPaneButtons(t *core.Tab, bg lipgloss.Color) string {
 	return btn("terminal", "t t", "A terminal in the worktree, in a new pane", func(m *Model) tea.Cmd { return m.newShell() }) + sp +
 		btn("agent", "t a", "Another agent in the same worktree, in a new conversation", (*Model).openNewAgent) + sp +
 		btn("review", "t r", "A second agent reviews the work of the agent whose pane has the keyboard", (*Model).newReviewPane) + sp +
+		btn("tester", "t e", m.testerTip(t), (*Model).startTester) + sp +
 		btn("changes", "t c", "The code changes in a new pane, with a file and diff of its own; F1 alone is a dialog", func(m *Model) tea.Cmd { return m.newView(core.ViewChanges) }) + sp +
 		btn("plugins", "t p", "The plugins in a new pane, with a plugin of its own", func(m *Model) tea.Cmd { return m.newView(core.ViewPlugins) }) + sp
 }
@@ -440,6 +441,7 @@ func (m *Model) openPaneMenu(t *core.Tab, p *core.PaneTab, x, y int) {
 		{label: "Terminal", key: "t t", run: func(m *Model) tea.Cmd { return m.newShell() }},
 		{label: "Agent…", key: "t a", run: func(m *Model) tea.Cmd { return m.openNewAgent() }},
 		{label: "Code review", key: "t r", run: func(m *Model) tea.Cmd { return m.newReviewPane() }, off: m.commandOff("t r")},
+		{label: "Tester", key: "t e", run: func(m *Model) tea.Cmd { return m.startTester() }, off: m.commandOff("t e")},
 	}
 	if p == t.OwnPane() {
 		items[2].off = "the tab's first agent stays as long as the tab"

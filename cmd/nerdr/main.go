@@ -64,6 +64,7 @@ For the agents in its tabs (each takes -h):
   nerdr handoff FILE hand an agent's work to the one its tab switches to
   nerdr post-review send a reviewer's code review of the worktree
   nerdr request-review say the work is ready for a code review
+  nerdr tester       start the tab's tester, which writes and runs the tests
   nerdr send N MSG   send message MSG to agent N of the same tab
   nerdr agent TASK   start another agent in the same tab with TASK
   nerdr agents       list this tab's agents and their state
@@ -92,7 +93,7 @@ var usages = map[string]string{
 	"list": listUsage, "stop": stopUsage, "doctor": doctorUsage, "sandbox": sandboxUsage, "api": apiUsage,
 	"why": whyUsage, "order": orderUsage, "walkthrough": walkthroughUsage,
 	"spinoff": spinoffUsage, "handoff": handoffUsage,
-	"post-review": reviewUsage, "request-review": requestReviewUsage,
+	"post-review": reviewUsage, "request-review": requestReviewUsage, "tester": testerUsage,
 	"send": sendUsage, "agent": agentUsage, "agents": agentsUsage,
 	"wait": waitUsage, "read": readUsage, "terminal": terminalUsage,
 	"close": closeUsage, "tabs": tabsUsage, "status": statusUsage,
@@ -152,6 +153,8 @@ func main() {
 			os.Exit(runReview(os.Args[2:]))
 		case "request-review":
 			os.Exit(runRequestReview(os.Args[2:]))
+		case "tester":
+			os.Exit(runTester(os.Args[2:]))
 		case "send":
 			os.Exit(runSend(os.Args[2:]))
 		case "agent":

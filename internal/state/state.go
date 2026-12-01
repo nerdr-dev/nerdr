@@ -117,6 +117,14 @@ type Tab struct {
 	// (`nerdr agent`), told when it is closed or stops; "" for one the
 	// user started.
 	StartedBy string `json:"started_by,omitempty"`
+	// Tester is set on the agent beside the tab's own that has taken over
+	// its testing (nerdr tester, or the tester button): the others in the
+	// tab leave the tests to it while it runs. At most one in a tab.
+	Tester bool `json:"tester,omitempty"`
+	// TesterTree is, on the tester, the worktree as it last looked at it
+	// (git.WorkTree, one tree for each of the tab's worktrees): what it is
+	// told has changed since, when the other agents change it.
+	TesterTree string `json:"tester_tree,omitempty"`
 	// Sandboxed is set once any agent in the tab's worktree has run in a
 	// sandbox, so git commit and push know not to run hooks on its files.
 	Sandboxed bool `json:"sandboxed,omitempty"`

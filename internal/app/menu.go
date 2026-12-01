@@ -202,6 +202,7 @@ func (m *Model) tabItems() []menuItem {
 		menuItem{label: "Terminal", key: "t t", run: cmd("t t")},
 		menuItem{label: "Another agent…", key: "t a", run: cmd("t a")},
 		menuItem{label: "Code review", key: "t r", run: cmd("t r"), off: m.commandOff("t r")},
+		menuItem{label: "Tester", key: "t e", run: cmd("t e"), off: m.commandOff("t e")},
 		menuItem{label: "Code changes", key: "t c", run: cmd("t c")},
 		menuItem{label: "Plugins", key: "t p", run: cmd("t p")},
 		menuItem{label: "Work tools"},

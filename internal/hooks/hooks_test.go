@@ -22,7 +22,7 @@ func listen(t *testing.T) (*Server, chan Report) {
 	}
 	t.Cleanup(func() { os.RemoveAll(dir) })
 	s, err := Listen(filepath.Join(dir, "n.sock"), func(r Report) {
-		if (r.Method == RequestReview || r.Method == SpinoffPrompt || r.Method == Spinoff) && r.Reply != nil {
+		if (r.Method == RequestReview || r.Method == Tester || r.Method == SpinoffPrompt || r.Method == Spinoff) && r.Reply != nil {
 			r.Reply <- Answer{} // as core does, once it has the reviewers
 		}
 		got <- r
@@ -423,6 +423,35 @@ func TestSpinoffPromptReachesNerdr(t *testing.T) {
 		{"pane_id": "ab12", "part": "3f9a01bc", "text": strings.Repeat("x", 200<<10)},
 	} {
 		if err := Send(s.Path(), SpinoffPrompt, bad); err == nil {
+			t.Errorf("taken: %v", bad)
+		}
+	}
+}
+
+// TestTesterNamesItsAgent covers nerdr tester: the agent, its model and
+// the focus reach nerdr, cleaned; --stop alone; a model with no agent, a
+// stop with more, and a focus over the limit are refused.
+func TestTesterNamesItsAgent(t *testing.T) {
+	s, got := listen(t)
+	if err := Send(s.Path(), Tester, map[string]any{"pane_id": "ab12", "kind": "Codex", "model": "astra 6.2", "focus": " the\x07 parser "}); err != nil {
+		t.Fatal(err)
+	}
+	if r := next(t, got); r.Method != Tester || r.Kind != "codex" || r.Model != "astra 6.2" || r.Focus != "the parser" || r.Stop {
+		t.Fatalf("report = %+v", r)
+	}
+	if err := Send(s.Path(), Tester, map[string]any{"pane_id": "ab12", "stop": true}); err != nil {
+		t.Fatal(err)
+	}
+	if r := next(t, got); r.Method != Tester || !r.Stop {
+		t.Fatalf("report = %+v", r)
+	}
+	for _, bad := range []map[string]any{
+		{"pane_id": "ab12", "model": "astra"},
+		{"pane_id": "ab12", "stop": true, "kind": "codex"},
+		{"pane_id": "ab12", "focus": strings.Repeat("x", 3000)},
+		{"pane_id": "ab12", "kind": "codex", "model": "--yolo"},
+	} {
+		if err := Send(s.Path(), Tester, bad); err == nil {
 			t.Errorf("taken: %v", bad)
 		}
 	}

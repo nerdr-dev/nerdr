@@ -13,7 +13,7 @@ import (
 func init() {
 	registerRequests(SeeAgent{}, ClosePane{}, DropPane{}, NewAgent{}, NewShell{}, NewView{}, EditInTab{}, MovePane{},
 		OpenReviewPane{}, AskModels{}, StartReview{}, StopReview{}, SetRounds{}, DropReviewDone{},
-		SendFindings{}, CarryOnConversation{})
+		SendFindings{}, CarryOnConversation{}, StartTester{})
 }
 
 // SeeAgent is the user going to agent A's pane, or looking at it: what it
@@ -296,4 +296,16 @@ func (q CarryOnConversation) Do(m *Core) Cmd {
 	m.SaveSession()
 	m.Toast(t.Name + ": " + m.AgentLabel(t, a) + " carries on the conversation")
 	return Batch(cmd, start)
+}
+
+// StartTester starts the tester of tab T, which takes over its testing, as
+// the config sets it up.
+type StartTester struct{ T TabRef }
+
+func (q StartTester) Do(m *Core) Cmd {
+	t := m.ByRef(q.T)
+	if t == nil {
+		return nil
+	}
+	return m.AskTester(t, TesterSpec{})
 }

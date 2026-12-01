@@ -231,7 +231,7 @@ func TestSkillsScreen(t *testing.T) {
 			t.Fatalf("the screen lacks %q:\n%s", want, view)
 		}
 	}
-	for range len(skills.All()) - 2 { // nerdr-spinoff, before nerdr-tools
+	for range len(skills.All()) - 3 { // nerdr-spinoff, before nerdr-tester and nerdr-tools
 		m.Update(keyMsg("j"))
 	}
 	body := ansi.Strip(strings.Join(m.skillsBody(m.Cur(), 70, 40), "\n"))

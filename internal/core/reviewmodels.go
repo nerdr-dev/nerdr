@@ -87,11 +87,14 @@ func (m *Core) OnModels(msg ModelsMsg) Cmd {
 }
 
 // UsedModels are the models k is known to have been started with, besides
-// those it lists: the config's for reviews, and those of the agents of its
+// those it lists: the config's for reviews and testers, and those of the agents of its
 // kind running now.
 func (m *Core) UsedModels(k agents.Kind) []string {
 	var out []string
 	if c := m.Cfg.Review.Models[k]; c != "" {
+		out = append(out, c)
+	}
+	if c := m.Cfg.Tester.Models[k]; c != "" && !slices.Contains(out, c) {
 		out = append(out, c)
 	}
 	for _, a := range m.AllAgents() {
