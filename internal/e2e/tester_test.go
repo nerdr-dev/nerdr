@@ -10,8 +10,8 @@ import (
 	"time"
 )
 
-// TestTester checks the tab's tester: started from +tester's key, it
-// opens beside the agent, which is told to leave the tests to it; a turn
+// TestTester checks the tab's tester: picked in the pane +tester's key
+// opens, it starts there, beside the agent, which is told to leave the tests to it; a turn
 // of the agent's that changes the worktree is told to the tester; the
 // agent stops it with nerdr tester --stop, and starts another with nerdr
 // tester.
@@ -55,10 +55,15 @@ agent = "codex"
 	h.keys("\r")
 	h.waitFor("? for shortcuts", 15*time.Second)
 
-	// The tester starts at once, beside the agent, which is told.
+	// +tester's key opens a pane to pick the tester in, the configured
+	// agent first; enter starts it there, and the agent is told.
 	h.keys(prefix + "t")
 	h.keys("e")
+	h.waitFor("Take over the testing of", 5*time.Second)
+	h.waitFor("the config's choice", 2*time.Second)
+	h.keys("\r")
 	h.waitFor("2:codex · tester", 10*time.Second)
+	h.waitGone("Take over the testing of", 5*time.Second)
 	h.waitFor(`Write\ in\ the\ language`, 10*time.Second) // its task
 	h.waitFor(`is\ now\ this`, 15*time.Second)
 

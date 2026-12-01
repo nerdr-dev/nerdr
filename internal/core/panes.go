@@ -540,6 +540,9 @@ type PaneTab struct {
 	A *Tab
 	// Of is, in a review pane, the agent whose work it reviews.
 	Of *Tab
+	// Tester is set on a review pane that picks the tab's tester rather
+	// than a reviewer, until the tester takes the pane; see tester.go.
+	Tester bool `json:",omitempty"`
 	// Shell is the terminal's program; n numbers the tab's terminals;
 	// command is the last command an agent ran in it (nerdr terminal), to
 	// run again.
@@ -862,6 +865,9 @@ func (m *Core) PaneName(t *Tab, p *PaneTab) string {
 		}
 		return name
 	case PaneReview:
+		if p.A == nil && p.Tester {
+			return "tester…"
+		}
 		if p.A == nil {
 			return "review of " + m.AgentLabel(t, p.Of) + "…"
 		}

@@ -21,10 +21,19 @@ false confidence.
 ## Starting the tester
 
 Click `+tester` beside `+review` above the panes, or press `ctrl+q t e`.
-The tester starts at once, in a pane of its own, with the agent and model
-`[tester]` sets up: by default an agent of another kind than the tab's.
-It starts by checking the coverage of the change and writing the tests
-that are missing. With a tester running, the button goes to its pane.
+A pane opens beside the agents, listing the agents to test with, as the
+[review pane](../code-review/#starting-a-review) does; the configured
+tester is first, by default an agent of another kind than the tab's.
+Press `enter`, its number, or click to start it there.
+
+- The button beside an agent shows the model it tests with; click it, or
+  press `m`, to pick another from the models the agent lists, or type one.
+  The model picked is kept in `[tester.models]` for the testers to come.
+- `esc` closes the pane.
+
+The tester starts by checking the coverage of the change and writing the
+tests that are missing. With a tester running, the button goes to its
+pane.
 
 Or ask the agent, in your own words: *"start a test agent in codex with
 model astra 6.2"*. With the `nerdr-tester` skill, it runs

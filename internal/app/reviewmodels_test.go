@@ -189,7 +189,7 @@ func TestPickOffersModelsUsedBefore(t *testing.T) {
 	m.home().Core.Cfg.Review.Models = map[agents.Kind]string{agents.Gemini: "gemini-picked"}
 	m.Cur().Agent, m.Cur().Model = agents.Gemini, "gemini-ran"
 	m.home().Core.OnModels(core.ModelsMsg{Kind: agents.Gemini, Again: true})
-	m.openModelPick(agents.Gemini)
+	m.openModelPick(agents.Gemini, nil)
 	cs := m.choices(m.reviewPick)
 	var got []string
 	for _, c := range cs {

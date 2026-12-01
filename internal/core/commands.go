@@ -109,7 +109,7 @@ func KeyGroups() map[string]CommandGroup {
 			{Key: "c", Label: "Code changes in a pane", Run: "t c", Desc: "the code changes in a new pane, with a file and diff of its own; with the F1 dialog open, it goes in the pane, to keep"},
 			{Key: "p", Label: "Plugins in a pane", Run: "t p", Desc: "the plugins there are for the tab, in a pane: what each does, and the screen of one that has its own; in the pane, between the list and the plugin's screen"},
 			{Key: "r", Label: "New code review", Run: "t r", Desc: "a second agent reviews the work of the agent whose pane has the keyboard; its findings go back to that agent"},
-			{Key: "e", Label: "Tester", Run: "t e", Desc: "an agent that takes over the tab's testing, in a pane beside the others: it checks the coverage, writes the tests and runs them, and the other agents leave the tests to it; with one running, its pane"},
+			{Key: "e", Label: "Tester", Run: "t e", Desc: "pick an agent and model to take over the tab's testing, in a pane beside the others: it checks the coverage, writes the tests and runs them, and the other agents leave the tests to it; with one running, its pane"},
 			{Key: "x", Label: "Close pane", Run: "t x", Desc: "stop what runs in the pane with the keyboard and close it; the tab's first agent stays as long as the tab; the panel's dialog closes"},
 			{Key: "m", Label: "Minimise / show pane", Run: "t m", Desc: "fold the pane into a row over the others, or show it again"},
 			{Key: "←", Label: "Pane left", Run: "t ←", Desc: "the keyboard to the pane on the left"},

@@ -63,6 +63,9 @@ type TesterSpec struct {
 	By       *Tab
 	Confined bool
 	Reply    func(hooks.Answer)
+	// Pane is the pane the user picked the tester in, which it takes; nil
+	// for one in a new pane.
+	Pane *PaneTab
 }
 
 // answer tells whoever asked for the tester how it went: the agent that
@@ -173,6 +176,7 @@ func (m *Core) onTesterLook(ev testerLook) Cmd {
 		return cmd
 	}
 	a.Tester, a.TesterTree = true, ev.Tree
+	m.intoPickPane(o, a, spec.Pane)
 	o.TesterCoderTurn, o.TesterOff = false, false
 	m.tellCoders(o, a, true, "", spec.By)
 	m.SaveSession()
@@ -184,6 +188,22 @@ func (m *Core) onTesterLook(ev testerLook) Cmd {
 	m.Toast(o.Name + ": " + m.AgentLabel(o, a) + " is the tab's tester · the other agents leave the tests to it")
 	m.testerAnswer(o, spec, hooks.Answer{Text: tester.Started(a.Num, with)})
 	return cmd
+}
+
+// intoPickPane puts tester a in pick, the pane it was picked in, in place
+// of the new one it was started in, when pick is still there.
+func (m *Core) intoPickPane(o, a *Tab, pick *PaneTab) {
+	ps := o.Panes()
+	i := slices.Index(ps, pick)
+	np := a.PaneOf()
+	if pick == nil || i < 0 || np == nil {
+		return
+	}
+	ps = slices.DeleteFunc(ps, func(q *PaneTab) bool { return q == np })
+	ps[slices.Index(ps, pick)] = np
+	o.PaneList = ps
+	m.Tell(PaneClosedMsg{T: m.Ref(o), P: m.PaneRef(pick)})
+	m.Tell(LayoutMsg{})
 }
 
 // tellCoders tells the agents of o's tab but tester ts, and skip, that ts

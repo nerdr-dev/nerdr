@@ -27,11 +27,26 @@ type modelPick struct {
 	kind   agents.Kind
 	filter textinput.Model
 	cursor int
+	// pane is the pane it is picked in; one of a tester's picks the model
+	// the tester runs, kept in [tester.models].
+	pane *core.PaneTab
+}
+
+// tester reports whether the model is picked for the tab's tester.
+func (p *modelPick) tester() bool { return p.pane != nil && p.pane.Tester }
+
+// pickedModels are the models kept in the config for what p picks for:
+// reviews, or the tester.
+func (m *Model) pickedModels(p *modelPick) map[agents.Kind]string {
+	if p.tester() {
+		return m.tabOn().Core.Cfg.Tester.Models
+	}
+	return m.tabOn().Core.Cfg.Review.Models
 }
 
 // openModelPick starts picking the model kind reviews with, on the model
 // it reviews with now.
-func (m *Model) openModelPick(k agents.Kind) tea.Cmd {
+func (m *Model) openModelPick(k agents.Kind, pane *core.PaneTab) tea.Cmd {
 	if !agents.TakesModel(k) {
 		m.toast("nerdr cannot start " + string(k) + " with a model of its choosing")
 		return nil
@@ -40,8 +55,8 @@ func (m *Model) openModelPick(k agents.Kind) tea.Cmd {
 	in.Prompt = "model: "
 	in.Placeholder = "type to narrow, or a model of your own"
 	in.Focus()
-	m.reviewPick = &modelPick{kind: k, filter: in}
-	if c := m.tabOn().Core.Cfg.Review.Models[k]; c != "" {
+	m.reviewPick = &modelPick{kind: k, filter: in, pane: pane}
+	if c := m.pickedModels(m.reviewPick)[k]; c != "" {
 		for i, ch := range m.choices(m.reviewPick) {
 			if ch.Model == c {
 				m.reviewPick.cursor = i
@@ -55,25 +70,33 @@ func (m *Model) openModelPick(k agents.Kind) tea.Cmd {
 // config for the reviews to come; "" for the model kind starts with by
 // itself.
 func (m *Model) pickModel(of *core.Tab, k agents.Kind, model string) tea.Cmd {
+	p := m.reviewPick
 	m.reviewPick = nil
-	if model != m.tabOn().Core.Cfg.Review.Models[k] {
-		if m.tabOn().Core.Cfg.Review.Models == nil {
-			m.tabOn().Core.Cfg.Review.Models = map[agents.Kind]string{}
+	start := func() tea.Cmd { return m.startReviewWith(of, core.Reviewer{Kind: k, Model: model}) }
+	cfg, table := &m.tabOn().Core.Cfg.Review.Models, "review.models"
+	if p != nil && p.tester() {
+		pane := p.pane
+		start = func() tea.Cmd { return m.startTesterWith(of, pane, k, model) }
+		cfg, table = &m.tabOn().Core.Cfg.Tester.Models, "tester.models"
+	}
+	if model != (*cfg)[k] {
+		if *cfg == nil {
+			*cfg = map[agents.Kind]string{}
 		}
 		if model == "" {
-			delete(m.tabOn().Core.Cfg.Review.Models, k)
+			delete(*cfg, k)
 		} else {
-			m.tabOn().Core.Cfg.Review.Models[k] = model
+			(*cfg)[k] = model
 		}
 		value := ""
 		if model != "" {
 			value = config.Quote(model)
 		}
 		save := m.editCoreConfig(string(k)+"'s model", core.EditConfig{
-			Keys: []config.Edit{{Table: "review.models", Key: string(k), Value: value}}})
-		return tea.Batch(save, m.startReviewWith(of, core.Reviewer{Kind: k, Model: model}))
+			Keys: []config.Edit{{Table: table, Key: string(k), Value: value}}})
+		return tea.Batch(save, start())
 	}
-	return m.startReviewWith(of, core.Reviewer{Kind: k, Model: model})
+	return start()
 }
 
 // choices are what can be picked: the model the agent starts with by
@@ -88,7 +111,7 @@ func (m *Model) choices(p *modelPick) []core.PickChoice {
 	}
 	out := []core.PickChoice{{Label: "its own: " + own}}
 	typed := strings.TrimSpace(p.filter.Value())
-	current := m.tabOn().Core.Cfg.Review.Models[p.kind]
+	current := m.pickedModels(p)[p.kind]
 	seen := map[string]bool{}
 	add := func(am agents.AgentModel, note string) {
 		if seen[am.ID] || !core.ModelMatches(am, typed) {
@@ -164,7 +187,11 @@ func (m *Model) modelPickKey(of *core.Tab, msg tea.KeyMsg) tea.Cmd {
 func (m *Model) modelPickLines(t *core.Tab, pane *core.PaneTab, w, h int) []string {
 	p := m.reviewPick
 	of := pane.Of
-	lines := []string{" Review " + m.machineOf(t).Core.AgentLabel(t, of) + "'s work with " + string(p.kind) + ", with the model:", "",
+	head := " Review " + m.machineOf(t).Core.AgentLabel(t, of) + "'s work with " + string(p.kind) + ", with the model:"
+	if p.tester() {
+		head = " Test the tab's work with " + string(p.kind) + ", with the model:"
+	}
+	lines := []string{head, "",
 		" " + p.filter.View(), ""}
 	l := m.tabOn().Core.AgentModels[p.kind]
 	cs := m.choices(p)

@@ -4,6 +4,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -382,5 +383,25 @@ func TestTesterIsKept(t *testing.T) {
 	ts := m.TesterOf(o)
 	if ts == nil || ts.TesterTree != "abc" {
 		t.Fatalf("restored: %+v", ts)
+	}
+}
+
+// TestTesterTakesItsPickPane: the tester started from the pane it was
+// picked in takes that pane's place, rather than one of its own last.
+func TestTesterTakesItsPickPane(t *testing.T) {
+	m := &Core{}
+	o, _ := testerTab(m, t.TempDir(), agents.Claude, false, agents.Codex)
+	pick := &PaneTab{Kind: PaneReview, Of: o, Tester: true}
+	o.PaneList = append(o.Panes(), pick, &PaneTab{Kind: PaneShell})
+	a := &Tab{PartOf: o}
+	a.Agent, a.Num, a.Tester = agents.Codex, 3, true
+	o.PaneList = append(o.PaneList, &PaneTab{Kind: PaneAgent, A: a})
+	m.intoPickPane(o, a, pick)
+	ps := o.Panes()
+	if len(ps) != 4 || ps[2].A != a || ps[3].Kind != PaneShell || slices.Contains(ps, pick) {
+		t.Fatalf("panes: %+v", ps)
+	}
+	if got := m.PaneName(o, pick); got != "tester…" {
+		t.Errorf("the pick pane is named %q", got)
 	}
 }
