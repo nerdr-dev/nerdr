@@ -1,6 +1,7 @@
 ---
 import '../styles/home.css';
-import { Image } from 'astro:assets';
+import { Image, getImage } from 'astro:assets';
+import workbench from '../assets/workbench.png';
 import waitingScreen from '../assets/waiting.png';
 import waitingList from '../assets/waiting-list.png';
 import HeroStage from '../components/home/HeroStage.astro';
@@ -11,7 +12,27 @@ import AnywhereShowcase from '../components/home/AnywhereShowcase.astro';
 const base = import.meta.env.BASE_URL.replace(/\/?$/, '/');
 const title = 'nerdr — A team of coding agents, each in its own Git worktree';
 const description =
-	'Run a team of coding agents in their own Git worktrees across one or more repositories. Track progress, answer questions and review changes in one terminal app for Linux and macOS.';
+	'Run Claude Code, Codex, Copilot, Cursor, Gemini CLI and other coding agents in parallel, each in its own Git worktree. Track progress, answer questions and review changes in one terminal app for Linux and macOS.';
+
+// What search engines and link previews read: the page's one address, a
+// picture for shared links, and what nerdr is as a piece of software.
+const canonical = new URL(base, Astro.site).href;
+const social = await getImage({ src: workbench, width: 1200, format: 'png' });
+const socialImage = new URL(social.src, Astro.site).href;
+const jsonLd = JSON.stringify({
+	'@context': 'https://schema.org',
+	'@type': 'SoftwareApplication',
+	name: 'nerdr',
+	description,
+	url: canonical,
+	image: socialImage,
+	applicationCategory: 'DeveloperApplication',
+	operatingSystem: 'Linux, macOS',
+	license: 'https://www.apache.org/licenses/LICENSE-2.0',
+	offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
+	codeRepository: 'https://github.com/nerdr-dev/nerdr',
+	sameAs: ['https://github.com/nerdr-dev/nerdr'],
+});
 ---
 
 <!doctype html>
@@ -21,6 +42,17 @@ const description =
 		<meta name="viewport" content="width=device-width, initial-scale=1" />
 		<title>{title}</title>
 		<meta name="description" content={description} />
+		<link rel="canonical" href={canonical} />
+		<link rel="sitemap" href={`${base}sitemap-index.xml`} />
+		<meta property="og:type" content="website" />
+		<meta property="og:site_name" content="nerdr" />
+		<meta property="og:title" content={title} />
+		<meta property="og:description" content={description} />
+		<meta property="og:url" content={canonical} />
+		<meta property="og:image" content={socialImage} />
+		<meta property="og:image:alt" content="nerdr's workbench: several coding agents in tabs, each in its own Git worktree" />
+		<meta name="twitter:card" content="summary_large_image" />
+		<script type="application/ld+json" set:html={jsonLd} />
 		<link rel="icon" href={`${base}favicon.svg`} type="image/svg+xml" />
 		<link rel="preconnect" href="https://fonts.googleapis.com" />
 		<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
