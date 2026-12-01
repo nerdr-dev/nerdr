@@ -233,3 +233,20 @@ func CopyIndex(src, dst string) error {
 	}
 	return os.Chtimes(dst, stat.ModTime(), stat.ModTime())
 }
+
+// ChangedBetween is the paths that differ between trees from and to, as
+// WorkTree gives them, in the worktree at worktreePath: what changed in it
+// between two looks at it.
+func ChangedBetween(worktreePath, from, to string) ([]string, error) {
+	out, err := proc.Output(gitsafe.Command(worktreePath, "diff-tree", "-r", "--name-only", "--no-renames", "-z", "--end-of-options", from, to))
+	if err != nil {
+		return nil, err
+	}
+	var files []string
+	for _, f := range strings.Split(string(out), "\x00") {
+		if f != "" {
+			files = append(files, f)
+		}
+	}
+	return files, nil
+}

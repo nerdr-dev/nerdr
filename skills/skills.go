@@ -3,7 +3,8 @@
 // split its work off into new tabs
 // (nerdr-spinoff), and how to hand its work to the agent its tab is
 // switched to (nerdr-handoff), and how to have a second agent review its
-// work (nerdr-request-review), how to send a message to another agent of
+// work (nerdr-request-review), how to give its tab a tester that takes over
+// the testing (nerdr-tester), how to send a message to another agent of
 // the same tab and start more (nerdr-send), how to see and use the rest of
 // nerdr (nerdr-tools), and how to find and run the user's plugins
 // (nerdr-plugins) — and puts them where each agent looks for skills.

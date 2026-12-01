@@ -16,6 +16,7 @@ import (
 	"github.com/nerdr-dev/nerdr/internal/spawn"
 	"github.com/nerdr-dev/nerdr/internal/state"
 	"github.com/nerdr-dev/nerdr/internal/term"
+	"github.com/nerdr-dev/nerdr/internal/tester"
 )
 
 // FrontAgent is the agent the keyboard is with, or the one it is nearest
@@ -138,8 +139,13 @@ func (m *Core) AgentList(t, from *Tab) string {
 	var out []string
 	for _, a := range append([]*Tab{t}, t.ExtraAgents()...) {
 		s := strconv.Itoa(a.Num) + ":" + string(a.Agent)
-		if a == from {
+		switch {
+		case a == from && a.Tester:
+			s += " (you, the tester)"
+		case a == from:
 			s += " (you)"
+		case a.Tester:
+			s += " (the tester)"
 		}
 		out = append(out, s)
 	}
@@ -275,6 +281,15 @@ func (m *Core) NewAgentWith(t *Tab, k agents.Kind, model, task string, quiet, sa
 	if by != nil {
 		a.StartedBy = by.ID
 		a.OwesStarter = task != ""
+	}
+	if ts := m.TesterOf(t); ts != nil && !t.TesterOff {
+		// Told as the others were when the tester started.
+		note := tester.CoderStart(ts.Num, string(ts.Agent))
+		if task != "" {
+			task += "\n\n" + note
+		} else {
+			m.AddMessage(a, note, true)
+		}
 	}
 	p := &PaneTab{Kind: PaneAgent, A: a}
 	cmd := m.AddPane(t, p, quiet)
@@ -721,6 +736,9 @@ func (m *Core) ClosePane(t *Tab, p *PaneTab, by *Tab) Cmd {
 	case p.Kind == PaneAgent && p.A != nil:
 		a := p.A
 		m.TellStarter(a, "was closed by the user", by)
+		if a.Tester {
+			m.TesterGone(t, a, "was closed", by)
+		}
 		if a.Review != nil {
 			m.EndReview(a, "stopped", false)
 		}
@@ -861,6 +879,9 @@ func (m *Core) PaneName(t *Tab, p *PaneTab) string {
 			name += " " + strconv.Itoa(p.N)
 		}
 		return name
+	}
+	if p.A != nil && p.A.Tester {
+		return m.AgentLabel(t, p.A) + " · tester"
 	}
 	return m.AgentLabel(t, p.A)
 }

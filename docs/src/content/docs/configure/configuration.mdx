@@ -218,6 +218,21 @@ which. With `model_names = "agent"`, nerdr takes only the reviewer's own
 names, and the agent looks the name up itself, which takes it a few
 steps longer.
 
+## Tester
+
+The `[tester]` table sets up the [tester](../../use/tester/).
+
+```toml
+[tester]
+agent = "other"           # a different kind of agent than the tab's, or a name such as "codex"
+
+[tester.models]           # the model each agent tests with, in its own names
+codex = "gpt-6-astra"
+```
+
+A model given to `nerdr tester --model` goes for that tester instead, found
+among the agent's models as for a review (`model_names` in `[review]`).
+
 ## Automatic asks
 
 The `[auto]` table has nerdr ask a tab's agent by itself when something

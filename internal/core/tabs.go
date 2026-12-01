@@ -289,6 +289,9 @@ func (m *Core) Start(t *Tab, resume bool) Cmd {
 	}
 	t.Light = StStarting
 	t.Err = ""
+	if t.Tester {
+		m.TesterBack(t.Owner(), t) // started again, after it stopped
+	}
 	if t.InSandbox || m.SandboxedKind(t.Agent) {
 		t.ResumeArgv = nil
 	}
@@ -761,6 +764,16 @@ type Tab struct {
 	// typed to an agent whose log is not read, to take the task from. See
 	// panel.go.
 	GoalLooking bool
+	// TesterWaiting is while TesterAfterTurn waits, till TesterDue, and
+	// TesterLooking while the worktree is looked at for the tab's tester;
+	// TesterCoderTurn is set when an agent of the tab but the tester has
+	// ended a turn since it last looked, and TesterOff once the other
+	// agents have been told the tester stopped. See tester.go.
+	TesterWaiting   bool      `json:"-"`
+	TesterDue       time.Time `json:"-"`
+	TesterLooking   bool      `json:"-"`
+	TesterCoderTurn bool      `json:"-"`
+	TesterOff       bool      `json:"-"`
 	// RecapWaiting is while RecapLater waits, till RecapDue; see panel.go.
 	RecapWaiting bool       `json:"-"`
 	RecapDue     time.Time  `json:"-"`

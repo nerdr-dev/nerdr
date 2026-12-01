@@ -139,7 +139,7 @@ func (m *Core) DetectAgent(t *Tab, shown bool, now time.Time) Cmd {
 		m.TellCutOff(t)
 		// The log has the turn's prompt by now, whenever it was written.
 		m.FindingsDone(t)
-		cmds = append(cmds, m.AfterTurn(t), m.LookUpGoal(t), m.RecapLater(t), m.CountSkills(t), m.ClaimSession(t))
+		cmds = append(cmds, m.AfterTurn(t), m.TesterAfterTurn(t), m.LookUpGoal(t), m.RecapLater(t), m.CountSkills(t), m.ClaimSession(t))
 	}
 	cmds = append(cmds, m.DetectReviewer(t, now))
 	m.CheckSent(t, now)
@@ -177,6 +177,9 @@ func (m *Core) OnExit(t *Tab) Cmd {
 		how += " (" + t.Err + ")"
 	}
 	m.TellStarter(t, how, nil)
+	if t.Tester {
+		m.TesterGone(t.Owner(), t, "has stopped", nil)
+	}
 	return nil
 }
 
@@ -201,6 +204,8 @@ func (m *Core) OnReport(msg hooks.Report) Cmd {
 		return m.OnReview(msg)
 	case hooks.RequestReview:
 		return m.OnReady(msg)
+	case hooks.Tester:
+		return m.OnTester(msg)
 	case hooks.Message:
 		return m.OnMessage(msg)
 	case hooks.NewAgent:

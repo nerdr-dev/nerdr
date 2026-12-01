@@ -195,6 +195,11 @@ type Config struct {
 	// internal/codereview.
 	Review Review `toml:"review" scope:"core"`
 
+	// Tester is the agent that takes over a tab's testing: it checks the
+	// coverage of the work, writes the tests and runs them; see
+	// core/tester.go.
+	Tester Tester `toml:"tester" scope:"core"`
+
 	// Auto is what nerdr asks a tab's agent by itself when something
 	// happens to the tab's pull request; see Auto and core's auto.go.
 	Auto Auto `toml:"auto" scope:"core"`
@@ -337,6 +342,18 @@ type Review struct {
 	// "nerdr", from the models the agent lists, or "agent", the agent
 	// asking for the review, which looks the name up itself.
 	ModelNames string `toml:"model_names"`
+}
+
+// Tester is the [tester] table.
+type Tester struct {
+	// Agent is the agent that tests: a kind ("codex"), or "other" for
+	// another kind than the tab's own where one is installed, as with
+	// [review].
+	Agent string `toml:"agent"`
+	// Models are the models testers are started with, by kind, in place of
+	// the one they start with otherwise; one given to nerdr tester goes
+	// for that tester.
+	Models map[agents.Kind]string `toml:"models"`
 }
 
 // Review settings.
@@ -597,6 +614,9 @@ func defaults(c Config) Config {
 	}
 	if c.Review.Agent == "" {
 		c.Review.Agent = ReviewOther
+	}
+	if c.Tester.Agent == "" {
+		c.Tester.Agent = ReviewOther
 	}
 	if c.Review.Rounds <= 0 {
 		c.Review.Rounds = 2

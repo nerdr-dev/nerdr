@@ -56,6 +56,7 @@ export default defineConfig({
 						'use/workbench',
 						'use/agents-together',
 						'use/code-review',
+						'use/tester',
 						'use/progress',
 						'use/remote',
 					],

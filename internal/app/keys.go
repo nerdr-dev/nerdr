@@ -571,6 +571,8 @@ func (m *Model) run(id string, msg tea.KeyMsg) tea.Cmd {
 		return m.openNewAgent()
 	case "t r", "a c":
 		return m.newReviewPane()
+	case "t e":
+		return m.startTester()
 	case "t x":
 		if m.focus == core.FocusReview && m.panelShown() {
 			return m.closePanel()

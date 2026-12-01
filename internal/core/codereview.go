@@ -30,9 +30,17 @@ func (m *Core) Live(t *Tab) bool {
 // "other", another kind than t's that is installed — codex for claude and
 // claude for the rest, where they are — or t's own when there is no other.
 func (m *Core) ReviewKind(t *Tab) agents.Kind {
+	return m.otherKind(t, m.Cfg.Review.Agent)
+}
+
+// otherKind is the agent set for a second look at t's work, as [review]
+// and [tester] set it: kind, unless it is "other", or not sandboxed for
+// an agent in a sandbox; otherwise another kind than t's that is
+// installed, or t's own when there is no other.
+func (m *Core) otherKind(t *Tab, kind string) agents.Kind {
 	avail := m.Available()
 	confined := m.Confined(hooks.Report{}, t)
-	if k := agents.Kind(m.Cfg.Review.Agent); k != config.ReviewOther && k != "" {
+	if k := agents.Kind(kind); k != config.ReviewOther && k != "" {
 		if !confined || m.SandboxedKind(k) {
 			return k
 		}
@@ -173,8 +181,8 @@ func (m *Core) LookAtTree(t *Tab, why TreeWhy, by Reviewer) Cmd {
 // afterTurn is called when t's agent has finished a turn: a review is
 // started if one is due, or one waiting on the agent's fixes goes on.
 func (m *Core) AfterTurn(t *Tab) Cmd {
-	if t.ReviewOf != nil || t.Handoff != nil || t.Spinoff != nil {
-		return nil
+	if t.ReviewOf != nil || t.Tester || t.Handoff != nil || t.Spinoff != nil {
+		return nil // a tester's tests are not work for a review
 	}
 	if run := t.Review; run != nil {
 		if run.Phase == Fixing && t.FindMessage(run.FixMsg) < 0 {
@@ -262,28 +270,9 @@ func (m *Core) onReady(rep hooks.Report, listed bool) Cmd {
 			}
 		}
 		if len(kinds) > 0 {
-			specs, wait := m.Cfg.Agents, ReadyListWait
-			if !rep.Deadline.IsZero() {
-				// It may have waited for core already.
-				wait = min(wait, time.Until(rep.Deadline)-readyMargin)
-			}
-			return func() Event {
-				got := make(chan ModelsMsg, len(kinds))
-				for _, k := range kinds {
-					go func() { got <- ListModels(specs, k, false) }()
-				}
-				ev := readyListed{rep: rep}
-				timeout := time.After(wait)
-				for range kinds {
-					select {
-					case l := <-got:
-						ev.lists = append(ev.lists, l)
-					case <-timeout:
-						return ev // those not listed in time: as if none
-					}
-				}
-				return ev
-			}
+			return m.listModelsFor(rep, kinds, func(rep hooks.Report, lists []ModelsMsg) Event {
+				return readyListed{rep: rep, lists: lists}
+			})
 		}
 	}
 	ask := &ReadyAsk{Focus: rep.Focus}
@@ -342,16 +331,49 @@ func (m *Core) onReady(rep hooks.Report, listed bool) Cmd {
 // onReadyListed keeps the models listed for a request for a review, and
 // takes the request up again.
 func (m *Core) onReadyListed(ev readyListed) Cmd {
+	// onReady does nothing for an agent that has stopped waiting: told
+	// nerdr did not answer, it asks again if it wants the review.
+	return Batch(m.keepListed(ev.lists), m.onReady(ev.rep, true))
+}
+
+// listModelsFor lists the models of kinds, side by side, for request rep,
+// which waits for nerdr's answer: past ReadyListWait, or the time it
+// waits, it goes on with those listed, as done makes them an event.
+func (m *Core) listModelsFor(rep hooks.Report, kinds []agents.Kind, done func(hooks.Report, []ModelsMsg) Event) Cmd {
+	specs, wait := m.Cfg.Agents, ReadyListWait
+	if !rep.Deadline.IsZero() {
+		// It may have waited for core already.
+		wait = min(wait, time.Until(rep.Deadline)-readyMargin)
+	}
+	return func() Event {
+		got := make(chan ModelsMsg, len(kinds))
+		for _, k := range kinds {
+			go func() { got <- ListModels(specs, k, false) }()
+		}
+		var lists []ModelsMsg
+		timeout := time.After(wait)
+		for range kinds {
+			select {
+			case l := <-got:
+				lists = append(lists, l)
+			case <-timeout:
+				return done(rep, lists) // those not listed in time: as if none
+			}
+		}
+		return done(rep, lists)
+	}
+}
+
+// keepListed keeps the models listed for a request.
+func (m *Core) keepListed(lists []ModelsMsg) Cmd {
 	var cmds []Cmd
-	for _, l := range ev.lists {
+	for _, l := range lists {
 		if old := m.AgentModels[l.Kind]; len(l.Models) == 0 && len(old.Models) > 0 {
 			continue // listing none now, the list before is better than none
 		}
 		cmds = append(cmds, m.OnModels(l))
 	}
-	// onReady does nothing for an agent that has stopped waiting: told
-	// nerdr did not answer, it asks again if it wants the review.
-	return Batch(append(cmds, m.onReady(ev.rep, true))...)
+	return Batch(cmds...)
 }
 
 // setSession is the conversation t's agent is in. A reviewer's is recorded

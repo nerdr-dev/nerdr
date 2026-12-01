@@ -16,8 +16,8 @@ import (
 // with single hyphens, and a description.
 func TestSkillsAreValidForEveryAgent(t *testing.T) {
 	all := All()
-	if len(all) != 7 {
-		t.Fatalf("expected the seven skills, got %d", len(all))
+	if len(all) != 8 {
+		t.Fatalf("expected the eight skills, got %d", len(all))
 	}
 	nameRe := regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
 	for _, s := range all {
