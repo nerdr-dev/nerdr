@@ -882,6 +882,14 @@ func (m *Core) DropPane(t *Tab, p *PaneTab) {
 		return
 	}
 	t.PaneList = slices.Delete(ps, i, i+1)
+	if p.A != nil {
+		// What it used stays the tab's.
+		n := len(t.Past)
+		m.endSessions(p.A)
+		if len(t.Past) != n {
+			m.SaveSession()
+		}
+	}
 	m.Tell(PaneClosedMsg{T: m.Ref(t), P: m.PaneRef(p)})
 }
 

@@ -46,6 +46,26 @@ below.
 
 `ctrl+q n` skips the list and goes straight to the next agent waiting.
 
+## Tokens and limits
+
+The bottom bar shows, on the right, the tokens the active tab's agents have
+used, e.g. `1.2M tok`: the tab's own agent, the agents beside it and its
+reviewers, those since closed too, and earlier conversations left for a new
+one (`/clear`). The count is input, cache writes and output; the tooltip
+splits it up, with what was read from the prompt cache beside it. Next to
+it is what is left of the accounts' 5-hour and weekly limits, for Claude
+and Codex, whichever the tab uses: `5h 58% wk 82% left`. A click opens the
+usage dialog (`ctrl+q u`).
+
+nerdr reads the tokens from the agents' own logs: Claude Code and Codex
+keep the counts it needs. For the other agents, or a log that cannot be
+found, the count gets a `+`, `1.2M tok+`, and its tooltip says how many
+agents were not counted. With none that can be counted, nothing is shown.
+The logs are read in the background every 30 seconds, only what was added
+since; a tab on another machine is counted there, from that machine's logs.
+Claude's limits come from its status line, Codex's from its logs, as in the
+usage dialog.
+
 ## Tab badges
 
 The tab list shows more than the light:

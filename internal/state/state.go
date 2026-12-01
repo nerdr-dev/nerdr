@@ -128,6 +128,20 @@ type Tab struct {
 	// Ports is the range of ports the tab was given, kept for as long as
 	// it is open, on the machine it runs on; see workspace.Ports.
 	Ports workspace.Ports `json:"ports,omitzero"`
+	// Past are the conversations of the tab's agents that are over: those
+	// of agents since closed, reviewers too, and ones left for another
+	// (/clear, a fresh start). The bottom bar counts their tokens with the
+	// rest. Kept on the tab's first agent only.
+	Past []PastSession `json:"past,omitempty"`
+}
+
+// PastSession is a conversation an agent of a tab had, and is over.
+type PastSession struct {
+	Agent     agents.Kind `json:"agent"`
+	SessionID string      `json:"session_id,omitempty"`
+	// Tokens are what it had used when it ended, when that was known, for
+	// when its log cannot be read any more.
+	Tokens *agents.Tokens `json:"tokens,omitempty"`
 }
 
 // Prompt is one thing the user sent a tab's agent, and when.

@@ -68,7 +68,11 @@ type Core struct {
 	// account's limits, and when; see usage.go.
 	ClaudeLimits *usage.Report
 	ClaudeAt     time.Time
-	WtRoot       string // where new worktrees are made
+	// CodexLimits are codex's account's limits, the newest of what the
+	// logs of the tabs' codex agents said, and CodexAt when; see tokens.go.
+	CodexLimits *usage.Report `json:",omitempty"`
+	CodexAt     time.Time     `json:",omitzero"`
+	WtRoot      string        // where new worktrees are made
 	// skillUse is how much the agents have used each skill, for F4; see
 	// skilluse.go.
 	SkillUse SkillUse
@@ -140,6 +144,12 @@ type Core struct {
 	Agents     []agents.Kind
 	AgentsAt   time.Time
 	agentsSoon bool
+	// tokensBusy is set while the tabs' agents' logs are being read,
+	// tokensAt when they were last; counted is each conversation's tokens
+	// as last read, by tokenSession.key. See tokens.go.
+	tokensBusy bool
+	tokensAt   time.Time
+	counted    map[string]agents.Tokens
 	// skillsAt is when every agent's skills were last looked at, and
 	// skillsSoon has them looked at again at the next InfoTick; see
 	// lookAtSkills.

@@ -401,6 +401,9 @@ func (m *Core) Handle(ev Event) (Cmd, bool) {
 	case agentsFoundMsg:
 		m.onAgentsFound(ev)
 		return nil, true
+	case tokensMsg:
+		m.onTokens(ev)
+		return nil, true
 	case configRead:
 		return m.onConfigRead(ev), true
 	case PRAllMsg:
