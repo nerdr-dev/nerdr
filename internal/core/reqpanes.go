@@ -191,7 +191,13 @@ func (q OpenReviewPane) Do(m *Core) Cmd {
 	if t == nil {
 		return nil
 	}
-	return m.AddPane(t, &PaneTab{Kind: PaneReview, Of: m.ByRef(q.Of)}, false)
+	of := m.ByRef(q.Of)
+	cmd := m.AddPane(t, &PaneTab{Kind: PaneReview, Of: of}, false)
+	if of == nil || of.Review != nil {
+		return cmd
+	}
+	// Says at once when there is nothing to review.
+	return Batch(cmd, m.LookAtTree(of, TreePane, Reviewer{}))
 }
 
 // AskModels has the models of agent Kind looked up, for the user to

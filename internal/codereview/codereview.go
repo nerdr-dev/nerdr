@@ -371,6 +371,10 @@ func ApprovedPrompt(who []string, round, rounds int) string {
 		"Nothing is left to fix from the review: finish as you would.", strings.Join(who, " and "), round, rounds)
 }
 
+// NothingPrompt tells an agent that asked for a review that none starts.
+const NothingPrompt = "nerdr: no review was started: there are no changes to review, the worktree is the same as its base. " +
+	"Tell the user so."
+
 // AskedFixPrompt is FixPrompt for a review the agent asked for: it has
 // all the reviewers' findings at once, and asks for another review with
 // again, the command for it, when it wants one.

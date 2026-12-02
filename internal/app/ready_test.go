@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/nerdr-dev/nerdr/internal/agents"
+	"github.com/nerdr-dev/nerdr/internal/codereview"
 	"github.com/nerdr-dev/nerdr/internal/config"
 	"github.com/nerdr-dev/nerdr/internal/core"
 	"github.com/nerdr-dev/nerdr/internal/hooks"
@@ -83,11 +84,22 @@ func TestReadyWithAutoOff(t *testing.T) {
 	if m.home().Core.OnReady(hooks.Report{Method: hooks.RequestReview, Pane: tb.HookKey(), Focus: "the locking"}) == nil || tb.ReviewAsk == nil {
 		t.Fatal("ready with auto off should look at the worktree for a review")
 	}
-	// Nothing to review: the look settles it, and the work is over.
+	// Nothing to review: the look settles it.
 	tb.Light = core.StDone
 	m.home().Core.OnTree(core.TreeMsg{T: tb, Why: core.TreeAuto})
-	if tb.Review != nil || tb.ReviewLook || tb.WorkGoesOn() {
-		t.Fatalf("review %+v, look %v: work goes on with nothing to review", tb.Review, tb.ReviewLook)
+	if tb.Review != nil || tb.ReviewLook {
+		t.Fatalf("review %+v, look %v with nothing to review", tb.Review, tb.ReviewLook)
+	}
+	// The user and the agent, which waits for findings, are both told.
+	if !strings.Contains(m.toastText, "nothing to review") {
+		t.Fatalf("toast %q", m.toastText)
+	}
+	if len(tb.Messages) != 1 || tb.Messages[0].Text != codereview.NothingPrompt || !tb.Messages[0].Auto {
+		t.Fatalf("messages %+v", tb.Messages)
+	}
+	tb.Messages = nil
+	if tb.WorkGoesOn() {
+		t.Fatal("work goes on with nothing to review")
 	}
 }
 

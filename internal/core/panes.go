@@ -543,6 +543,9 @@ type PaneTab struct {
 	// Tester is set on a review pane that picks the tab's tester rather
 	// than a reviewer, until the tester takes the pane; see tester.go.
 	Tester bool `json:",omitempty"`
+	// Unchanged is set on a review pane whose reviewer is being picked
+	// when the last look at the worktree found nothing to review.
+	Unchanged bool `json:",omitempty"`
 	// Shell is the terminal's program; n numbers the tab's terminals;
 	// command is the last command an agent ran in it (nerdr terminal), to
 	// run again.
