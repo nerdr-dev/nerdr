@@ -90,6 +90,7 @@ const (
 	TreeAuto  TreeWhy = iota // a turn ended: start a review if it is due
 	TreeHand                 // the user asked for a review
 	TreeFixed                // the agent worked on the findings: look again
+	TreePane                 // a review pane opened: say if there is nothing to review
 )
 
 // ReviewerNames are the agents reviewing t's work, as words.
@@ -922,19 +923,22 @@ func (t *Tab) IdleUnasked() bool {
 // OnTree goes on from a look at a tab's worktree.
 func (m *Core) OnTree(msg TreeMsg) Cmd {
 	t := msg.T
-	if msg.Why != TreeHand {
+	if msg.Why == TreeAuto || msg.Why == TreeFixed {
 		t.ReviewLook = false // what comes of it is settled here
 	}
 	if !m.Live(t) {
 		return nil
 	}
 	if msg.Err != nil {
-		if msg.Why != TreeAuto {
+		if msg.Why == TreeHand || msg.Why == TreeFixed {
 			m.Toast(t.Name + ": could not look at the worktree for a review: " + msg.Err.Error())
 		}
 		return nil
 	}
 	switch msg.Why {
+	case TreePane:
+		m.markUnchanged(t, !msg.Changed)
+		return nil
 	case TreeAuto, TreeHand:
 		if t.Review != nil {
 			if msg.Why == TreeHand && msg.By.Kind != "" {
@@ -964,8 +968,13 @@ func (m *Core) OnTree(msg TreeMsg) Cmd {
 		}
 		t.ReviewAsk = nil
 		if !msg.Changed {
-			if msg.Why == TreeHand {
+			m.markUnchanged(t, true)
+			if msg.Why == TreeHand || asked {
 				m.Toast(t.Name + ": nothing to review — the worktree is as its base")
+			}
+			if asked {
+				// It was told to wait for the findings.
+				m.AddMessage(t, codereview.NothingPrompt, true)
 			}
 			return nil
 		}
@@ -998,6 +1007,17 @@ func (m *Core) OnTree(msg TreeMsg) Cmd {
 		return nil
 	}
 	return nil
+}
+
+// markUnchanged notes whether there is nothing of t's to review in the
+// panes where a reviewer of its work is being picked.
+func (m *Core) markUnchanged(t *Tab, unchanged bool) {
+	for _, p := range t.Owner().Panes() {
+		if p.Kind == PaneReview && p.Of == t && p.A == nil && !p.Tester {
+			p.Unchanged = unchanged
+		}
+	}
+	m.Tell(LayoutMsg{})
 }
 
 // StartReview starts by reviewing t's work, looking most at focus.

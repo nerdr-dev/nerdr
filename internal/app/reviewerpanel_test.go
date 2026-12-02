@@ -44,6 +44,27 @@ func TestReviewPaneOffersAgents(t *testing.T) {
 	}
 }
 
+// TestReviewPaneSaysNothingToReview: a review pane opened with no changes
+// says so before a reviewer is picked, until a look finds some.
+func TestReviewPaneSaysNothingToReview(t *testing.T) {
+	m := testModel(t)
+	tb := m.Cur()
+	tb.Dir, tb.Worktrees = testRepo(t), nil
+	m.runCommand("t r")
+	p := m.focused(tb)
+	look := func() string {
+		m.home().Core.OnTree(m.home().Core.LookAtTree(tb, core.TreePane, core.Reviewer{})().(core.TreeMsg))
+		return ansi.Strip(strings.Join(m.reviewPaneLines(tb, p, 100, 30), "\n"))
+	}
+	if v := look(); !strings.Contains(v, "Nothing to review") || tb.Review != nil {
+		t.Fatalf("should say there is nothing to review:\n%s", v)
+	}
+	writeRepoFile(t, tb.Dir, "a.txt", "two\n")
+	if v := look(); strings.Contains(v, "Nothing to review") || tb.Review != nil {
+		t.Fatalf("there is something to review now:\n%s", v)
+	}
+}
+
 // TestReviewPaneNeedsAnAgent: a review is of an agent's work: from a
 // terminal there is none to review.
 func TestReviewPaneNeedsAnAgent(t *testing.T) {

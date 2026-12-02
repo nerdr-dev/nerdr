@@ -122,6 +122,9 @@ func (m *Model) reviewPaneLines(t *core.Tab, p *core.PaneTab, w, h int) []string
 	default:
 		lines = append(lines, " Review "+m.machineOf(t).Core.AgentLabel(t, of)+"'s work in this worktree with:", "")
 	}
+	if p.Unchanged && of.Review == nil {
+		lines = append([]string{" " + lipgloss.NewStyle().Foreground(accent).Bold(true).Render("Nothing to review: no changes against the base"), ""}, lines...)
+	}
 	kinds := m.reviewKinds(of)
 	if len(kinds) == 0 {
 		if of.InSandbox || m.machineOf(of).Core.SandboxedKind(of.Agent) {
