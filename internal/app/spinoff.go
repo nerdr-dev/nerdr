@@ -591,7 +591,7 @@ func (d *spinoffDialog) view(m *Model, width, height int) string {
 		case d.pickRepos():
 			pairs = append(pairs, "↑↓", "repository or agent", "space", "tick")
 		case len(d.agents) > 1:
-			pairs = append(pairs, "", "↑↓ agent")
+			pairs = append(pairs, "↑↓", "agent")
 		}
 		prompt := "show prompt"
 		if d.showPrompt {

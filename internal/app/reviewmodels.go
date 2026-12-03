@@ -210,7 +210,7 @@ func (m *Model) modelPickLines(t *core.Tab, pane *core.PaneTab, w, h int) []stri
 	case len(l.Models) == 0:
 		lines = append(lines, dim("   "+string(p.kind)+" lists no models: type one"))
 	}
-	foot := []string{"", " " + keyHint("↑↓") + dim(" pick · ") + keyHint("enter") + dim(" start · ") +
+	foot := []string{"", " " + keyHint("↑↓") + dim(" choose · ") + keyHint("enter") + dim(" start · ") +
 		dim("type to narrow · ") + keyHint("esc") + dim(" back")}
 	room := max(h-len(lines)-len(foot), 1)
 	start := 0

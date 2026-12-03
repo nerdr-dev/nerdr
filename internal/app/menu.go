@@ -290,6 +290,24 @@ func tabRepo(t *core.Tab) string {
 	return t.Worktrees[0].Repo
 }
 
+// listJump is where key k takes the cursor at in a list of n: a page or to
+// an end. It reports whether k is such a key.
+func listJump(k string, at, n int) (int, bool) {
+	switch k {
+	case "pgup":
+		at -= 10
+	case "pgdown":
+		at += 10
+	case "home", "g":
+		at = 0
+	case "end", "G":
+		at = n - 1
+	default:
+		return at, false
+	}
+	return max(min(at, n-1), 0), true
+}
+
 // keyMsg is the key named k, as bubbletea would report it.
 func keyMsg(k string) tea.KeyMsg {
 	switch k {
@@ -303,16 +321,30 @@ func keyMsg(k string) tea.KeyMsg {
 		return tea.KeyMsg{Type: tea.KeySpace, Runes: []rune{' '}}
 	case "up":
 		return tea.KeyMsg{Type: tea.KeyUp}
-	case "down":
+	case "shift+tab":
+		return tea.KeyMsg{Type: tea.KeyShiftTab}
+	case "down", "↑↓": // a hint for two keys, clicked, is the second
 		return tea.KeyMsg{Type: tea.KeyDown}
+	case "- +":
+		return tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'+'}}
 	case "left":
 		return tea.KeyMsg{Type: tea.KeyLeft}
-	case "right":
+	case "right", "← →":
 		return tea.KeyMsg{Type: tea.KeyRight}
 	case "shift+left":
 		return tea.KeyMsg{Type: tea.KeyShiftLeft}
 	case "shift+right":
 		return tea.KeyMsg{Type: tea.KeyShiftRight}
+	case "pgup":
+		return tea.KeyMsg{Type: tea.KeyPgUp}
+	case "pgdown":
+		return tea.KeyMsg{Type: tea.KeyPgDown}
+	case "home":
+		return tea.KeyMsg{Type: tea.KeyHome}
+	case "end":
+		return tea.KeyMsg{Type: tea.KeyEnd}
+	case "ctrl+c":
+		return tea.KeyMsg{Type: tea.KeyCtrlC}
 	case "delete":
 		return tea.KeyMsg{Type: tea.KeyDelete}
 	case "ctrl+o":

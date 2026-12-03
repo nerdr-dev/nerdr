@@ -681,15 +681,15 @@ func (d *settings) key(m *Model, msg tea.KeyMsg) tea.Cmd {
 	case "end", "G":
 		_, hi := d.span()
 		d.cursor = d.next(hi, -1)
-	case "tab":
+	case "tab", "right", "l":
 		d.switchTab(1)
-	case "shift+tab":
+	case "shift+tab", "left", "h":
 		d.switchTab(-1)
 	case "d", "delete", "backspace":
 		return m.saveSetting(d, r, "")
-	case "left", "-":
+	case "-":
 		return m.stepSetting(d, r, -1)
-	case "right", "+", "=":
+	case "+", "=":
 		return m.stepSetting(d, r, 1)
 	case "enter", " ":
 		switch r.kind {
@@ -1022,7 +1022,7 @@ func (d *settings) tabsLine(m *Model) string {
 			return nil
 		}))
 	}
-	return strings.Join(out, "   ") + "    " + keyHint("tab") + dim(" next")
+	return strings.Join(out, "   ") + "    " + keyHint("← →") + dim(" view")
 }
 
 // aboutLines are what the picked setting does, shown over its line.
@@ -1119,9 +1119,9 @@ func (d *settings) footer(m *Model, w int) []string {
 	case sChoice:
 		act = "next"
 	}
-	pairs := []string{"↑↓", "pick", "enter", act}
+	pairs := []string{"↑↓", "choose", "enter", act}
 	if r.kind == sInt || r.kind == sChoice || len(r.choices) > 0 {
-		pairs = append(pairs, "← →", "change")
+		pairs = append(pairs, "- +", "change")
 	}
 	pairs = append(pairs, "?", "about", "d", "default", "esc", "close")
 	return append(out, m.withMachineKey(m.keys(pairs...)))

@@ -115,7 +115,7 @@ func (d *sentDialog) key(m *Model, msg tea.KeyMsg) tea.Cmd {
 			d.off--
 		case "down", "j":
 			d.off++
-		case "pgup":
+		case "pgup", "b":
 			d.off -= 10
 		case "pgdown", " ":
 			d.off += 10
@@ -125,6 +125,8 @@ func (d *sentDialog) key(m *Model, msg tea.KeyMsg) tea.Cmd {
 			d.off = 1 << 20
 		case "enter", "esc", "q":
 			d.full = false
+		case "ctrl+c":
+			m.dialog = nil
 		case "c", "y":
 			m.copyText(d.at(d.pick).Text)
 		}
@@ -140,9 +142,9 @@ func (d *sentDialog) key(m *Model, msg tea.KeyMsg) tea.Cmd {
 		d.move(-1)
 	case "down", "j":
 		d.move(1)
-	case "pgup":
+	case "pgup", "b":
 		d.move(-10)
-	case "pgdown":
+	case "pgdown", " ":
 		d.move(10)
 	case "home", "g":
 		d.pick = 0
@@ -152,7 +154,7 @@ func (d *sentDialog) key(m *Model, msg tea.KeyMsg) tea.Cmd {
 		if len(d.list) > 0 {
 			m.copyText(d.at(d.pick).Text)
 		}
-	default:
+	case "esc", "q", "ctrl+c":
 		m.dialog = nil
 	}
 	return nil
@@ -201,7 +203,7 @@ func (d *sentDialog) view(m *Model, w, h int) string {
 	if d.reading {
 		lines = append(lines, dim("Reading Claude's log for the rest…"), "")
 	}
-	lines = append(lines, m.button("↑↓", "pick")+"  "+m.button("enter", "in full")+"  "+
+	lines = append(lines, m.button("↑↓", "choose")+"  "+m.button("enter", "in full")+"  "+
 		m.button("c", "copy")+"  "+m.button("esc", "close"))
 	return box("Sent to "+m.machineOf(d.t).Core.AgentName(d.t), lines, w)
 }

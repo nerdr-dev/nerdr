@@ -830,7 +830,7 @@ func (w *wizard) existingLines(m *Model, sel lipgloss.Style) []string {
 	if local {
 		use = "use existing"
 	}
-	return append(lines, "", m.keys("", "↑↓ choose", "n", "new", "u", use, "enter", "continue", "esc", "back"))
+	return append(lines, "", m.keys("↑↓", "choose", "n", "new", "u", use, "enter", "continue", "esc", "back"))
 }
 
 // handle takes the result of creating the worktrees.
@@ -981,9 +981,9 @@ func (w *wizard) view(m *Model, width, height int) string {
 			}
 		}
 		lists = append(lists, repoList)
-		keys := []string{"", "↑↓ move", " ", "pick", "a", "all", "enter", "continue"}
+		keys := []string{"↑↓", "choose", " ", "pick", "a", "all", "enter", "continue"}
 		if w.onMachines {
-			keys = []string{"", "↑↓ machine", "enter", "to its repositories"}
+			keys = []string{"↑↓", "machine", "enter", "to its repositories"}
 		} else if len(w.machines(m)) > 0 {
 			keys = append(keys, "tab", "machine")
 		}
@@ -1052,9 +1052,9 @@ func (w *wizard) view(m *Model, width, height int) string {
 		if w.busy != "" {
 			lines = append(lines, warn(w.busy))
 		} else if w.field == fieldExisting {
-			lines = append(lines, m.keys("", "↑↓ move", "enter", "open", "tab", "next field", "esc", "back"))
+			lines = append(lines, m.keys("↑↓", "choose", "enter", "open", "tab", "next field", "esc", "back"))
 		} else if w.field == fieldPRs {
-			lines = append(lines, m.keys("", "↑↓ move", "enter", "take it", "", "typing narrows", "tab", "next field", "esc", "back"))
+			lines = append(lines, m.keys("↑↓", "choose", "enter", "take it", "", "typing narrows", "tab", "next field", "esc", "back"))
 		} else {
 			lines = append(lines, m.keys("enter", "continue", "tab", "next field", "", core.NewLineHint, "esc", "back"))
 		}
@@ -1086,9 +1086,9 @@ func (w *wizard) view(m *Model, width, height int) string {
 		if w.busy != "" && w.step == stepCreating {
 			lines = append(lines, warn(w.busy), dim("esc hides this; the tab opens beside yours when it is ready"))
 		} else if w.unfetched {
-			lines = append(lines, m.keys("", "↑↓ pick", "enter", "try again", "l", "start from the last fetched copy", "esc", "back"))
+			lines = append(lines, m.keys("↑↓", "choose", "enter", "try again", "l", "start from the last fetched copy", "esc", "back"))
 		} else {
-			lines = append(lines, m.keys("", "↑↓ pick", "enter", "start", "esc", "back"))
+			lines = append(lines, m.keys("↑↓", "choose", "enter", "start", "esc", "back"))
 		}
 	}
 	if w.err != "" {

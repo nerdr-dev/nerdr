@@ -111,6 +111,14 @@ func TestSavedPromptWritten(t *testing.T) {
 	if m.saved.on {
 		t.Fatal("← goes back to the tasks")
 	}
+	m.handleKey(keyMsg("tab"))
+	if !m.saved.on {
+		t.Fatal("tab in F3 shows the saved prompts")
+	}
+	m.handleKey(tea.KeyMsg{Type: tea.KeyShiftTab})
+	if m.saved.on {
+		t.Fatal("shift+tab goes back to the tasks")
+	}
 }
 
 // TestSavedPromptFileKept: a file that does not read is not written over,

@@ -97,6 +97,10 @@ func (d *issueList) fill(m *Model) {
 }
 
 func (d *issueList) key(m *Model, msg tea.KeyMsg) tea.Cmd {
+	if at, ok := listJump(msg.String(), d.cursor, len(d.entries)); ok {
+		d.cursor = at
+		return nil
+	}
 	switch msg.String() {
 	case "up", "k":
 		d.cursor = max(d.cursor-1, 0)

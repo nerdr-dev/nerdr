@@ -84,10 +84,12 @@ func (m *Model) onUsage(ev core.UsageMsg) {
 }
 
 func (d *usageDialog) key(m *Model, msg tea.KeyMsg) tea.Cmd {
-	if msg.String() == "r" {
+	switch msg.String() {
+	case "r":
 		return m.readUsage(d)
+	case "esc", "q", "ctrl+c":
+		m.dialog = nil
 	}
-	m.dialog = nil
 	return nil
 }
 

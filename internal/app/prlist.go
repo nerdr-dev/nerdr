@@ -92,6 +92,10 @@ func (d *prList) pointAt(t *core.Tab) {
 }
 
 func (d *prList) key(m *Model, msg tea.KeyMsg) tea.Cmd {
+	if at, ok := listJump(msg.String(), d.cursor, len(d.entries)); ok {
+		d.cursor, d.want = at, nil
+		return nil
+	}
 	switch msg.String() {
 	case "up", "k":
 		d.cursor, d.want = max(d.cursor-1, 0), nil
@@ -102,7 +106,7 @@ func (d *prList) key(m *Model, msg tea.KeyMsg) tea.Cmd {
 			return m.refreshAllPRs(true)
 		}
 		return m.do(core.RefreshPRs{})
-	case "m":
+	case "a":
 		d.all = !d.all
 		m.applyPRs()
 		if d.all {

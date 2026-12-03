@@ -259,7 +259,7 @@ func (d *repoDialog) view(m *Model, w, h int) string {
 	if d.busy != "" {
 		lines = append(lines, "", dim(d.busy))
 	}
-	lines = append(lines, "", m.keys("", "↑↓ choose", " ", "tick", "enter", "go on", "esc", "cancel"))
+	lines = append(lines, "", m.keys("↑↓", "choose", " ", "tick", "enter", "go on", "esc", "cancel"))
 	return box("Repositories of "+t.Name, lines, w)
 }
 

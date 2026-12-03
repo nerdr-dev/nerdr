@@ -44,11 +44,9 @@ func (m *Model) messagesKey(msg tea.KeyMsg) tea.Cmd {
 	case "esc", "q":
 		m.setFocus(core.FocusAgent)
 		return m.resize()
-	case "right", "l":
-		m.showSaved(true)
-		return nil
-	case "left", "h":
-		m.showSaved(false)
+	case "tab", "right", "l", "shift+tab", "left", "h":
+		// Two views: the next and the one before are the same.
+		m.showSaved(!m.saved.on)
 		return nil
 	}
 	if m.saved.on {
@@ -66,6 +64,12 @@ func (m *Model) messagesKey(msg tea.KeyMsg) tea.Cmd {
 	m.msgCursor = min(max(m.msgCursor, core.NoMessage), len(refs)-1)
 	i := m.msgCursor
 	has := i >= 0 && i < len(refs)
+	if at, ok := listJump(k, i, len(refs)); ok {
+		if len(refs) > 0 {
+			m.msgCursor = at
+		}
+		return nil
+	}
 	var r core.TaskRef
 	var list *[]state.Message
 	if has {
@@ -172,8 +176,8 @@ func (m *Model) messagesBody(o *core.Tab, w, h int) []string {
 	}
 	foot := []string{"",
 		" " + dim(core.Checkbox(true)+" sent by itself, in order, when the agent is idle"),
-		" " + m.msgKeys("enter", "put in", " ", "by itself", "n", "new", "e", "edit", "y", "copy", "d", "delete", "J/K", "move", "esc", "agent"),
 	}
+	foot = append(foot, m.panelKeys(m.messagesKey, w, "↑↓", "choose", "enter", "put in", " ", "by itself", "n", "new", "e", "edit", "y", "copy", "d", "delete", "J/K", "move", "esc", "agent")...)
 	room := max(h-len(foot), 1)
 	headed := len(o.ExtraAgents()) > 0 || len(o.Inactive) > 0
 	cursorAt, cursorRows := 0, 0
@@ -246,27 +250,4 @@ func (m *Model) messagesBody(o *core.Tab, w, h int) []string {
 		foot[i] = ansi.Truncate(foot[i], w, "…")
 	}
 	return append(body, foot...)
-}
-
-// msgKeys is keys' row of buttons for the messages screen, whose keys are
-// not a dialog's.
-func (m *Model) msgKeys(pairs ...string) string {
-	var out string
-	for i := 0; i+1 < len(pairs); i += 2 {
-		if out != "" {
-			out += dim(" · ")
-		}
-		k, what := pairs[i], pairs[i+1]
-		label := k
-		if k == " " {
-			label = "space"
-		}
-		key := k
-		if k == "J/K" {
-			out += keyHint(label) + " " + dim(what)
-			continue
-		}
-		out += m.onClick(keyHint(label)+" "+dim(what), func(m *Model) tea.Cmd { return m.messagesKey(keyMsg(key)) })
-	}
-	return out
 }

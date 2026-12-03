@@ -85,7 +85,7 @@ func (m *Model) branchRows(w int) []string {
 			key("A", "reply to all", m.review.CanReplyAll()))
 	}
 	if n := len(p.t.Worktrees); n > 1 {
-		hint := keyHint("←") + " repositories"
+		hint := keyHint("[ ]") + " repositories"
 		if m.review.OnRepoList() {
 			hint = keyHint("↑↓") + " repository · " + keyHint("enter") + " comments"
 		}
@@ -236,9 +236,9 @@ func (m *Model) allPRsKey(msg tea.KeyMsg) tea.Cmd {
 	case "esc", "q":
 		m.setFocus(core.FocusAgent)
 		return m.resize()
-	case "tab":
+	case "tab", "right", "l":
 		return m.review.NextPRView(1)
-	case "shift+tab":
+	case "shift+tab", "left", "h":
 		return m.review.NextPRView(-1)
 	case "ctrl+c":
 		return nil
@@ -249,8 +249,11 @@ func (m *Model) allPRsKey(msg tea.KeyMsg) tea.Cmd {
 		return nil
 	case "f":
 		return m.askAboutPR(true)
-	case "a", "A":
+	case "A":
 		return m.askAboutPR(false)
+	}
+	if m.prPanel == nil {
+		return nil
 	}
 	return m.prPanel.key(m, msg)
 }
@@ -265,7 +268,7 @@ func (m *Model) allPRsBody(w, h int) []string {
 	if d.all {
 		scope = "only mine"
 	}
-	foot := append([]string{""}, m.panelKeys(m.allPRsKey, w, "↑↓", "pick", "enter", "go to it", "m", scope, "t", "title", "f", "fix ci", "a", "reply", "o", "browser", "r", "reload", "tab", "next", "esc", "agent")...)
+	foot := append([]string{""}, m.panelKeys(m.allPRsKey, w, "↑↓", "choose", "enter", "go to it", "a", scope, "t", "title", "f", "fix ci", "A", "reply", "o", "browser", "r", "reload", "← →", "view", "esc", "agent")...)
 	lines := append([]string{m.prViewsLine(review.ViewMyPRs), "", m.prScope(d.all), ""}, d.table(m, w, max(h-len(foot)-8-len(d.errs), 3))...)
 	return append(fitLines(lines, w, h-len(foot)), foot...)
 }
@@ -311,7 +314,7 @@ func (m *Model) prViewsLine(shown review.PRView) string {
 		}
 		out += m.onClick(l, func(m *Model) tea.Cmd { return m.review.SetPRView(v) })
 	}
-	return out + "  " + keyHint("tab") + dim(" next")
+	return out + "  " + keyHint("← →") + dim(" view")
 }
 
 // panelKeys is a view's keys, each one a button doing what do does with
@@ -321,11 +324,14 @@ func (m *Model) panelKeys(do func(tea.KeyMsg) tea.Cmd, w int, pairs ...string) [
 	row := ""
 	for i := 0; i+1 < len(pairs); i += 2 {
 		k, what := pairs[i], pairs[i+1]
-		key := k
-		if k == "↑↓" {
-			key = "down"
+		label := k
+		if k == " " {
+			label = "space"
 		}
-		b := m.onClick(keyHint(k)+" "+dim(what), func(*Model) tea.Cmd { return do(keyMsg(key)) })
+		b := keyHint(label) + " " + dim(what)
+		if k != "J/K" { // moves either way: no button
+			b = m.onClick(b, func(*Model) tea.Cmd { return do(keyMsg(k)) })
+		}
 		switch {
 		case row == "":
 			row = " " + b
@@ -340,7 +346,7 @@ func (m *Model) panelKeys(do func(tea.KeyMsg) tea.Cmd, w int, pairs ...string) [
 
 // openPRInPanel is enter on a PR in the panel: to the tab on its branch,
 // with the panel on that PR — its reviews, checks and conversation, where
-// a and f answer them — and the keyboard. With no tab, as the P list does.
+// a, A and f answer them — and the keyboard. With no tab, as the P list does.
 func (m *Model) openPRInPanel(e core.PREntry) tea.Cmd {
 	if m.tabOn().Core.TabOnBranch(e.Repo.Path, e.Branch()) == nil {
 		return m.goToPR(e)
@@ -369,7 +375,7 @@ type prAskMsg struct {
 	err  error
 }
 
-// askAboutPR is f and a among all your PRs: the message F2 writes for a
+// askAboutPR is f and A among all your PRs: the message F2 writes for a
 // PR — fix its build, or draft replies to its reviews — written for the
 // PR under the cursor and put in the messages of the tab on its branch,
 // for you to read and send from its F3. You stay where you are: that

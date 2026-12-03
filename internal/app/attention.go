@@ -294,7 +294,7 @@ func (b *inbox) view(m *Model, w, h int) string {
 			lines = append(lines, ansi.Truncate(l, inner, "…"))
 		}
 	}
-	lines = append(lines, "", m.keys("enter", "go to it", "x", "close tab", "esc", "close", "", m.pk("n")+" goes to the next straight away"))
+	lines = append(lines, "", m.keys("↑↓", "choose", "enter", "go to it", "x", "close tab", "esc", "close", "", m.pk("n")+" goes to the next straight away"))
 	return box("Agents waiting", lines, w)
 }
 

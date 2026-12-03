@@ -84,7 +84,7 @@ func (d *callsDialog) key(m *Model, msg tea.KeyMsg) tea.Cmd {
 		d.move(m, -1)
 	case "down", "j":
 		d.move(m, 1)
-	default:
+	case "esc", "q", "ctrl+c":
 		m.dialog = nil
 	}
 	return nil
@@ -189,7 +189,7 @@ func (d *callsDialog) view(m *Model, w, h int) string {
 		dim("other: the agents' CLIs asked for their conversations, notifications."),
 		dim("new: since this was opened. The counts go up as calls are made."),
 		dim("turned down: refused for lack of permission, or by a sandbox such as cplt or its proxy."),
-		"", m.button("↑↓", "pick a row")+"  "+m.button("esc", "close"))
+		"", m.button("↑↓", "choose a row")+"  "+m.button("esc", "close"))
 	return box("git and gh calls", lines, w)
 }
 

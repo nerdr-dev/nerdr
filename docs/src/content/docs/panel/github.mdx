@@ -9,8 +9,8 @@ F2 takes a tab from finished work to a pull request, and back to the
 agent when review comments or CI need it. It needs the GitHub CLI, `gh`,
 signed in.
 
-F2 has three views. Press `F2` again or `tab` to go to the next,
-`shift+tab` to go back. A `◆` marks news you have not seen, and F2 opens
+F2 has three views. Press `←` / `→` to switch (`tab` and
+`shift+tab` work too), or `F2` again for the next. A `◆` marks news you have not seen, and F2 opens
 on that view.
 
 ## This branch
@@ -33,8 +33,8 @@ Push and pull request actions ask for `y` or `enter` first. Actions that
 cannot be done are dimmed: push with nothing to push, a pull request when
 every branch with commits has one, fix CI when no check fails.
 
-In a tab on several repositories, each branch has a row: `←` goes up to
-them, `↑` `↓` pick the one whose pull request is shown, and `enter` goes
+In a tab on several repositories, each branch has a row: `↑` from the
+first comment goes up to them, `[` `]` step through them, `↑` `↓` pick the one whose pull request is shown, and `enter` goes
 down to its comments.
 
 ## My PRs
@@ -47,9 +47,9 @@ cursor starts on the tab's own pull request.
 | Key | Action |
 |---|---|
 | `enter` | Go to the tab on that branch, or make a worktree and a tab for it |
-| `a` / `f` | Prepare the comments or the CI fix for the tab on that branch |
+| `A` / `f` | Prepare the comments or the CI fix for the tab on that branch |
 | `t` | Show the whole title |
-| `m` | Everyone's open pull requests. Those that ask for your review are marked `● review asked` and listed first. `m` again goes back to yours |
+| `a` | Everyone's open pull requests. Those that ask for your review are marked `● review asked` and listed first. `a` again goes back to yours |
 | `o` | Open the pull request in your browser |
 
 Requests from this view wait in the target tab's F3, without switching

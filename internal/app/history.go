@@ -153,7 +153,7 @@ func (m *Model) historyKey(msg tea.KeyMsg) tea.Cmd {
 		h.scroll += 10
 	case "pgup", "b", "ctrl+u":
 		h.scroll = max(h.scroll-10, 0)
-	case "c":
+	case "c", "y":
 		if len(h.entries) > 0 {
 			m.copyText(h.entries[i].text)
 		}
@@ -174,7 +174,7 @@ func catStyle(cat string) lipgloss.Style {
 // of it, then the whole of the message picked, wrapped.
 func (m *Model) historyBody(w, h int) []string {
 	hv := &m.history
-	keys := m.historyKeys("↑↓", "pick", "pgdown", "scroll", "c", "copy", "b", "back", "esc", "agent")
+	keys := m.historyKeys("↑↓", "choose", "pgdown", "scroll", "c", "copy", "b", "back", "esc", "agent")
 	if len(hv.entries) == 0 {
 		return fitLines([]string{"", "  Nothing said in the bar yet: what nerdr says there", "  is kept here, the latest first.", "", keys}, w, h)
 	}

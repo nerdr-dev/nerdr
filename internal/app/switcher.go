@@ -95,7 +95,7 @@ func (s *switcher) key(m *Model, msg tea.KeyMsg) tea.Cmd {
 	case "esc", "ctrl+c":
 		m.dialog = nil
 		return nil
-	case "up", "ctrl+p", "ctrl+k":
+	case "up", "ctrl+p", "ctrl+k", "shift+tab":
 		s.cursor = max(s.cursor-1, 0)
 		return nil
 	case "down", "ctrl+n", "ctrl+j", "tab":
@@ -137,7 +137,7 @@ func (s *switcher) view(m *Model, w, h int) string {
 			return s.key(m, keyMsg("enter"))
 		}))
 	}
-	lines = append(lines, "", m.keys("", "type to filter", "", "↑↓ move", "enter", "go", "esc", "cancel"))
+	lines = append(lines, "", m.keys("", "type to filter", "↑↓", "choose", "enter", "go", "esc", "cancel"))
 	return box("Go to tab", lines, w)
 }
 
