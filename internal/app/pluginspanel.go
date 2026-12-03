@@ -175,6 +175,11 @@ func (m *Model) pluginsKey(msg tea.KeyMsg) tea.Cmd {
 	t := m.panelTab()
 	list := m.pluginList(t)
 	v := &m.plugins
+	if at, ok := listJump(msg.String(), v.cursor, len(list)); ok {
+		v.pick(at)
+		v.uiFocus = ""
+		return nil
+	}
 	switch msg.String() {
 	case "esc", "q":
 		v.uiFocus = ""
@@ -547,7 +552,7 @@ func (m *Model) pluginsBody(t *core.Tab, w, h int) []string {
 	list := m.pluginList(t)
 	v := &m.plugins
 	textW := max(w-2, 10)
-	keys := m.pluginKeys("↑↓", "pick", "enter", "open", "a", "allow", "d", "disallow", "esc", "agent")
+	keys := m.pluginKeys("↑↓", "choose", "enter", "open", "a", "allow", "d", "disallow", "esc", "agent")
 	if len(list) == 0 {
 		lines := []string{""}
 		dir := core.TildePath(plugin.UserDir(m.pluginsMachine(t).Core.ConfigPath()), core.HomeDir())

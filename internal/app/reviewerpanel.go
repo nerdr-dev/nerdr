@@ -183,7 +183,7 @@ func (m *Model) reviewPaneLines(t *core.Tab, p *core.PaneTab, w, h int) []string
 	default:
 		lines = append(lines, dim(" Auto: off · a review starts only when you start one here (auto in [review] in the config)"))
 	}
-	foot := []string{"", " " + keyHint("↑↓") + dim(" pick · ") + keyHint("enter") + dim(" start · ") + keyHint("m") + dim(" model · ") +
+	foot := []string{"", " " + keyHint("↑↓") + dim(" choose · ") + keyHint("enter") + dim(" start · ") + keyHint("m") + dim(" model · ") +
 		keyHint("− +") + dim(" rounds · ") + keyHint("esc") + dim(" close")}
 	return fitLines(append(fitLines(lines, w, max(h-len(foot), 0)), foot...), w, h)
 }

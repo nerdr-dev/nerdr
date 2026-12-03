@@ -43,6 +43,8 @@ type skillsView struct {
 	otherCursor    int
 	contextCursor  int
 	allTabs        bool
+	// page is how many rows pgdown scrolls: those shown, at most ten.
+	page int
 
 	context core.ContextView
 	// ctxAsked is the context read last asked of core, for tab ctxTab, at
@@ -115,9 +117,9 @@ func (m *Model) skillsKey(msg tea.KeyMsg) tea.Cmd {
 	case "s":
 		return m.openSettingsAt("install")
 	case "pgdown", "ctrl+d":
-		v.scroll += 10
+		v.scroll += max(v.page, 1)
 	case "pgup", "b", "ctrl+u":
-		v.scroll = max(v.scroll-10, 0)
+		v.scroll = max(v.scroll-max(v.page, 1), 0)
 	}
 	return nil
 }
@@ -160,7 +162,7 @@ func (m *Model) skillsBody(t *core.Tab, w, h int) []string {
 	head := []string{m.skillsTabs(len(skills.All()), len(others), len(items), w), ""}
 	var text, list []string
 	picked := m.skills.cursor
-	keys := []string{"↑↓", "pick", "tab", "list"}
+	keys := []string{"↑↓", "choose", "← →", "list"}
 	switch m.skills.list {
 	case listOther:
 		list, text = m.otherSkillsList(t, others, tot, max(w-2, 10))
@@ -175,8 +177,9 @@ func (m *Model) skillsBody(t *core.Tab, w, h int) []string {
 	head = append(head, windowRows(list, picked, max(h/2, 3))...)
 	keys = append(keys, "pgdown", "scroll", "b", "back", "s", "settings", "esc", "agent")
 	v := &m.skills
-	foot := []string{"", m.skillKeys(keys...)}
+	foot := append([]string{""}, m.panelKeys(m.skillsKey, w, keys...)...)
 	room := max(h-len(head)-1-len(foot), 1)
+	v.page = min(room, 10)
 	v.scroll = min(v.scroll, max(len(text)-room, 0))
 	shown := text[v.scroll:]
 	if len(shown) > room {
@@ -354,23 +357,6 @@ func (m *Model) otherSkillsList(t *core.Tab, others []skills.Local, tot map[stri
 	text = append(text, "")
 	text = append(text, wrapLines(s.Body(), textW, 1<<20)...)
 	return head, text
-}
-
-// skillKeys is the F4 screen's row of keys, each one a button.
-func (m *Model) skillKeys(pairs ...string) string {
-	var out string
-	for i := 0; i+1 < len(pairs); i += 2 {
-		if out != "" {
-			out += dim(" · ")
-		}
-		k, what := pairs[i], pairs[i+1]
-		key := map[string]string{"↑↓": "down", "space": " "}[k]
-		if key == "" {
-			key = k
-		}
-		out += m.onClick(keyHint(k)+" "+dim(what), func(m *Model) tea.Cmd { return m.skillsKey(keyMsg(key)) })
-	}
-	return " " + out
 }
 
 // skillUseLine says how much the agents have used a skill, by agent, and

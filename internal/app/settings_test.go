@@ -269,4 +269,13 @@ func TestSettingsTabs(t *testing.T) {
 	if d.rows[d.cursor].tab != "Agents" {
 		t.Fatalf("shift+tab twice goes to %q", d.rows[d.cursor].tab)
 	}
+	// The arrows switch tabs too, as everywhere; - and + change a value.
+	m.dialog.key(m, keyMsg("right"))
+	if d.rows[d.cursor].tab != "General" {
+		t.Fatalf("→ goes to %q", d.rows[d.cursor].tab)
+	}
+	m.dialog.key(m, keyMsg("left"))
+	if d.rows[d.cursor].tab != "Agents" {
+		t.Fatalf("← goes to %q", d.rows[d.cursor].tab)
+	}
 }

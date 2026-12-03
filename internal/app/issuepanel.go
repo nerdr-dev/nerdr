@@ -81,9 +81,9 @@ func (m *Model) issuesKey(msg tea.KeyMsg) tea.Cmd {
 	case "esc", "q":
 		m.setFocus(core.FocusAgent)
 		return m.resize()
-	case "tab":
+	case "tab", "right", "l":
 		return m.review.NextPRView(1)
-	case "shift+tab":
+	case "shift+tab", "left", "h":
 		return m.review.NextPRView(-1)
 	case "ctrl+c":
 		return nil
@@ -120,11 +120,11 @@ func (m *Model) issuesBody(w, h int) []string {
 	if d.here {
 		hereKey = "all repos"
 	}
-	pairs := []string{"↑↓", "pick", "enter", "start or go to tab", "a", allKey}
+	pairs := []string{"↑↓", "choose", "enter", "start or go to tab", "a", allKey}
 	if m.Cur() != nil {
 		pairs = append(pairs, "t", hereKey)
 	}
-	pairs = append(pairs, "o", "browser", "r", "reload", "tab", "next", "esc", "agent")
+	pairs = append(pairs, "o", "browser", "r", "reload", "← →", "view", "esc", "agent")
 	foot := append([]string{""}, m.panelKeys(m.issuesKey, w, pairs...)...)
 	lines := append([]string{m.prViewsLine(review.ViewIssues), ""}, d.table(m, w, max(h-len(foot)-6-len(d.errs), 3))...)
 	return append(fitLines(lines, w, h-len(foot)), foot...)

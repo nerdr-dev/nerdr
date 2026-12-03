@@ -70,7 +70,7 @@ func (p *palette) key(m *Model, msg tea.KeyMsg) tea.Cmd {
 	case "esc", "ctrl+c":
 		m.dialog = nil
 		return nil
-	case "up", "ctrl+p", "ctrl+k":
+	case "up", "ctrl+p", "ctrl+k", "shift+tab":
 		p.cursor = max(p.cursor-1, 0)
 		return nil
 	case "down", "ctrl+n", "ctrl+j", "tab":
@@ -186,6 +186,6 @@ func (p *palette) view(m *Model, w, h int) string {
 		}))
 	}
 	more(p.top+room < len(rows))
-	lines = append(lines, "", m.keys("", "type to filter", "", "↑↓ move", "enter", "run", "esc", "cancel"))
+	lines = append(lines, "", m.keys("", "type to filter", "↑↓", "choose", "enter", "run", "esc", "cancel"))
 	return box("All commands", lines, w)
 }

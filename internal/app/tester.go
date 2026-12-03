@@ -149,7 +149,7 @@ func (m *Model) testerPaneLines(t *core.Tab, p *core.PaneTab, w, h int) []string
 		}
 		lines = append(lines, row)
 	}
-	foot := []string{"", " " + keyHint("↑↓") + dim(" pick · ") + keyHint("enter") + dim(" start · ") + keyHint("m") + dim(" model · ") +
+	foot := []string{"", " " + keyHint("↑↓") + dim(" choose · ") + keyHint("enter") + dim(" start · ") + keyHint("m") + dim(" model · ") +
 		keyHint("esc") + dim(" close")}
 	return fitLines(append(fitLines(lines, w, max(h-len(foot), 0)), foot...), w, h)
 }

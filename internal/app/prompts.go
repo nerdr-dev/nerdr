@@ -160,7 +160,7 @@ func (d *promptPicker) key(m *Model, msg tea.KeyMsg) tea.Cmd {
 	case "esc", "ctrl+c":
 		m.dialog = nil
 		return nil
-	case "up", "ctrl+p", "ctrl+k":
+	case "up", "ctrl+p", "ctrl+k", "shift+tab":
 		d.cursor = max(d.cursor-1, 0)
 		return nil
 	case "down", "ctrl+j", "tab":
@@ -368,6 +368,10 @@ func (m *Model) savedKey(msg tea.KeyMsg) tea.Cmd {
 	s.cursor = min(max(s.cursor, 0), max(len(s.list)-1, 0))
 	i := s.cursor
 	has := i < len(s.list)
+	if at, ok := listJump(k, i, len(s.list)); ok {
+		s.cursor = at
+		return nil
+	}
 	switch k {
 	case "up", "k":
 		s.cursor = max(i-1, 0)
@@ -452,7 +456,7 @@ func (m *Model) f3Views() string {
 			return nil
 		})
 	}
-	return " " + view("tasks", false) + dim(" · ") + view("saved prompts", true) + dim("   ←/→")
+	return " " + view("tasks", false) + dim(" · ") + view("saved prompts", true) + "  " + keyHint("← →") + dim(" view")
 }
 
 // savedBody draws the saved prompts, w×h, for the panel's frame.
@@ -470,8 +474,8 @@ func (m *Model) savedBody(w, h int) []string {
 	s.cursor = min(max(s.cursor, 0), max(len(s.list)-1, 0))
 	foot := []string{"",
 		" " + dim("⏎ sent with enter   ✎ put in for you to send · "+core.TildePath(prompts.Path(), core.HomeDir())),
-		" " + m.msgKeys("enter", "use", " ", "enter on/off", "n", "new", "e", "edit", "y", "copy", "d", "delete", "J/K", "move", "esc", "agent"),
 	}
+	foot = append(foot, m.panelKeys(m.messagesKey, w, "↑↓", "choose", "enter", "use", " ", "enter on/off", "n", "new", "e", "edit", "y", "copy", "d", "delete", "J/K", "move", "esc", "agent")...)
 	room := max(h-len(foot), 1)
 	cursorAt, cursorRows := 0, 0
 	for i, p := range s.list {

@@ -412,6 +412,10 @@ func (d *machinesDialog) key(m *Model, msg tea.KeyMsg) tea.Cmd {
 	ms := m.fleet.Machines()
 	d.cursor = min(d.cursor, len(ms)-1)
 	mc := ms[d.cursor]
+	if at, ok := listJump(msg.String(), d.cursor, len(ms)); ok {
+		d.cursor = at
+		return nil
+	}
 	switch msg.String() {
 	case "esc", "q", "ctrl+c":
 		m.dialog = nil
@@ -556,7 +560,7 @@ func (d *machinesDialog) view(m *Model, w, _ int) string {
 	if d.err != "" {
 		lines = append(lines, "", warn(d.err))
 	}
-	lines = append(lines, "", m.keys("enter", "go to", "a", "add a server", "r", "connect again", "d", "disconnect", "x", "remove", "esc", "close"))
+	lines = append(lines, "", m.keys("↑↓", "choose", "enter", "go to", "a", "add a server", "r", "connect again", "d", "disconnect", "x", "remove", "esc", "close"))
 	return box("Machines", lines, w)
 }
 

@@ -657,9 +657,9 @@ func (m *Model) handlePRKey(key string) (tea.Cmd, bool) {
 		return nil, true
 	case "r":
 		return m.reloadPR(), true
-	case "tab":
+	case "tab", "right", "l":
 		return m.NextPRView(1), true
-	case "shift+tab":
+	case "shift+tab", "left", "h":
 		return m.NextPRView(-1), true
 	case "a":
 		return m.draftReply(), true
@@ -673,8 +673,6 @@ func (m *Model) handlePRKey(key string) (tea.Cmd, bool) {
 			return m.cyclePin(-1), true
 		}
 		return m.cyclePin(1), true
-	case "left", "right":
-		return nil, true
 	}
 	return nil, false
 }
@@ -690,8 +688,8 @@ func (m Model) OnRepoList() bool { return m.prOnRepos && m.manyRepos() }
 // repoListKey handles the keys that go between the list of repositories
 // above the PR and its conversation, as ↑ from the first file goes to the
 // bar in F1: on the list ↑ ↓ pick a repository, and ↓ from the last,
-// enter or → go down to the conversation; ↑ from its first block, or ←,
-// come back up.
+// or enter, goes down to the conversation; ↑ from its first block comes
+// back up. ← → are for F2's views.
 func (m *Model) repoListKey(key string) (tea.Cmd, bool) {
 	if !m.manyRepos() {
 		return nil, false
@@ -706,21 +704,13 @@ func (m *Model) repoListKey(key string) (tea.Cmd, bool) {
 			}
 			m.prOnRepos = false
 			return nil, true
-		case "enter", "right", "l":
+		case "enter":
 			m.prOnRepos = false
-			return nil, true
-		case "left", "h":
 			return nil, true
 		}
 		return nil, false
 	}
-	switch key {
-	case "up", "k":
-		if m.prConvCursor > 0 {
-			return nil, false
-		}
-	case "left", "h":
-	default:
+	if key != "up" && key != "k" || m.prConvCursor > 0 || m.prConvViewTop > 0 {
 		return nil, false
 	}
 	m.prOnRepos = true

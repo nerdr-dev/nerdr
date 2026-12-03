@@ -330,11 +330,11 @@ func (m Model) prView(W, H int) string {
 	case m.OnRepoList():
 		hint = "↑↓ repository · enter comments · r reload"
 	case m.manyRepos():
-		hint = "← repositories · " + hint
+		hint = "[ ] repositories · " + hint
 	}
 	// As nerdr draws all your pull requests: the title in the border,
 	// and the two views on the line below it, where they stay.
-	views := strings.Join(PRViews(ViewBranch, m.prNews, m.issueNews), "") + "  " + styleHints("tab next")
+	views := strings.Join(PRViews(ViewBranch, m.prNews, m.issueNews), "") + "  " + styleHints("← → view")
 	return renderTitledList(items, cursor, m.prConvViewTop, W, h, !m.unfocused, title, views, hint)
 }
 

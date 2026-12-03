@@ -465,6 +465,23 @@ func TestIssuesOnF3(t *testing.T) {
 	if !m.panelIssues() {
 		t.Fatal("shift+tab should go back to the issues")
 	}
+	// The arrows switch views as tab and shift+tab do, in all three.
+	m.handleKey(keyMsg("right"))
+	if !m.panelBranchPR() {
+		t.Fatal("→ on the issues should go round to the branch's PR")
+	}
+	m.handleKey(keyMsg("left"))
+	if !m.panelIssues() {
+		t.Fatal("← on the branch's PR should go back to the issues")
+	}
+	m.handleKey(keyMsg("left"))
+	if !m.panelAllPRs() {
+		t.Fatal("← on the issues should go back to all your PRs")
+	}
+	m.handleKey(keyMsg("right"))
+	if !m.panelIssues() {
+		t.Fatal("→ on all your PRs should go on to the issues")
+	}
 	m.handleKey(keyMsg("esc"))
 	if m.focus != core.FocusAgent {
 		t.Fatal("esc should give the agent the keyboard")
@@ -473,7 +490,7 @@ func TestIssuesOnF3(t *testing.T) {
 
 // TestF3ListsTheReposBranches: a tab on several repositories has a row for
 // each branch in F2, the one whose PR is drawn below marked. ] goes on to
-// another; ← goes up to the list, where ↑ ↓ pick one, and ↓ past the last
+// another; ↑ goes up to the list, where ↑ ↓ pick one, and ↓ past the last
 // or enter go back down to the conversation.
 func TestF3ListsTheReposBranches(t *testing.T) {
 	m := testModel(t)
@@ -504,10 +521,36 @@ func TestF3ListsTheReposBranches(t *testing.T) {
 		t.Fatal("] should show the next repository's PR")
 	}
 	m.handleKey(keyMsg("["))
-	m.handleKey(keyMsg("left"))
-	if !m.review.OnRepoList() {
-		t.Fatal("← should go up to the list of repositories")
+	m.handleKey(keyMsg("right"))
+	if !m.panelAllPRs() {
+		t.Fatal("→ should go to the next view with several repositories too")
 	}
+	m.handleKey(keyMsg("left"))
+	if !m.panelBranchPR() {
+		t.Fatal("← should go back to the branch's PR")
+	}
+	m.handleKey(keyMsg("up"))
+	if !m.review.OnRepoList() {
+		t.Fatal("↑ should go up to the list of repositories")
+	}
+	// The arrows are the views' from the list too, and straight from the PR.
+	m.handleKey(keyMsg("left"))
+	if !m.panelIssues() {
+		t.Fatal("← on the list of repositories should go to the issues")
+	}
+	m.handleKey(keyMsg("right"))
+	m.handleKey(keyMsg("down"))
+	m.handleKey(keyMsg("down"))
+	if m.review.OnRepoList() {
+		t.Fatal("↓ from the last repository should leave the list")
+	}
+	m.handleKey(keyMsg("left"))
+	if !m.panelIssues() || m.review.OnRepoList() {
+		t.Fatal("← on the PR should go to the issues, not the list of repositories")
+	}
+	m.handleKey(keyMsg("right"))
+	m.handleKey(keyMsg("["))
+	m.handleKey(keyMsg("up"))
 	if v := ansi.Strip(m.View()); !strings.Contains(v, "↑↓ repository · enter comments") {
 		t.Fatalf("no hint for the list:\n%s", v)
 	}
@@ -534,9 +577,9 @@ func TestF3ListsTheReposBranches(t *testing.T) {
 	}
 }
 
-// TestEveryonesPRsInPanel covers m among all your PRs: everyone's open
+// TestEveryonesPRsInPanel covers a among all your PRs: everyone's open
 // PRs in the repositories, those your review is asked for marked and
-// first, with who opened each; m again goes back to yours. A fork's PR
+// first, with who opened each; a again goes back to yours. A fork's PR
 // shows the fork's owner, and enter offers to fetch it rather than make a
 // branch of its name.
 func TestEveryonesPRsInPanel(t *testing.T) {
@@ -558,7 +601,7 @@ func TestEveryonesPRsInPanel(t *testing.T) {
 	if !m.panelAllPRs() {
 		t.Fatal("F2 again should show your PRs")
 	}
-	m.handleKey(keyMsg("m"))
+	m.handleKey(keyMsg("a"))
 	m.home().Core.PRAll.Busy = false // as if GitHub had answered
 	m.applyPRs()
 	d := m.prPanel
@@ -580,9 +623,9 @@ func TestEveryonesPRsInPanel(t *testing.T) {
 	}
 	m.dialog = nil
 
-	m.handleKey(keyMsg("m"))
+	m.handleKey(keyMsg("a"))
 	if d.all || len(d.entries) != 1 || d.entries[0].PR.Number != 7 {
-		t.Fatalf("m again should show only yours: %+v", d.entries)
+		t.Fatalf("a again should show only yours: %+v", d.entries)
 	}
 }
 
