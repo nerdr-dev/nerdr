@@ -4,7 +4,7 @@ description: nerdr runs as you, outside the agents' sandboxes. What it does so a
 ---
 
 nerdr runs as you, outside every agent's sandbox. It reads what agents
-write, runs git and `gh` in their worktrees, and runs your plugins and
+write, runs git, `gh` and `glab` for their worktrees, and runs your plugins and
 setup commands. An agent, or text an agent read, could try to use that to
 do what its sandbox stops it from doing. This page is what nerdr does
 about it, and what is left for your sandbox to do.
@@ -73,7 +73,7 @@ were omitted or repeated.
 
 ## What nerdr does not take from the worktree
 
-nerdr runs Git and `gh` outside the agent's sandbox after each turn.
+nerdr runs Git, `gh` and `glab` outside the agent's sandbox after each turn.
 An agent could rewrite a worktree's `.git` file to point at a repository
 whose config executes commands through hooks, filters or `core.fsmonitor`.
 
@@ -156,7 +156,7 @@ restrictions do not apply to Git the agent runs inside its own sandbox.
 
 The host executables and nerdr's own environment must remain trusted.
 Keep agent-writable directories out of nerdr's `PATH`, and do not let the
-sandbox replace Git, `gh`, their libraries or other host tools. These Git
+sandbox replace Git, `gh`, `glab`, their libraries or other host tools. These Git
 restrictions do not replace the approval rules for plugins, setup or hooks.
 
 Branch-dependent Git configuration (`includeIf.onbranch`) is refused too,
@@ -223,7 +223,14 @@ can still use Git in their sandbox.
 nerdr records origin's push destination when it opens a worktree, or on
 first start for older tabs. Pushes and new pull requests fail if that
 destination changes, and pull requests go to the recorded repository,
-which nerdr passes to `gh`.
+which nerdr passes to `gh` or `glab`.
+
+`glab` reads a config of its own from a repository's Git directory, which
+can name another server for a host, and an agent can write to the Git
+directory of its worktree. When nerdr asks GitLab about a worktree, it
+therefore runs `glab` outside the repository, with the host and project
+named in full: the `glab` config in the worktree's Git directory cannot
+send those calls, and your token, to another server.
 
 The sandbox must not let the agent write to `~/.config/nerdr` or
 `~/.local/state/nerdr` (which holds `plugins-allowed.json`,
@@ -317,7 +324,8 @@ text:
   pull request's author or an owner, member or collaborator of the
   repository, as GitHub reports it. If anyone else is quoted, it waits
   for you. A member's account can still be compromised, and a member can
-  quote someone else.
+  quote someone else. On GitLab, `review_comments` does not act by
+  itself yet, so no review message is sent this way.
 - The CI log of a pull request from a fork always waits for you.
 - The CI log of your own branch is sent by itself. It is only as
   trustworthy as everything the build runs.

@@ -141,7 +141,7 @@ const jsonLd = JSON.stringify({
 								<button type="button" role="tab" aria-selected="false" class="inst-tab mono" data-inst="brew">Homebrew</button>
 								<button type="button" role="tab" aria-selected="false" class="inst-tab mono" data-inst="go">Go</button>
 							</div>
-							<span class="install-meta mono">Git 2.31+ · agent on PATH · gh optional for GitHub</span>
+							<span class="install-meta mono">Git 2.31+ · agent on PATH · gh or glab optional, for GitHub or GitLab</span>
 						</div>
 						<div class="install-cmd-row">
 							<code class="mono"><span class="prompt">$</span><span data-inst-cmd>curl -fsSL https://nerdr.app/install.sh | sh</span></code>
@@ -194,7 +194,7 @@ const jsonLd = JSON.stringify({
 							Two agents in the same checkout overwrite each other. nerdr starts each task on a fresh branch from <code>main</code> with its own Git worktree in every repository the task touches — such as a backend and a frontend — while your main checkout stays yours.
 						</p>
 						<ul class="pillar-points">
-							<li><strong>Start from anywhere:</strong> <code>main</code>, a GitHub issue (type <code>#123</code>), an open pull request, or stacked on another tab's branch.</li>
+							<li><strong>Start from anywhere:</strong> <code>main</code>, an issue on GitHub or GitLab (type <code>#123</code>), an open pull request, or stacked on another tab's branch.</li>
 							<li><strong>Dedicated ports:</strong> start each dev server on its tab’s <code>NERDR_PORT</code> to run previews side by side.</li>
 							<li><strong>Clean exit:</strong> close a merged tab to remove its worktrees and branch. nerdr asks for confirmation if changes are uncommitted or unpushed.</li>
 						</ul>
@@ -261,7 +261,7 @@ const jsonLd = JSON.stringify({
 						<div class="deep-links">
 							<a href="use/code-review/">Code review loop →</a>
 							<a href="panel/code-changes/">Code changes &amp; walkthroughs →</a>
-							<a href="panel/github/">GitHub PRs &amp; CI →</a>
+							<a href="panel/github/">GitHub &amp; GitLab: PRs &amp; CI →</a>
 						</div>
 					</div>
 					<div class="pillar-visual">
@@ -366,7 +366,7 @@ const jsonLd = JSON.stringify({
 					<div class="section-head">
 						<h2>Everything else around the agent, built in</h2>
 						<p>
-							From team orchestration and GitHub workflows to custom scripts and a programmable API — without leaving your terminal.
+							From team orchestration and GitHub and GitLab workflows to custom scripts and a programmable API — without leaving your terminal.
 						</p>
 					</div>
 
@@ -387,9 +387,9 @@ const jsonLd = JSON.stringify({
 
 						<a class="bento-card" href="panel/github/">
 							<span class="bento-kicker mono">TASK TO MERGE</span>
-							<h3>GitHub &amp; CI without context switching</h3>
-							<p>Commit, push, open pull requests, and hand review comments or failing CI logs straight back to the agent in a single keypress.</p>
-							<span class="bento-more">GitHub workflow →</span>
+							<h3>GitHub, GitLab &amp; CI without context switching</h3>
+							<p>Commit, push, open pull requests on GitHub or merge requests on GitLab, and hand review comments or failing CI logs straight back to the agent in a single keypress.</p>
+							<span class="bento-more">GitHub and GitLab →</span>
 						</a>
 
 						<a class="bento-card" href="panel/tasks/">
