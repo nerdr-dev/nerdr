@@ -90,6 +90,23 @@ func (s *Screen) Resize(width int, height int) {
 	s.saved.Position = s.clampPos(s.saved.Position)
 }
 
+// scrollOff moves the top n lines to the scrollback, and the rest of the
+// screen, the cursor and the saved one up after them, whatever the
+// margins are. nerdr: see Emulator.Resize.
+func (s *Screen) scrollOff(n int) {
+	if s.buf == nil || n <= 0 {
+		return
+	}
+	n = min(n, s.buf.Height())
+	cur, scroll := s.cur.Position, s.scroll
+	s.scroll = s.buf.Bounds()
+	s.cur.Position = uv.Pos(0, 0)
+	s.DeleteLine(n)
+	s.scroll = scroll
+	s.cur.Position = uv.Pos(cur.X, max(cur.Y-n, 0))
+	s.saved.Y = max(s.saved.Y-n, 0)
+}
+
 // clampPos is p, put on the screen.
 func (s *Screen) clampPos(p uv.Position) uv.Position {
 	w, h := s.buf.Width(), s.buf.Height()

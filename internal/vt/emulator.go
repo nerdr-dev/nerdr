@@ -224,6 +224,13 @@ func (e *Emulator) CursorPosition() uv.Position {
 
 // Resize resizes the terminal.
 func (e *Emulator) Resize(width int, height int) {
+	// nerdr: the main screen's cursor stays on its line when the screen
+	// is made lower: the lines above go to the scrollback. Upstream cuts
+	// the screen at the bottom, the cursor's line and those written last
+	// with it, and puts the cursor on an older line, which the output
+	// that follows is then written over.
+	e.scrs[0].scrollOff(e.scrs[0].cur.Y - (height - 1))
+
 	x, y := e.scr.CursorPosition()
 	if e.atPhantom {
 		if x < width-1 {

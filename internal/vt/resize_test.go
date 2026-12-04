@@ -1,6 +1,8 @@
 package vt
 
 import (
+	"fmt"
+	"strings"
 	"testing"
 
 	uv "github.com/charmbracelet/ultraviolet"
@@ -39,4 +41,73 @@ func TestResizeKeepsOtherScreensCursorOn(t *testing.T) {
 		t.Fatalf("main screen's cursor at %v, off the 5x3 screen", pos)
 	}
 	term.Write([]byte("X"))
+}
+
+// rowText is row y of the screen shown, without the blanks after it.
+func rowText(term *Emulator, y int) string {
+	var b strings.Builder
+	for x := 0; x < term.Width(); x++ {
+		if c := term.CellAt(x, y); c != nil && c.Content != "" {
+			b.WriteString(c.Content)
+		} else {
+			b.WriteString(" ")
+		}
+	}
+	return strings.TrimRight(b.String(), " ")
+}
+
+// TestResizeLowerKeepsTheCursorsLine: a full screen made lower keeps the
+// lines written last and the cursor on its own; the lines at the top go
+// to the scrollback, and what is written next follows the last line. A
+// pane gets lower when nerdr shows a line above it, as an agent writes.
+func TestResizeLowerKeepsTheCursorsLine(t *testing.T) {
+	term := newTestTerminal(t, 20, 10)
+	for i := 0; i < 10; i++ {
+		if i > 0 {
+			term.Write([]byte("\r\n"))
+		}
+		fmt.Fprintf(term, "l%d", i)
+	}
+	term.Write([]byte("\x1b7")) // saved on the last line
+	term.Resize(20, 7)
+	for y := 0; y < 7; y++ {
+		if got, want := rowText(term, y), fmt.Sprintf("l%d", y+3); got != want {
+			t.Errorf("row %d is %q, want %q", y, got, want)
+		}
+	}
+	if pos := term.CursorPosition(); pos != uv.Pos(2, 6) {
+		t.Errorf("cursor at %v, want (2, 6)", pos)
+	}
+	if n := term.ScrollbackLen(); n != 3 {
+		t.Errorf("%d lines in the scrollback, want the 3 from the top", n)
+	}
+	term.Write([]byte("\x1b[1;1H\x1b8")) // back to the saved cursor
+	if pos := term.CursorPosition(); pos != uv.Pos(2, 6) {
+		t.Errorf("restored cursor at %v, want (2, 6)", pos)
+	}
+	term.Write([]byte("\r\nnext"))
+	if got := rowText(term, 5); got != "l9" {
+		t.Errorf("the line before the new one is %q, want l9", got)
+	}
+	if got := rowText(term, 6); got != "next" {
+		t.Errorf("the new line is %q", got)
+	}
+}
+
+// TestResizeLowerAboveTheCursorCutsBelow: a screen made lower with the
+// cursor above the new bottom keeps its top, and loses only the lines
+// below, as before.
+func TestResizeLowerAboveTheCursorCutsBelow(t *testing.T) {
+	term := newTestTerminal(t, 20, 10)
+	term.Write([]byte("l0\r\nl1\r\nl2"))
+	term.Resize(20, 7)
+	if got := rowText(term, 0); got != "l0" {
+		t.Errorf("row 0 is %q, want l0", got)
+	}
+	if pos := term.CursorPosition(); pos != uv.Pos(2, 2) {
+		t.Errorf("cursor at %v, want (2, 2)", pos)
+	}
+	if n := term.ScrollbackLen(); n != 0 {
+		t.Errorf("%d lines in the scrollback, want none", n)
+	}
 }
