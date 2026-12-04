@@ -68,7 +68,9 @@ func TestResizeLowerKeepsTheCursorsLine(t *testing.T) {
 		}
 		fmt.Fprintf(term, "l%d", i)
 	}
-	term.Write([]byte("\x1b7")) // saved on the last line
+	// Saved on l5, above the new bottom, where only moving it with its
+	// line keeps it right; then back to the end of the last line.
+	term.Write([]byte("\x1b[6;3H\x1b7\x1b[10;3H"))
 	term.Resize(20, 7)
 	for y := 0; y < 7; y++ {
 		if got, want := rowText(term, y), fmt.Sprintf("l%d", y+3); got != want {
@@ -81,16 +83,17 @@ func TestResizeLowerKeepsTheCursorsLine(t *testing.T) {
 	if n := term.ScrollbackLen(); n != 3 {
 		t.Errorf("%d lines in the scrollback, want the 3 from the top", n)
 	}
-	term.Write([]byte("\x1b[1;1H\x1b8")) // back to the saved cursor
-	if pos := term.CursorPosition(); pos != uv.Pos(2, 6) {
-		t.Errorf("restored cursor at %v, want (2, 6)", pos)
-	}
 	term.Write([]byte("\r\nnext"))
 	if got := rowText(term, 5); got != "l9" {
 		t.Errorf("the line before the new one is %q, want l9", got)
 	}
 	if got := rowText(term, 6); got != "next" {
 		t.Errorf("the new line is %q", got)
+	}
+	// The saved cursor went up with l5, from row 5 to row 2.
+	term.Write([]byte("\x1b8"))
+	if pos := term.CursorPosition(); pos != uv.Pos(2, 2) {
+		t.Errorf("restored cursor at %v, want (2, 2)", pos)
 	}
 }
 
