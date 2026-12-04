@@ -32,6 +32,13 @@ Every file not listed here is upstream's, byte for byte; `go.mod` and
   faster on scrolling output. Tests in `fastscroll_test.go` (new) compare
   it with upstream's.
 
+- `emulator.go`, `Resize`, and `screen.go`, `scrollOff` (new): a main
+  screen made lower with the cursor below the new bottom first moves the
+  lines at the top to the scrollback, so the cursor stays on its line.
+  Upstream cuts the screen at the bottom, the lines written last with it,
+  and the output that follows is written over older lines. Tests in
+  `resize_test.go`.
+
 ## Updating
 
 1. Copy the new upstream version over this directory, leaving out `go.mod`
