@@ -97,6 +97,7 @@ opens the worktree the pull request is checked out in, or continues its
 branch in a new one.
 
 A pull request from a fork is fetched from origin's `refs/pull/<n>/head`
+(`refs/merge-requests/<n>/head` on GitLab)
 into a branch of its own, `pr-<n>-<branch>`. nerdr does not push such a
 branch, since a push to origin would not reach the pull request.
 
@@ -118,7 +119,7 @@ tab, or right-click it and choose *New tab on …*. The new branch starts
 where the tab's branch is, unpushed commits included. Its changes in F1,
 its commit counts and its pull request are against that branch. Once that
 branch is merged and deleted, they are against main again, and GitHub
-moves the pull request to main.
+or GitLab moves the pull request to main.
 
 nerdr remembers the base as `branch.<name>.nerdrBase` in the
 repository's git config.

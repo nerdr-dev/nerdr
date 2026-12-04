@@ -280,8 +280,10 @@ what changes while it watches, not on a check that was already failing.
   push that fails again does.
 - `review_comments` acts on a review by someone else that is not an
   approval. The message asks for draft replies to every review and
-  comment, as `A` does, and says that nothing is to be posted.
-- `conflicts` acts when GitHub says the pull request conflicts with its
+  comment, as `A` does, and says that nothing is to be posted. On
+  GitLab it does not act yet: GitLab does not say when a reviewer asked
+  for changes, so nerdr cannot tell a new request from one it has seen.
+- `conflicts` acts when GitHub or GitLab says the pull request conflicts with its
   base. The message asks the agent to rebase onto the base, resolve the
   conflicts and run the tests. It quotes nobody.
 
@@ -310,7 +312,7 @@ you which one:
 nerdr checks the last two, and your settings, again just before it sends
 a waiting message. If `auto` was turned off, or the `.nerdr.toml` changed,
 the message stays in F3 for you. A message you tick or edit in F3 is
-yours, and goes as you set it. If GitHub does not answer when nerdr reads
+yours, and goes as you set it. If GitHub or GitLab does not answer when nerdr reads
 the pull request for a message, it tries again at the next few looks.
 
 A message nerdr wrote that has not been sent yet is taken back when a
@@ -321,7 +323,7 @@ worktree and branch it is about.
 
 nerdr watches your pull requests while `pr_notify` is on, or while
 `[auto]`, in your config or in the `.nerdr.toml` of a repository a tab
-works in, turns anything on. It asks GitHub as often as
+works in, turns anything on. It asks GitHub and GitLab as often as
 [`github_refresh`](#notifications-and-pull-requests) says: every two minutes at the default.
 
 <Aside type="caution" title="auto sends what others wrote, unread">
