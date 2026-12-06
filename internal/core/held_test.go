@@ -316,6 +316,9 @@ func TestANewCoreTakesUpAReview(t *testing.T) {
 	if tabA.Review == nil || len(tabA.Review.Seats) != 2 {
 		t.Fatalf("no review: %+v", tabA.Review)
 	}
+	// One the agent asked for, after a round of them, given another
+	// prompt since: kept as asked for, the round counting for nothing.
+	tabA.Review.Asked, tabA.Review.Other, tabA.AskedRounds = true, true, 1
 	r := tabA.Review.Seats[0].R
 	a.OnReview(hooks.Report{Pane: r.HookKey(), Review: &codereview.Result{Verdict: "approve", Summary: "fine"}})
 	if tabA.Review == nil || tabA.Review.Seats[0].Res == nil {
@@ -342,8 +345,11 @@ func TestANewCoreTakesUpAReview(t *testing.T) {
 	b.Start(tabB, true)
 	b.Mu.Unlock()
 	run := tabB.Review
-	if run == nil || run.Phase != phase || run.Round != round || run.Focus != "the parser" || len(run.Seats) != 2 {
+	if run == nil || run.Phase != phase || run.Round != round || run.Focus != "the parser" || len(run.Seats) != 2 || !run.Asked || !run.Other {
 		t.Fatalf("review: %+v", run)
+	}
+	if n := tabB.AskedRoundsNow(); n != 1 {
+		t.Fatalf("asked rounds %d after the restart", n)
 	}
 	s := run.Seats[0]
 	if s.R.Pane == nil || s.R.Pane.Pid() != pid || s.R.ReviewOf != tabB || s.Res == nil || s.Res.Verdict != "approve" {

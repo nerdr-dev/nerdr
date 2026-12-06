@@ -18,7 +18,7 @@ func (m *Core) savedReview(t *Tab) *state.Review {
 	if m.Held == nil || run == nil {
 		return nil
 	}
-	r := &state.Review{ID: run.Id, Phase: int(run.Phase), Round: run.Round, Rounds: run.Rounds, Base: run.Base,
+	r := &state.Review{ID: run.Id, Phase: int(run.Phase), Round: run.Round, Rounds: run.Rounds, Asked: run.Asked, Other: run.Other, Base: run.Base,
 		Focus: run.Focus, Tree: run.Tree, FixMsg: run.FixMsg, Brief: run.Brief, Approved: run.Approved}
 	for _, s := range run.Seats {
 		r.Seats = append(r.Seats, state.ReviewSeat{Agent: s.R.Tab, Result: s.Res})
@@ -45,6 +45,7 @@ func (m *Core) takeUpReviews() {
 			continue
 		}
 		run := &ReviewRun{Id: saved.ID, Phase: ReviewPhase(saved.Phase), Round: saved.Round, Rounds: saved.Rounds,
+			Asked: saved.Asked, Other: saved.Other,
 			Base: saved.Base, Focus: saved.Focus, Tree: saved.Tree, FixMsg: saved.FixMsg, Brief: saved.Brief,
 			Approved: saved.Approved}
 		t.Review = run

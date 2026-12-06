@@ -12,6 +12,7 @@ import (
 	"github.com/nerdr-dev/nerdr/internal/git"
 	"github.com/nerdr-dev/nerdr/internal/hooks"
 	"github.com/nerdr-dev/nerdr/internal/state"
+	"github.com/nerdr-dev/nerdr/internal/tester"
 )
 
 // Live reports whether t is still an agent nerdr runs: a tab open in the
@@ -261,6 +262,15 @@ func (m *Core) onReady(rep hooks.Report, listed bool) Cmd {
 		reply(hooks.Answer{Text: "A review of your work goes on: it looks again once your turn ends."})
 		return nil
 	}
+	if n := t.AskedRoundsNow(); n >= m.AskedRoundsLimit() {
+		// Reviewed as many rounds in a row as one review goes: the user
+		// decides whether it is looked at again.
+		m.Toast(t.Name + ": not reviewed again by itself after " + Plural(n, "round") + " in a row · +review starts another")
+		reply(hooks.Answer{Err: "Your work has been reviewed " + Plural(n, "round") +
+			" in a row, the most nerdr has it reviewed before the user decides. Do not ask again: " +
+			"tell the user what you changed since the last review and what is left, and finish your turn."})
+		return nil
+	}
 	if !listed {
 		var kinds []agents.Kind
 		for _, r := range rep.Reviewers {
@@ -458,13 +468,17 @@ func (m *Core) EndRound(t *Tab) Cmd {
 	// to an agent outside a sandbox, asked for or not.
 	auto := (run.Asked || m.Cfg.Review.SendFindings == config.FindingsAuto) && (!sandboxed || t.InSandbox)
 	fixPrompt := func() string {
-		if run.Asked {
+		// On the last round, the agent is not to ask for another.
+		if run.Asked && run.Round < run.Rounds {
 			return codereview.AskedFixPrompt(changes, run.Round, run.Rounds, askAgain(run.Seats))
 		}
 		return codereview.FixPrompt(changes, run.Round, run.Rounds)
 	}
 	switch {
 	case len(stay) == 0:
+		if run.Asked {
+			t.AskedRounds = 0
+		}
 		// Approval ends the review, but does not discard its remarks.
 		// Queue them before endReview saves the session. No reviewer stays
 		// around waiting for optional remarks to be addressed.
@@ -488,9 +502,10 @@ func (m *Core) EndRound(t *Tab) Cmd {
 			// which is otherwise only a line in the panel.
 			t.ReviewDone = &state.ReviewDone{Brief: brief, Msg: remarks, Approved: true, Says: says}
 		}
-	case run.Asked:
+	case run.Asked && run.Round < run.Rounds:
 		// The agent that asked has all of it, and asks again if it wants
 		// another look: first, ahead of what waited for the review.
+		t.countAsked(run)
 		fix := state.Message{Text: fixPrompt(), Auto: auto, Sandboxed: sandboxed}
 		t.Messages = append([]state.Message{fix}, t.Messages...)
 		m.EndReview(t, brief, true)
@@ -499,7 +514,11 @@ func (m *Core) EndRound(t *Tab) Cmd {
 		}
 	case run.Round >= run.Rounds:
 		// The user decides what is left: the findings wait in F3. Where
-		// they are is not in the brief, which outlives them there.
+		// they are is not in the brief, which outlives them there. So too
+		// for an agent that asked for round after round of reviews.
+		if run.Asked {
+			t.countAsked(run)
+		}
 		fix := state.Message{Text: fixPrompt(), Sandboxed: sandboxed}
 		t.Messages = append(t.Messages, fix)
 		brief += " after " + Plural(run.Round, "round")
@@ -709,8 +728,11 @@ type ReviewRun struct {
 	Approved []string
 	// Asked is set on a review the agent asked for with nerdr
 	// request-review: its findings always go to the agent, and the agent
-	// asks for another round when it wants one.
+	// asks for another round when it wants one, up to Rounds.
 	Asked bool
+	// Other is set when the agent has taken another prompt since the
+	// review started (see NotePrompt): the round counts for nothing.
+	Other bool
 }
 
 // Seat is a reviewer in a review.
@@ -1020,6 +1042,44 @@ func (m *Core) markUnchanged(t *Tab, unchanged bool) {
 	m.Tell(LayoutMsg{})
 }
 
+// AskedRoundsLimit is the most rounds a review goes, and the most rounds
+// of reviews an agent asks for in a row, before the user decides.
+func (m *Core) AskedRoundsLimit() int { return max(m.Cfg.Review.Rounds, 1) }
+
+// AskedRoundsNow is how many rounds of reviews agent t asked for have
+// gone by in a row, each ending in findings, with no other prompt taken
+// since.
+func (t *Tab) AskedRoundsNow() int { return t.AskedRounds }
+
+// NotePrompt notes prompt msg as taken by agent t. One that is more
+// work, from the user or another agent, counts the reviews t asks for
+// afresh; a review's findings, and a note of nerdr's with nothing to
+// answer, do not. msg "" is a prompt too short to keep, a word of answer.
+func (t *Tab) NotePrompt(msg string) {
+	msg = codereview.Unpasted(msg)
+	if codereview.IsFixPrompt(msg) {
+		return
+	}
+	if _, _, _, note := tester.NoteOf(msg); note {
+		return
+	}
+	t.AskedRounds = 0
+	if t.Review != nil {
+		t.Review.Other = true
+	}
+}
+
+// countAsked counts the round of run, a review t's agent asked for, as
+// the last of those in a row; or none, when the agent took another
+// prompt since it started: its findings are for work it has since been
+// given more of.
+func (t *Tab) countAsked(run *ReviewRun) {
+	t.AskedRounds = 0
+	if !run.Other {
+		t.AskedRounds = run.Round
+	}
+}
+
 // StartReview starts by reviewing t's work, looking most at focus.
 func (m *Core) StartReview(t *Tab, by Reviewer, base, tree, focus string) Cmd {
 	return m.startReview(t, []Reviewer{by}, base, tree, focus, false)
@@ -1029,11 +1089,15 @@ func (m *Core) StartReview(t *Tab, by Reviewer, base, tree, focus string) Cmd {
 // the agent asked for (asked) has a round only: its findings go to the
 // agent, which asks for another when it wants one.
 func (m *Core) startReview(t *Tab, by []Reviewer, base, tree, focus string, asked bool) Cmd {
-	rounds := max(m.Cfg.Review.Rounds, 1)
+	rounds := m.AskedRoundsLimit()
+	round := 1
 	if asked {
-		rounds = 1
+		// Counted on from the reviews asked for before it in a row.
+		round = t.AskedRoundsNow() + 1
+	} else {
+		t.AskedRounds = 0 // the user's own review starts afresh
 	}
-	t.Review = &ReviewRun{Round: 1, Rounds: rounds, Base: base, Tree: tree, Focus: focus, Asked: asked,
+	t.Review = &ReviewRun{Round: round, Rounds: max(rounds, round), Base: base, Tree: tree, Focus: focus, Asked: asked,
 		Id: time.Now().Format(time.RFC3339Nano)}
 	var cmd Cmd
 	for _, b := range by {

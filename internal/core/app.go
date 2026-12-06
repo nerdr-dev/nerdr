@@ -117,6 +117,9 @@ func (m *Core) DetectAgent(t *Tab, shown bool, now time.Time) Cmd {
 		}
 	}
 	if t.Typed != nil {
+		if t.Typed.TakeShort() {
+			t.NotePrompt("") // a word of answer, as "ja"
+		}
 		if s := t.Typed.Take(); s != "" {
 			t.NoteSaid(s)
 			m.SetGoal(t, s)

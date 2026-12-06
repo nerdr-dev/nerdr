@@ -64,7 +64,7 @@ func TestAskedReviewGoesToTheAgent(t *testing.T) {
 	tb.Messages = []state.Message{{Text: "queued task"}}
 	a := &core.Tab{AgentState: core.Agent{Tab: state.Tab{ID: "asked-a", Agent: "codex", Model: "gpt-6-astra"}}, ReviewOf: tb}
 	b := &core.Tab{AgentState: core.Agent{Tab: state.Tab{ID: "asked-b", Agent: "agy"}}, ReviewOf: tb}
-	tb.Review = &core.ReviewRun{Seats: []*core.Seat{{R: a}, {R: b}}, Round: 1, Rounds: 1, Asked: true, Tree: "asked-tree"}
+	tb.Review = &core.ReviewRun{Seats: []*core.Seat{{R: a}, {R: b}}, Round: 1, Rounds: 2, Asked: true, Tree: "asked-tree"}
 	change := &codereview.Result{Verdict: codereview.Changes, Summary: "One bug",
 		Findings: []codereview.Finding{{File: "a.go", Severity: codereview.High, Text: "the loop never ends"}}}
 	m.home().Core.OnReview(hooks.Report{Pane: a.HookKey(), Review: change})

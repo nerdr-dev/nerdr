@@ -133,6 +133,7 @@ func (m *Core) SetLast(t *Tab, msg string) {
 		t.SeedPrompts()
 		t.Last = msg
 		t.AddPrompt(msg, t.LastAt)
+		t.NotePrompt(msg)
 	}
 	m.SaveSession()
 	m.Tell(PanesMsg{}) // the panel may have changed height
@@ -151,6 +152,11 @@ func (m *Core) NoteLast(t *Tab, msg string, at time.Time) bool {
 	}
 	t.SeedPrompts()
 	t.Last = msg
+	if at.After(t.LastAt) {
+		// Sent since the one nerdr typed in last: not the log's word
+		// for that one, or for one before it.
+		t.NotePrompt(msg)
+	}
 	if n := len(t.Prompts); n > 0 && !t.LastAt.IsZero() && t.Prompts[n-1].At.Equal(t.LastAt) && at.Before(t.LastAt.Add(LastSkew)) {
 		t.Prompts[n-1].Text = msg
 	} else {
@@ -269,6 +275,8 @@ type TypedLine struct {
 	// was a prompt after all.
 	Command bool
 	Held    string
+	// Short is set by a line sent too short to keep, until taken.
+	Short bool
 }
 
 // Feed takes bytes typed to the agent.
@@ -339,6 +347,8 @@ func (l *TypedLine) Send() {
 	switch {
 	case strings.HasPrefix(s, "/"):
 		l.Command, l.Held = true, ""
+	case len(s) < 4 && s != "" && !l.Command:
+		l.Short = true
 	case len(s) < 4 || strings.HasPrefix(s, "!"):
 	case l.Command:
 		l.Held = s
@@ -365,4 +375,15 @@ func (l *TypedLine) Take() string {
 	s := l.Line
 	l.Line = ""
 	return s
+}
+
+// TakeShort reports whether a line too short to keep as one (see Send)
+// has been sent since it was last asked: a word of answer, a prompt all
+// the same.
+func (l *TypedLine) TakeShort() bool {
+	l.Mu.Lock()
+	defer l.Mu.Unlock()
+	short := l.Short
+	l.Short = false
+	return short
 }

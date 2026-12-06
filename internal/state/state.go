@@ -103,6 +103,10 @@ type Tab struct {
 	// ReviewDone is a review that has ended a round and is still to be told
 	// of, the next time the tab is the one shown.
 	ReviewDone *ReviewDone `json:"review_done,omitempty"`
+	// AskedRounds is how many rounds of reviews the agent asked for have
+	// gone by in a row, each ending in findings, with no other prompt
+	// taken since; see core's startReview, onReady and NotePrompt.
+	AskedRounds int `json:"asked_rounds,omitempty"`
 	// Agents are the agents working beside the tab's own in its worktree,
 	// each in a pane of its own, to be resumed with it.
 	Agents []Tab `json:"agents,omitempty"`
@@ -506,6 +510,8 @@ type Review struct {
 	Phase    int          `json:"phase"`
 	Round    int          `json:"round"`
 	Rounds   int          `json:"rounds"`
+	Asked    bool         `json:"asked,omitempty"`
+	Other    bool         `json:"other,omitempty"`
 	Base     string       `json:"base,omitempty"`
 	Focus    string       `json:"focus,omitempty"`
 	Tree     string       `json:"tree,omitempty"`

@@ -41,6 +41,13 @@ that on. The findings go to the agent when the review is done, and so
 does an approval with nothing to fix, so the agent hears either way. With
 no changes to review, you and the agent are told so and no review starts.
 
+After fixing the findings, the agent can ask for another look. The
+reviews it asks for in a row count as the rounds of one review, up to the
+`rounds` limit: the last round's findings wait for you in F3, and the
+agent is told to stop asking and say what is left. Any other prompt the
+agent takes, yours or one from F3, or a review you start yourself, counts
+afresh.
+
 ### Automatic reviews
 
 Set `[review] auto = true` to review without asking. By default the

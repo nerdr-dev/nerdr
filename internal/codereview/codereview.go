@@ -34,8 +34,20 @@ const fixMark = " reviewed your change (round "
 // IsFixPrompt reports whether a message for the agent is a review's
 // findings, made by FixPrompt.
 func IsFixPrompt(text string) bool {
-	first, _, _ := strings.Cut(text, "\n")
+	first, _, _ := strings.Cut(Unpasted(text), "\n")
 	return strings.HasPrefix(first, "nerdr: ") && strings.Contains(first, fixMark)
+}
+
+// Unpasted is a message as nerdr typed it in, from text as an agent's
+// log may have it: Claude's keeps a paste in a tag.
+func Unpasted(text string) string {
+	text = strings.TrimSpace(text)
+	if strings.HasPrefix(text, "<pasted_content") {
+		if _, rest, ok := strings.Cut(text, ">"); ok {
+			text = strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(rest), "</pasted_content>"))
+		}
+	}
+	return text
 }
 
 // FileName is the file reviews are kept in, beside the why notes.
