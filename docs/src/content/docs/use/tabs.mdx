@@ -266,6 +266,17 @@ asks what to keep:
 is not; the dialog says which. nerdr warns about uncommitted changes and
 unpushed commits, and asks again with `Y` before deleting them.
 
+Closing a tab stops everything in it: its agents, its terminals, and what
+they left running in the background, such as a dev server an agent
+started. The dialog lists what is still running before you answer: an
+agent at work, a terminal running a command, and each program running
+outside the tab's panes. nerdr finds these by the `NERDR_TAB` variable
+the tab's programs run with, and keeps a mark of each value the tab has
+used, so it also finds what they left running before nerdr was last
+restarted. A program that will not stop keeps the worktree from being
+deleted. On macOS, a program of the system's own that hides its
+environment (one in `/bin` or `/usr/bin`) cannot be found this way.
+
 <Aside>
 Closing nerdr (`ctrl+q q`, then `enter`) or its window leaves the agents
 working: start nerdr in the same folder to see them again, the same

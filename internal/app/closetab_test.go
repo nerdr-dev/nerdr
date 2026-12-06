@@ -162,3 +162,28 @@ func TestEnterInTheCloseDialog(t *testing.T) {
 		}
 	}
 }
+
+// TestCloseSaysWhatStillRuns: the close dialog names what closing the tab
+// stops: agents at work, terminals running a command, and what runs in
+// the background, the rest counted.
+func TestCloseSaysWhatStillRuns(t *testing.T) {
+	m := testModel(t)
+	tb := m.Cur()
+	m.openCloseFor(tb)
+	bg := []string{"astro dev --port 20050", "a", "b", "c", "d", "e"}
+	m.Update(core.Reply{Ev: core.CloseInfoMsg{T: m.home().Core.Ref(tb),
+		Running: []string{"claude is working"}, Background: bg}})
+	v := ansi.Strip(m.View())
+	for _, want := range []string{"Still running; closing the tab stops it:", "claude is working",
+		"astro dev --port 20050 (in the background)", "and 2 more in the background"} {
+		if !strings.Contains(v, want) {
+			t.Fatalf("%q missing:\n%s", want, v)
+		}
+	}
+	m.dialog = nil
+	m.openCloseFor(tb)
+	m.Update(core.Reply{Ev: core.CloseInfoMsg{T: m.home().Core.Ref(tb)}})
+	if v := ansi.Strip(m.View()); strings.Contains(v, "Still running") {
+		t.Fatalf("nothing runs:\n%s", v)
+	}
+}

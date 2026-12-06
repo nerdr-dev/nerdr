@@ -74,7 +74,7 @@ func (m *Core) takeUpAgent(t *Tab) bool {
 	w, h = m.startSize(m.PaneRef(t.PaneOf()), w, h)
 	t.Pane = m.attachHeld(p, w, h)
 	t.PidStart = t.Pane.StartTime()
-	t.HookID = p.Secret
+	t.SetHookID(p.Secret)
 	t.InSandbox = p.Sandboxed
 	if t.InSandbox {
 		t.Sandboxed = true

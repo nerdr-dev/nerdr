@@ -9,6 +9,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -340,7 +341,11 @@ func startCoreIn(root string, env []string, scope bool) error {
 	}
 	cmd := exec.Command(argv[0], argv[1:]...)
 	cmd.Dir = root
-	cmd.Env = append(slices.Clone(env), core.EnvHolder+"=1")
+	// Not one of the tab's it may be started in: closing that tab stops
+	// the programs that run with its NERDR_TAB, and the holder and core,
+	// and every tab of theirs, are none of them.
+	env = slices.DeleteFunc(slices.Clone(env), func(kv string) bool { return strings.HasPrefix(kv, "NERDR_TAB=") })
+	cmd.Env = append(env, core.EnvHolder+"=1")
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = null, logf, logf
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	if err := cmd.Start(); err != nil {

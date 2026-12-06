@@ -3,7 +3,9 @@ package core
 import (
 	"path/filepath"
 	"strings"
+	"time"
 
+	"github.com/nerdr-dev/nerdr/internal/tabprocs"
 	"github.com/nerdr-dev/nerdr/internal/term"
 	"github.com/nerdr-dev/nerdr/internal/workspace"
 )
@@ -42,6 +44,8 @@ func (m *Core) closeTab(t *Tab, remove, force bool, heads map[string]string, del
 	if i < 0 || m.ReposHold(t) {
 		return nil
 	}
+	// Read while t has its reviewers still.
+	keys := procKeys(t)
 	m.Tabs = append(m.Tabs[:i], m.Tabs[i+1:]...)
 	if remove {
 		delete(m.GroupNames, t.Dir)
@@ -80,11 +84,26 @@ func (m *Core) closeTab(t *Tab, remove, force bool, heads map[string]string, del
 		for _, p := range progs {
 			p.Close()
 		}
+		// What they left running stops too, before its worktree goes: a
+		// dev server in a session of its own, a command put in the
+		// background, which closing its terminal does not reach.
+		left := tabprocs.StopAll(keys, 2*time.Second, 3)
+		still := ""
+		if len(left) > 0 {
+			still = "; " + Plural(len(left), "program") + " it started would not stop"
+		}
 		for _, k := range hookKeys {
 			forgetAgent(k)
 		}
 		if !remove {
+			if still != "" {
+				return TabClosedMsg{Err: "closed " + name + still}
+			}
 			return TabClosedMsg{Note: "closed " + name + " — the worktree is kept"}
+		}
+		if still != "" {
+			// What runs there still may be writing in it.
+			return TabClosedMsg{Err: "closed " + name + still + ", so its worktree is kept"}
 		}
 		if heads != nil {
 			// The agent may have committed while the dialog was open, or
