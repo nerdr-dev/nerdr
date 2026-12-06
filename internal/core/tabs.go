@@ -22,6 +22,7 @@ import (
 	"github.com/nerdr-dev/nerdr/internal/spawn"
 	"github.com/nerdr-dev/nerdr/internal/state"
 	"github.com/nerdr-dev/nerdr/internal/store"
+	"github.com/nerdr-dev/nerdr/internal/tabprocs"
 	"github.com/nerdr-dev/nerdr/internal/term"
 	"github.com/nerdr-dev/nerdr/internal/usage"
 	"github.com/nerdr-dev/nerdr/internal/workspace"
@@ -892,9 +893,23 @@ func (t *Tab) HookKey() string {
 	if t.HookID == "" {
 		var b [16]byte
 		_, _ = rand.Read(b[:])
-		t.HookID = hex.EncodeToString(b[:])
+		t.SetHookID(hex.EncodeToString(b[:]))
 	}
 	return t.HookID
+}
+
+// SetHookID has agent t report as id, and its programs run with it: kept
+// among its tab's keys, by its mark, for as long as the tab is, for
+// closing it to find what they left running.
+func (t *Tab) SetHookID(id string) {
+	t.HookID = id
+	o := t.Owner()
+	if id == "" {
+		return
+	}
+	if mark := tabprocs.Mark(id); !slices.Contains(o.Keys, mark) {
+		o.Keys = append(o.Keys, mark)
+	}
 }
 
 // Attention ranks how much a tab needs the user: blocked first, then

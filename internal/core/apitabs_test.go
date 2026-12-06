@@ -5,11 +5,14 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
 	"github.com/nerdr-dev/nerdr/internal/agents"
+	"github.com/nerdr-dev/nerdr/internal/tabprocs"
 	"github.com/nerdr-dev/nerdr/internal/workspace"
 )
 
@@ -382,5 +385,64 @@ func TestAPICloseTabKeepsACommitMadeDuringTheLook(t *testing.T) {
 				t.Fatalf("branch at %s, want the late commit %s", got, late)
 			}
 		}
+	}
+}
+
+// TestCloseTabStopsWhatItLeftRunning: a program an agent of the tab left
+// running in a session of its own, as a dev server, stops with the tab,
+// as does one left by a program of it from before nerdr restarted, known
+// by the key the tab keeps; one of another tab does not.
+func TestCloseTabStopsWhatItLeftRunning(t *testing.T) {
+	if runtime.GOOS != "linux" && runtime.GOOS != "darwin" {
+		t.Skip("no process list here")
+	}
+	m := paneCore(t)
+	if _, _, err := m.APINewAgent("t1", "codex", "", ""); err != nil {
+		t.Fatal(err)
+	}
+	beside := m.Tabs[0].ExtraAgents()[0]
+	t2 := &Tab{}
+	t2.ID, t2.Name, t2.Dir, t2.Agent = "t2", "other", t.TempDir(), agents.Claude
+	m.Tabs = append(m.Tabs, t2)
+	start := func(key string) chan struct{} {
+		cmd := exec.Command("sleep", "60")
+		cmd.Env = append(os.Environ(), "NERDR_TAB="+key)
+		cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+		if err := cmd.Start(); err != nil {
+			t.Skip("no sleep:", err)
+		}
+		t.Cleanup(func() { _ = cmd.Process.Kill() })
+		done := make(chan struct{})
+		go func() { _ = cmd.Wait(); close(done) }()
+		return done
+	}
+	m.Tabs[0].Keys = append(m.Tabs[0].Keys, tabprocs.Mark("from-before-a-restart"))
+	mine, old, theirs := start(beside.HookKey()), start("from-before-a-restart"), start(t2.HookKey())
+	c, err := m.APIStartClose("t1", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := c.Look(); err != nil {
+		t.Fatal(err)
+	}
+	cmd, err := m.APIClose(c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cmd()
+	select {
+	case <-mine:
+	case <-time.After(3 * time.Second):
+		t.Fatal("what the tab left running was not stopped")
+	}
+	select {
+	case <-old:
+	case <-time.After(time.Second):
+		t.Fatal("what the tab left running before a restart was not stopped")
+	}
+	select {
+	case <-theirs:
+		t.Fatal("another tab's program was stopped")
+	case <-time.After(100 * time.Millisecond):
 	}
 }

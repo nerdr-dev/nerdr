@@ -5,6 +5,7 @@ import (
 
 	"github.com/nerdr-dev/nerdr/internal/forges"
 	"github.com/nerdr-dev/nerdr/internal/git"
+	"github.com/nerdr-dev/nerdr/internal/tabprocs"
 	"github.com/nerdr-dev/nerdr/internal/workspace"
 )
 
@@ -18,11 +19,13 @@ type LookBeforeClose struct{ T TabRef }
 // is closed: the repositories with uncommitted changes (Dirty) and with
 // commits on no remote (Unpushed); each worktree's head (Heads) and, when
 // its pull request is merged with that head, MergedHeads; both by the
-// worktree's path.
+// worktree's path. Running is what in its panes is at work, Background
+// the programs its own started that run in none: closing it stops them.
 type CloseInfoMsg struct {
-	T                  TabRef
-	Dirty, Unpushed    []string
-	MergedHeads, Heads map[string]string
+	T                   TabRef
+	Dirty, Unpushed     []string
+	MergedHeads, Heads  map[string]string
+	Running, Background []string
 }
 
 func (q LookBeforeClose) Do(m *Core) Cmd {
@@ -31,6 +34,7 @@ func (q LookBeforeClose) Do(m *Core) Cmd {
 		return nil
 	}
 	wts := slices.Clone(t.Worktrees)
+	keys, running := procKeys(t), m.runningIn(t)
 	return Later(func() Event {
 		heads := make(map[string]string)
 		for _, w := range wts {
@@ -39,7 +43,8 @@ func (q LookBeforeClose) Do(m *Core) Cmd {
 			}
 		}
 		return CloseInfoMsg{T: q.T, Dirty: workspace.Dirty(wts), Unpushed: workspace.Unpushed(wts),
-			MergedHeads: mergedBranchHeads(wts), Heads: heads}
+			MergedHeads: mergedBranchHeads(wts), Heads: heads,
+			Running: running, Background: backgroundOf(tabprocs.Find(keys))}
 	})
 }
 

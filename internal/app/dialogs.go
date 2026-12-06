@@ -167,10 +167,13 @@ func (c *confirm) view(m *Model, w, h int) string {
 
 // closeTab asks whether closing a tab should also delete its worktrees.
 type closeTab struct {
-	t           *core.Tab
-	dirty       []string
-	unpushed    []string
-	mergedHeads map[string]string
+	t        *core.Tab
+	dirty    []string
+	unpushed []string
+	// running is what in the tab's panes is at work, background what its
+	// programs left running outside them: closing stops both.
+	running, background []string
+	mergedHeads         map[string]string
 	// heads is the commit each worktree had when git was asked, by path:
 	// a branch is deleted only if it still points there.
 	heads map[string]string
@@ -221,6 +224,7 @@ func (m *Model) openCloseFor(t *core.Tab) tea.Cmd {
 func (m *Model) onCloseInfo(msg core.CloseInfoMsg) {
 	if c, ok := m.dialog.(*closeTab); ok && c.t == m.fleet.ByRef(msg.T) {
 		c.dirty, c.unpushed, c.loaded = msg.Dirty, msg.Unpushed, true
+		c.running, c.background = msg.Running, msg.Background
 		c.mergedHeads, c.heads = msg.MergedHeads, msg.Heads
 	}
 }
@@ -324,6 +328,30 @@ func (c *closeTab) key(m *Model, msg tea.KeyMsg) tea.Cmd {
 	return nil
 }
 
+// closeShowsRunning is the most programs running in the background the
+// close dialog names; the rest it counts.
+const closeShowsRunning = 4
+
+// stillRunning is what the close dialog says of what runs in the tab, which
+// closing it stops: nothing when nothing does.
+func (c *closeTab) stillRunning() []string {
+	if len(c.running) == 0 && len(c.background) == 0 {
+		return nil
+	}
+	lines := []string{"", warn("Still running; closing the tab stops it:")}
+	for _, r := range c.running {
+		lines = append(lines, "  "+r)
+	}
+	for i, b := range c.background {
+		if i == closeShowsRunning {
+			lines = append(lines, dim(fmt.Sprintf("  and %d more in the background", len(c.background)-i)))
+			break
+		}
+		lines = append(lines, "  "+b+dim(" (in the background)"))
+	}
+	return lines
+}
+
 // deleteWorktrees closes the tab and deletes its worktrees, keeping the
 // branches, once the user has confirmed losing uncommitted changes.
 func (c *closeTab) deleteWorktrees(m *Model) tea.Cmd {
@@ -356,6 +384,7 @@ func (c *closeTab) view(m *Model, w, h int) string {
 	if len(c.unpushed) > 0 {
 		lines = append(lines, warn("commits not pushed in: "+strings.Join(c.unpushed, ", ")))
 	}
+	lines = append(lines, c.stillRunning()...)
 	lines = append(lines, "")
 	switch {
 	case c.ask != "":

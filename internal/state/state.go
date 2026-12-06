@@ -107,6 +107,11 @@ type Tab struct {
 	// gone by in a row, each ending in findings, with no other prompt
 	// taken since; see core's startReview, onReady and NotePrompt.
 	AskedRounds int `json:"asked_rounds,omitempty"`
+	// Keys are the NERDR_TAB values the tab's programs have run with, its
+	// agents', reviewers' and terminals', each by its tabprocs.Mark: what
+	// tells the programs they left running, after a restart too. The value
+	// itself is the agent's secret, and is kept nowhere.
+	Keys []string `json:"keys,omitempty"`
 	// Agents are the agents working beside the tab's own in its worktree,
 	// each in a pane of its own, to be resumed with it.
 	Agents []Tab `json:"agents,omitempty"`
