@@ -75,6 +75,10 @@ change anything, then work on it as you would on the user's. nerdr does
 not have it reviewed again by itself: when you are done, decide whether
 what you changed needs another look, and if it does, run the command the
 message gives you — the same reviewers — before you finish that turn.
+When the message says it was the last round, or the command answers that
+the work has been reviewed enough rounds in a row, do not ask again: tell
+the user what you changed and what is left, and finish; the user decides
+whether it is reviewed again.
 
 Apart from that one, run it once per piece of work. Not for a turn that only answered a
 question or changed nothing, and not to review someone else's work. If

@@ -121,7 +121,7 @@ func TestReadyWithTwoReviewers(t *testing.T) {
 	tb.Light = core.StIdle
 	m.home().Core.OnTree(core.TreeMsg{T: tb, Why: core.TreeAuto, Changed: true, Tree: "t1"})
 	t.Cleanup(func() { m.home().Core.EndReview(tb, "done", false) })
-	if tb.Review == nil || len(tb.Review.Seats) != 2 || !tb.Review.Asked || tb.Review.Rounds != 1 {
+	if tb.Review == nil || len(tb.Review.Seats) != 2 || !tb.Review.Asked || tb.Review.Round != 1 || tb.Review.Rounds != m.home().Core.AskedRoundsLimit() {
 		t.Fatalf("review = %+v", tb.Review)
 	}
 	if a, b := tb.Review.Seats[0].R.Agent, tb.Review.Seats[1].R.Agent; a != agents.Codex || b != agents.Antigravity {
@@ -189,5 +189,109 @@ func TestClaudeIsToldToSayReady(t *testing.T) {
 	m.home().Core.Cfg.Review.When = config.WhenTurn
 	if has(tb) {
 		t.Fatal("told about nerdr-request-review with when = turn")
+	}
+}
+
+// TestAskedReviewsCountAsRounds: the reviews an agent asks for in a row,
+// each ending in findings, count as the rounds of one review: the last
+// round's findings wait for the user, and the agent asking again is told
+// to stop, until the user types to it.
+func TestAskedReviewsCountAsRounds(t *testing.T) {
+	m := testModel(t)
+	// cat stands in for codex, which CI does not have.
+	m.home().Core.Cfg.Agents = map[agents.Kind]agents.Spec{agents.Codex: {Command: []string{"cat"}}}
+	m.home().Core.Cfg.Review.Rounds = 2
+	tb := runningTab(t, m)
+	tb.Dir = t.TempDir()
+	ask := func() hooks.Answer {
+		t.Helper()
+		reply := make(chan hooks.Answer, 1)
+		tb.Light = core.StWorking
+		m.home().Core.OnReady(hooks.Report{Method: hooks.RequestReview, Pane: tb.HookKey(), Reply: reply,
+			Reviewers: []hooks.Reviewer{{Kind: "codex"}}})
+		return <-reply
+	}
+	start := func(n int, tree string) *core.ReviewRun {
+		t.Helper()
+		if a := ask(); a.Err != "" {
+			t.Fatalf("round %d refused: %s", n, a.Err)
+		}
+		tb.Light = core.StIdle
+		m.home().Core.OnTree(core.TreeMsg{T: tb, Why: core.TreeAuto, Changed: true, Tree: tree})
+		run := tb.Review
+		if run == nil || !run.Asked || run.Round != n || run.Rounds != 2 {
+			t.Fatalf("round %d: review %+v", n, run)
+		}
+		return run
+	}
+	finish := func(run *core.ReviewRun, tree string) {
+		t.Helper()
+		res := &codereview.Result{Verdict: codereview.Changes, Summary: "One bug",
+			Findings: []codereview.Finding{{File: "a.go", Severity: codereview.High, Text: "fix " + tree}}}
+		m.home().Core.OnReview(hooks.Report{Pane: run.Seats[0].R.HookKey(), Review: res})
+		if tb.Review != nil {
+			t.Fatalf("round %d: the review should end", run.Round)
+		}
+	}
+	round := func(n int, tree string) {
+		t.Helper()
+		finish(start(n, tree), tree)
+		if got := tb.AskedRoundsNow(); got != n {
+			t.Fatalf("round %d: asked rounds %d", n, got)
+		}
+	}
+
+	round(1, "t1")
+	msg := tb.Messages[0]
+	if !msg.Auto || !strings.Contains(msg.Text, "round 1 of 2") || !strings.Contains(msg.Text, "request-review --agent codex") {
+		t.Fatalf("round 1's findings should go to the agent, with how to ask again:\n%s", msg.Text)
+	}
+	tb.Messages = nil
+
+	finish(start(2, "t2"), "t2")
+	msg = tb.Messages[0]
+	if msg.Auto || tb.ReviewDone == nil || !strings.Contains(msg.Text, "round 2 of 2") ||
+		strings.Contains(msg.Text, "request-review") || !strings.Contains(msg.Text, "last round") {
+		t.Fatalf("the last round's findings should wait for the user: auto %v, done %v\n%s", msg.Auto, tb.ReviewDone != nil, msg.Text)
+	}
+	tb.Messages, tb.ReviewDone = nil, nil
+
+	if a := ask(); a.Err == "" || !strings.Contains(a.Err, "Do not ask again") || tb.ReviewAsk != nil {
+		t.Fatalf("a third round in a row should be refused: %+v, ask %+v", a, tb.ReviewAsk)
+	}
+
+	// The findings taken up, as the queue sends them and as Claude's log
+	// keeps them, in a paste's tag, count on; a line typed in the
+	// agent's input box, not sent, is no prompt.
+	c := &m.home().Core
+	fix := codereview.FixPrompt([]codereview.Review{{Agent: "codex", Result: codereview.Result{Verdict: codereview.Changes, Summary: "s"}}}, 2, 2)
+	c.SetLast(tb, fix)
+	c.NoteLast(tb, "<pasted_content id=\"ab12\">\n"+fix+"\n</pasted_content>", time.Now())
+	if n := tb.AskedRoundsNow(); n != 2 {
+		t.Fatalf("the findings taken up should count on, asked rounds %d", n)
+	}
+
+	// Another prompt counts afresh: the user's, as Claude's log has it, or
+	// one from the queue.
+	c.NoteLast(tb, "go on with the next step", time.Now())
+	if n := tb.AskedRoundsNow(); n != 0 {
+		t.Fatalf("the user's prompt should count afresh, asked rounds %d", n)
+	}
+	round(1, "t3")
+	tb.Messages = nil
+	round(2, "t4")
+	tb.Messages, tb.ReviewDone = nil, nil
+	c.SetLast(tb, "a task from the queue")
+	if n := tb.AskedRoundsNow(); n != 0 {
+		t.Fatalf("a task from the queue should count afresh, asked rounds %d", n)
+	}
+
+	// A prompt taken while the reviewer looks: the round's findings come,
+	// but count for nothing.
+	run := start(1, "t5")
+	c.SetLast(tb, "and this too")
+	finish(run, "t5")
+	if n := tb.AskedRoundsNow(); n != 0 {
+		t.Fatalf("a round the agent took another prompt during should not count, asked rounds %d", n)
 	}
 }
