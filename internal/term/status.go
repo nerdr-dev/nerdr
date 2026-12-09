@@ -3,6 +3,7 @@ package term
 import (
 	"io"
 	"strings"
+	"time"
 )
 
 // OSC 7501 is the program status protocol: an agent says what it is doing,
@@ -68,7 +69,7 @@ func (s *Screen) onStatus(data []byte) bool {
 		return true
 	}
 	if state, ok := parseStatus(strings.TrimPrefix(string(data), "7501;")); ok {
-		s.status = state
+		s.status, s.statusAt = state, time.Now()
 	}
 	return true
 }

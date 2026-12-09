@@ -157,7 +157,7 @@ func (s *Screen) restore(b []byte) error {
 	if err := s.emu.Restore(r.b); err != nil {
 		return err
 	}
-	s.title, s.progress, s.status = title, progress, status
+	s.title, s.progress, s.status, s.statusAt = title, progress, status, time.Time{}
 	s.mouseOn = mouseOn
 	s.cursorOn, s.appCursor, s.bracketedPaste, s.focusEvents, s.mouseSgr = flags[0], flags[1], flags[2], flags[3], flags[4]
 	s.incomplete = flags[5]

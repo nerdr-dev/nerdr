@@ -266,3 +266,33 @@ func TestProgramStatusWithShellsInTheBackground(t *testing.T) {
 		t.Errorf("claude at work again: %s with %d (%s)", c.Light.Label(), c.Hook.Processes, c.Why)
 	}
 }
+
+// TestProgramStatusBeforeStop: work claude reported before its Stop, read
+// only after it, is not work since: the commands the Stop says it left
+// running still count, as they do when it then reports the turn done; and
+// a turn reported done while the Stop waits on a subagent is not done.
+func TestProgramStatusBeforeStop(t *testing.T) {
+	c := silent(t)
+	c.Agent = agents.Claude
+	c.Tasked = true
+	c.Pane.Feed([]byte("\x1b]7501;state=working:app=claude-code\x07"))
+	time.Sleep(time.Millisecond)
+	now := time.Now()
+	c.Hook = HookAuthority{Source: "s", State: detect.Working, At: now, Processes: 1}
+	if c.Classify(false, now); c.Light != StBackground || c.Hook.Processes != 1 {
+		t.Errorf("working, then the Stop: %s with %d (%s)", c.Light.Label(), c.Hook.Processes, c.Why)
+	}
+	c.Pane.Feed([]byte("\x1b]7501;state=done:app=claude-code\x07"))
+	if c.Classify(false, now.Add(time.Second)); c.Light != StBackground {
+		t.Errorf("then done: %s (%s)", c.Light.Label(), c.Why)
+	}
+
+	s := silent(t)
+	s.Agent = agents.Claude
+	s.Tasked = true
+	s.Hook = HookAuthority{Source: "s", State: detect.Working, At: now, Background: true}
+	s.Pane.Feed([]byte("\x1b]7501;state=done:app=claude-code\x07"))
+	if s.Classify(false, now.Add(time.Second)); s.Light != StWorking {
+		t.Errorf("done with a subagent going: %s (%s)", s.Light.Label(), s.Why)
+	}
+}
