@@ -57,12 +57,8 @@ func parseStatus(data string) (string, bool) {
 // Snapshot. s.mu is held, as the emulator runs within feed.
 func (s *Screen) onStatus(data []byte) bool {
 	if string(data) == statusQuery {
-		bel := false
-		if len(s.osc.queries) > 0 {
-			bel, s.osc.queries = s.osc.queries[0], s.osc.queries[1:]
-		}
 		end := "\x1b\\"
-		if bel {
+		if s.emu.StringEnd() == 0x07 {
 			end = "\x07"
 		}
 		_, _ = io.WriteString(s.emu.InputPipe(), statusReply+end)

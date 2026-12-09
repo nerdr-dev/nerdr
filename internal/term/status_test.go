@@ -69,23 +69,27 @@ func TestScreenAnswersProgramStatusQuery(t *testing.T) {
 	if got := next(); got != reply+"\x07" {
 		t.Fatalf("the second, after it: %q", got)
 	}
-	// The 8-bit OSC too, but not a 0x9D inside a character, as in Ý.
-	s.Feed([]byte("\x9d7501;?\x07\x1b]7501;?\x1b\\"))
-	if got := next(); got != reply+"\x07" {
-		t.Fatalf("8-bit, ended with BEL: %q", got)
+	// The 8-bit OSC too; and a NUL inside one, which the parser leaves
+	// out, does not throw the ending off, nor the next query's.
+	s.Feed([]byte("\x9d7501;?\x07\x1b]7501;\x00?\x07\x1b]7501;?\x1b\\"))
+	for i, want := range []string{reply + "\x07", reply + "\x07", reply + "\x1b\\"} {
+		if got := next(); got != want {
+			t.Fatalf("8-bit and NUL, reply %d: %q, want %q", i, got, want)
+		}
 	}
-	if got := next(); got != reply+"\x1b\\" {
-		t.Fatalf("7-bit after it: %q", got)
-	}
-	s.Feed([]byte("\x1b[2J\x1b[HÝ\x9d7501;state=idle\x07"))
+	// A 0x9D in a DCS is its data, and inside a character, as in Ý, its
+	// text: neither is an OSC.
+	s.Feed([]byte("\x1b[2J\x1b[H\x1bPq\x9d7501;?\x07\x1b\\Ý\x9d7501;state=idle\x07"))
 	if got := s.Snapshot(); got.Status != "idle" || !strings.HasPrefix(got.Screen, "Ý") {
-		t.Fatalf("after Ý: status %q, screen %q", got.Status, got.Screen)
+		t.Fatalf("after a DCS and Ý: status %q, screen %q", got.Status, got.Screen)
 	}
-	// A query cancelled with CAN is not answered, nor does it throw the
-	// next one's ending off.
+	// A query cancelled with CAN is not answered.
 	s.Feed([]byte("\x1b]7501;?\x18\x1b]7501;?\x07"))
 	if got := next(); got != reply+"\x07" {
 		t.Fatalf("after a cancelled one: %q", got)
+	}
+	if got := next(); got != "" {
+		t.Fatalf("one more reply: %q", got)
 	}
 }
 

@@ -137,11 +137,6 @@ func (s *Screen) FeedAnswered(b []byte) {
 func (s *Screen) feed(b []byte) {
 	s.oscOut = s.osc.write(s.oscOut[:0], b, func(t string) { s.title = t })
 	s.write(s.oscOut)
-	if s.osc.state != oscEsc {
-		// The emulator has come to every query recorded; one ended with
-		// an ESC still held back comes to it with the next output.
-		s.osc.queries = s.osc.queries[:0]
-	}
 	s.fed += int64(len(b))
 	s.drawGen++
 	s.gen++
