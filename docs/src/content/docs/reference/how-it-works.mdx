@@ -228,6 +228,29 @@ the screen. Grok runs no hooks in a folder it has not been told to trust,
 and asks in every new folder once any hook exists, a worktree included.
 Until you answer, the tab shows as blocked and is read from the screen.
 
+An agent can also tell the terminal its state itself, with OSC 7501, the
+program status protocol, as in herdr:
+`ESC ] 7501 ; state=working : app=copilot ESC \`. The state is
+`working`, `blocked` (with `kind=permission` or `kind=question`),
+`idle`, `done` or `error`, and `state=clear` takes it back. A report
+with an `id` is for one of the program's children and is ignored.
+Copilot sends it unasked, from 1.0.120. Claude first asks with
+`ESC ] 7501 ; ?`, and reports only once the terminal answers;
+nerdr answers, ending the reply with BEL or `ESC \` as the question
+ended:
+`ESC ] 7501 ; ? : states=idle,working,done,blocked,error : kinds=permission,question,auth`.
+While an agent has a status, its light follows it at once, ahead of its
+hooks and its screen: `working` is yellow, `blocked` red, and `idle`,
+`done` and `error` end the turn, green until you look. The one exception
+is work left running in the background, which the status does not
+separate from the agent's own: copilot reports `working` while a shell
+it started runs on after its turn, and claude's hooks say what commands
+it left running while it reports `done`. So with `1 background /tasks`
+on copilot's screen and no work drawn, or commands listed on claude's
+`Stop`, the light is cyan as above. Copilot has a few seconds after it
+reports work to draw it before its screen is read for this. The status
+is kept with the screen, so it lasts across a restart of nerdr.
+
 Clear screen evidence can override hooks through the manifests'
 `visible_*` rules. A visible dialog means the agent needs input. A question absent
 for two seconds is treated as answered or dismissed. After an interrupted

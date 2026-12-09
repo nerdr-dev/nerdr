@@ -106,6 +106,9 @@ type Agent struct {
 	// hooks do not say (see detect.BackgroundProcesses). Like
 	// Hook.Processes, it makes the light StBackground.
 	ScreenProcesses int
+	// Program is the state the agent last reported with OSC 7501, which
+	// rules its light while it has one; see programState.
+	Program ProgramStatus `json:"-"`
 
 	// AwaitWork is set when a queued message has been sent, until the
 	// agent is seen working on it (or SentAt is long past), so the next

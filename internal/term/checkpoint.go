@@ -24,7 +24,8 @@ const (
 	checkpointEngine = "x/vt"
 	// CheckpointVersion is the version of the block around the engine's
 	// state: what Screen keeps of its own. A change to it must change this.
-	CheckpointVersion = 1
+	// Version 1 had no program status.
+	CheckpointVersion = 2
 )
 
 // ErrCheckpointBusy is returned by Checkpoint while the program is inside
@@ -65,6 +66,7 @@ func (s *Screen) checkpointLocked() ([]byte, error) {
 
 	b = appendStr(b, s.title)
 	b = appendStr(b, s.progress)
+	b = appendStr(b, s.status)
 	var mouse []int
 	for m, on := range s.mouseOn {
 		if on {
@@ -110,13 +112,18 @@ func (s *Screen) restore(b []byte) error {
 		return errors.New("term: not a screen checkpoint")
 	}
 	r.b = r.b[len(checkpointMagic):]
-	if v := r.uvarint(); r.err == nil && v != CheckpointVersion {
-		return fmt.Errorf("term: checkpoint version %d, want %d", v, CheckpointVersion)
+	version := r.uvarint()
+	if r.err == nil && version != CheckpointVersion && version != 1 {
+		return fmt.Errorf("term: checkpoint version %d, want %d", version, CheckpointVersion)
 	}
 	if eng, v := r.str(), r.uvarint(); r.err == nil && (eng != checkpointEngine || v != vt.CheckpointVersion) {
 		return fmt.Errorf("term: checkpoint of %s %d, want %s %d", eng, v, checkpointEngine, vt.CheckpointVersion)
 	}
 	title, progress := r.str(), r.str()
+	status := ""
+	if version >= 2 {
+		status = r.str()
+	}
 	mouseOn := map[ansi.DECMode]bool{}
 	for range r.count(len(mouseModes)) {
 		m := ansi.DECMode(r.uvarint())
@@ -150,7 +157,7 @@ func (s *Screen) restore(b []byte) error {
 	if err := s.emu.Restore(r.b); err != nil {
 		return err
 	}
-	s.title, s.progress = title, progress
+	s.title, s.progress, s.status = title, progress, status
 	s.mouseOn = mouseOn
 	s.cursorOn, s.appCursor, s.bracketedPaste, s.focusEvents, s.mouseSgr = flags[0], flags[1], flags[2], flags[3], flags[4]
 	s.incomplete = flags[5]

@@ -51,6 +51,10 @@ type Input struct {
 	Title string
 	// Progress is the last OSC 9;4 progress report, without the leading "9;".
 	Progress string
+	// Status is the state the agent last reported with OSC 7501 (working,
+	// blocked, idle, done or error), or "" when it has not, or has
+	// cleared it.
+	Status string
 }
 
 // FallbackRule is the rule of a Result no rule matched.

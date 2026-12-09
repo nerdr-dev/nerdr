@@ -17,6 +17,9 @@ type ScreenReading struct {
 	Res  detect.Result
 	// Processes is what detect.BackgroundProcesses reads on the screen.
 	Processes int
+	// Status is the state the agent last reported with OSC 7501, "" for
+	// none: see detect.Input.
+	Status string
 }
 
 // ReadScreen is what the agent's screen says by its manifest. The
@@ -28,7 +31,7 @@ func (a *Agent) ReadScreen() detect.Result {
 		return r.Res
 	}
 	res := detect.For(id).Classify(in)
-	a.Reading = ScreenReading{pane: a.Pane, id: id, gen: gen, Res: res, Processes: detect.BackgroundProcesses(id, in)}
+	a.Reading = ScreenReading{pane: a.Pane, id: id, gen: gen, Res: res, Processes: detect.BackgroundProcesses(id, in), Status: in.Status}
 	return res
 }
 
@@ -98,9 +101,24 @@ func (a *Agent) Classify(visible bool, now time.Time) {
 	}
 	var res detect.Result
 	hooked := a.Hook.Source != ""
+	a.ReadScreen()
+	if st := a.Reading.Status; st != a.Program.State {
+		a.Program = ProgramStatus{State: st, At: now}
+	}
+	reported, ok := a.Program.Detect()
 	// Work just reported: the screen may not show it yet.
-	fresh := hooked && a.Hook.State == detect.Working && now.Sub(a.Hook.At) < InterruptQuiet
-	if hooked {
+	fresh := hooked && a.Hook.State == detect.Working && now.Sub(a.Hook.At) < InterruptQuiet ||
+		ok && reported == detect.Working && now.Sub(a.Program.At) < InterruptQuiet
+	if ok {
+		res.State = a.programState(reported)
+		a.Why = fmt.Sprintf("program status %s %s ago", a.Program.State, now.Sub(a.Program.At).Round(time.Second))
+		if hooked {
+			a.Why += fmt.Sprintf(", hook %v", a.Hook.State)
+		}
+		if res.State == detect.Idle && a.Raw != detect.Idle {
+			a.IdleSince = now.Add(-IdleAnyway)
+		}
+	} else if hooked {
 		res.State = a.HookState(now)
 		r := a.Reading.Res
 		a.Why = fmt.Sprintf("hook %v %s ago, screen %v by %s, quiet %s", a.Hook.State,
@@ -175,6 +193,46 @@ func (a *Agent) Classify(visible bool, now time.Time) {
 	default:
 		a.SetStatus(StUnknown)
 	}
+}
+
+// ProgramStatus is what the agent last said of itself with OSC 7501, the
+// program status protocol, and when it said so; see term/status.go.
+type ProgramStatus struct {
+	State string // working, blocked, idle, done or error; "" for none
+	At    time.Time
+}
+
+// Detect is the state the status stands for, and whether there is one.
+func (p ProgramStatus) Detect() (detect.State, bool) {
+	switch p.State {
+	case "working":
+		return detect.Working, true
+	case "blocked":
+		return detect.Blocked, true
+	case "idle", "done", "error":
+		return detect.Idle, true
+	}
+	return detect.Unknown, false
+}
+
+// programState is the state of an agent that reports it with OSC 7501, as
+// copilot does unasked, and claude once asked, from reported. The agent
+// knows what it is doing better than its screen or its hooks can say, so
+// both are left out, as herdr does — but for what its hooks say it left
+// running in the background, which the status leaves out: claude's turn
+// over with commands it started still running is the background's, not
+// done; its work reported since, after the hook, is its own again.
+func (a *Agent) programState(reported detect.State) detect.State {
+	if a.Hook.Source == "" || a.Hook.Processes == 0 {
+		return reported
+	}
+	switch {
+	case reported == detect.Working && a.Program.At.After(a.Hook.At):
+		a.Hook.Processes, a.Hook.Background = 0, false
+	case reported == detect.Idle && a.Hook.State == detect.Working:
+		return detect.Working
+	}
+	return reported
 }
 
 // screenProcesses is how many commands the agent's screen shows it left
