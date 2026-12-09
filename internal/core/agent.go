@@ -101,6 +101,11 @@ type Agent struct {
 	// Reading is the last reading of the agent's screen, kept while the
 	// screen is the same; see ReadScreen.
 	Reading ScreenReading `json:"-"`
+	// ScreenProcesses is how many commands the agent's screen shows it
+	// left running in the background, its turn over: copilot's, whose
+	// hooks do not say (see detect.BackgroundProcesses). Like
+	// Hook.Processes, it makes the light StBackground.
+	ScreenProcesses int
 
 	// AwaitWork is set when a queued message has been sent, until the
 	// agent is seen working on it (or SentAt is long past), so the next

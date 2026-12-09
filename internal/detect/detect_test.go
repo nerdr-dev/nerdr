@@ -431,3 +431,103 @@ func TestGoRegexTakesHerdrsRustSyntax(t *testing.T) {
 		t.Errorf("cursor's spinner: %+v", r)
 	}
 }
+
+// TestCopilotBackgroundProcesses: the footer of copilot 1.0.120 with its
+// turn over and a shell in the background (from a photo of one), and the
+// activity line of 1.0.98 waiting for its shells. Other agents, and
+// sessions in the background, are not counted.
+func TestCopilotBackgroundProcesses(t *testing.T) {
+	body := " ● Task complete\n   └ Lyset er gult.\n ~/develop/worktrees/w [b]     Session: 2063.38 AIC used\n ▌\n"
+	for _, c := range []struct {
+		kind, footer string
+		want         int
+	}{
+		{"copilot", " 1 background /tasks · ← open sidebar · Autopilot · Allow All · /… · ctrl+y view/edit plan", 1},
+		{"copilot", " 12 background /tasks · Autopilot", 12},
+		{"copilot", " ● Waiting for background shells · 609 B ctrl+c interrupt", 1},
+		{"copilot", " 2 background /sessions · Autopilot", 0},
+		// Wrapped in a narrow pane.
+		{"copilot", " 1 background /tasks ·\n Autopilot", 1},
+		{"copilot", " ● Waiting for background shells · 609 B\n ctrl+c interrupt", 1},
+		{"copilot", " 1 background /tasks · ← open\n sidebar · Autopilot · Allow\n All · /… · ctrl+y\n view/edit plan", 1},
+		{"copilot", " 3 background\n /tasks · Autopilot", 3},
+		{"copilot", " ← open sidebar · Autopilot", 0},
+		{"claude", " 1 background /tasks", 0},
+	} {
+		if got := BackgroundProcesses(c.kind, Input{Screen: body + c.footer}); got != c.want {
+			t.Errorf("%s %q: %d, want %d", c.kind, c.footer, got, c.want)
+		}
+	}
+	// An answer, or the prompt typed in, quoting the footer right above
+	// it, is not it; nor is the count anywhere but at its head.
+	for _, screen := range []string{
+		" ● You will see 1 background /tasks here\n ← open sidebar · Autopilot",
+		" ▌ 1 background /tasks\n ← open sidebar · Autopilot",
+		" ● started\n Autopilot · 1 background /tasks",
+	} {
+		if got := BackgroundProcesses("copilot", Input{Screen: screen}); got != 0 {
+			t.Errorf("%q: %d", screen, got)
+		}
+	}
+}
+
+// TestUnverbose: a pattern in Rust's verbose mode, as herdr's copilot
+// manifest of 2026.12.05.2 has them, written for Go, which has none.
+func TestUnverbose(t *testing.T) {
+	for in, want := range map[string]string{
+		"(?imx)a b # c d\n [ x]\\ y\n": `(?im)ab[x]\x20y`,
+		// A # in a class starts a comment too; the class goes on below.
+		"(?x)[a # b]\n c]": `[ac]`,
+		"(?x)[^] \\#]":     `[^]\#]`,
+		"(?x) a \\# b":     `a\#b`,
+		"(?i) a b":         "(?i) a b",
+		"a b":              "a b",
+	} {
+		if got := unverbose(in); got != want {
+			t.Errorf("unverbose(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+// TestCopilotFootersFromHerdr covers the rules taken from herdr's copilot
+// manifest of 2026.12.05.2: hints wrapped in a narrow pane, over a box's
+// sides, and a mode before the line. The screens are made up from the
+// rules, not captured.
+func TestCopilotFootersFromHerdr(t *testing.T) {
+	m := For("copilot")
+	for _, c := range []struct {
+		name, screen string
+		want         State
+	}{
+		{"enter wrapped", " ❯ 1. Yes\n ↑/↓ navigate · enter\n select · esc cancel\n", Blocked},
+		{"select wrapped mid-word", " ❯ 1. Yes\n ↑/↓ navigate · enter sel\nect · esc cancel\n", Blocked},
+		{"wrapped after to", " ❯ 1. Yes\n ↑/↓ navigate · enter to\n select · esc cancel\n", Blocked},
+		{"wrapped after to, bordered", "│ ↑/↓ navigate · enter to │\n│ select · esc to   │\n│ cancel            │\n", Blocked},
+		{"esc first", " ❯ 1. Yes\n esc to cancel · enter to confirm\n", Blocked},
+		{"bordered rows", "│ ❯ 1. Yes                        │\n│ ↑/↓ to navigate · enter to select │\n│ esc to cancel                    │\n", Blocked},
+		{"interrupt wrapped", " ● started\n ◉ Working\n ctrl+c interrupt\n", Working},
+		{"interrupt wrapped after the bytes", " ● started\n ◎ Running bash · 1m 07s\n · 2.6 KiB ctrl+c interrupt\n", Working},
+		{"agents after a mode", " ● started\n autopilot · ◎ Waiting for background agents · 207 B\n", Working},
+		{"shells after a mode", " ● started\n autopilot · ● Waiting for background shells · 609 B ctrl+c interrupt\n", Idle},
+	} {
+		if r := m.Classify(Input{Screen: c.screen}); r.State != c.want {
+			t.Errorf("%s: got %v (%s), want %v", c.name, r.State, r.Rule, c.want)
+		}
+	}
+	// An answer quoting the whole footer, above the prompt, asks nothing.
+	idle := "   ↑/↓ navigate · enter select · esc cancel\n\n" +
+		" ~/w [b]                                Session: 0.13 AIC used\n" +
+		"╻▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄\n┃\n╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀\n" +
+		" ← open sidebar · Autopilot\n"
+	if r := m.Classify(Input{Screen: idle}); r.State == Blocked {
+		t.Errorf("the footer quoted above the prompt: blocked (%s)", r.Rule)
+	}
+	// Both hints apart in an answer ask nothing (the one to cancel reads
+	// as work, by a rule of its own).
+	if r := m.Classify(Input{Screen: " ● Press enter to select a file.\n ● Later, esc to cancel it.\n"}); r.State == Blocked {
+		t.Errorf("hints apart in an answer: blocked (%s)", r.Rule)
+	}
+	if got := BackgroundProcesses("copilot", Input{Screen: " ● started\n autopilot · ● Waiting for background shells · 609 B"}); got != 1 {
+		t.Errorf("shells after a mode: %d processes", got)
+	}
+}

@@ -137,3 +137,56 @@ func TestStartupPromptCountsAsTaskAndResetsOnRestart(t *testing.T) {
 		t.Fatal("new process inherited task/completion state")
 	}
 }
+
+// TestCopilotTurnOverWithShellsInTheBackground: copilot 1.0.120, its turn
+// over with a shell it started in the background, shows "1 background
+// /tasks" at the head of its footer, and its hooks say nothing of it: its
+// Stop may come, or (in autopilot) not, while what the shell prints keeps
+// the screen from going still. The light is the background's, not work's,
+// until the shell is over.
+func TestCopilotTurnOverWithShellsInTheBackground(t *testing.T) {
+	a := silent(t)
+	a.Agent = agents.Copilot
+	a.Tasked, a.Worked, a.Begun = true, true, true
+	draw := func(footer string) {
+		a.Pane.Feed([]byte("\x1b[2J\x1b[H ● Task complete\r\n\r\n ~/w [b]\r\n ▌\r\n " + footer))
+	}
+	now := time.Now()
+	for _, c := range []struct {
+		name   string
+		hook   HookAuthority
+		footer string
+		want   Status
+		n      int
+	}{
+		{"stop came", HookAuthority{Source: "s", State: detect.Idle, At: now.Add(-time.Minute)}, "1 background /tasks · Autopilot", StBackground, 1},
+		{"no stop", HookAuthority{Source: "s", State: detect.Working, At: now.Add(-time.Minute)}, "2 background /tasks · Autopilot", StBackground, 2},
+		{"copilot 1.0.98", HookAuthority{Source: "s", State: detect.Working, At: now.Add(-time.Minute)}, "● Waiting for background shells · 609 B", StBackground, 1},
+		{"work just reported", HookAuthority{Source: "s", State: detect.Working, At: now}, "1 background /tasks · Autopilot", StWorking, 0},
+		{"subagents going", HookAuthority{Source: "s", State: detect.Working, At: now.Add(-time.Minute), Background: true}, "1 background /tasks · Autopilot", StWorking, 0},
+		{"at work on the screen", HookAuthority{Source: "s", State: detect.Working, At: now.Add(-time.Minute)}, "◉ Working ctrl+c interrupt", StWorking, 0},
+		{"no hook", HookAuthority{}, "1 background /tasks · Autopilot", StBackground, 1},
+		{"shell over", HookAuthority{Source: "s", State: detect.Idle, At: now.Add(-time.Minute)}, "Autopilot", StDone, 0},
+	} {
+		a.Hook = c.hook
+		draw(c.footer)
+		if a.Classify(false, now); a.Light != c.want || a.ScreenProcesses != c.n {
+			t.Errorf("%s: %s with %d processes (%s), want %s with %d", c.name, a.Light.Label(), a.ScreenProcesses, a.Why, c.want.Label(), c.n)
+		}
+	}
+
+	// Work reported on a screen already still for longer than an
+	// interrupted turn's: it is not taken as interrupted at once, nor as
+	// the background, nor the agent as at its prompt for the queue, check
+	// after check, until copilot has had the time to draw it.
+	draw("1 background /tasks · Autopilot")
+	time.Sleep(InterruptQuiet + 100*time.Millisecond)
+	now = time.Now()
+	a.Hook = HookAuthority{Source: "s", State: detect.Working, At: now}
+	for _, at := range []time.Time{now, now.Add(StaleIdle), now.Add(InterruptQuiet - time.Second)} {
+		if a.Classify(false, at); a.Light != StWorking || a.ScreenProcesses != 0 || a.AtPrompt() {
+			t.Errorf("fresh work on a still screen, %s on: %s with %d processes, at prompt %v (%s)",
+				at.Sub(now), a.Light.Label(), a.ScreenProcesses, a.AtPrompt(), a.Why)
+		}
+	}
+}

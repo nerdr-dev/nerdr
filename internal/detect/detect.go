@@ -335,8 +335,10 @@ func compile(g gate) (compiledGate, error) {
 // goRegex turns the bits of Rust's regex syntax herdr's manifests use and
 // Go's lacks into Go's: \u2800 and \u{2800} into \x{2800}, and the
 // Alphabetic property into letters (\p{L}, which leaves out the few
-// letter-like marks and numerals Alphabetic also has).
+// letter-like marks and numerals Alphabetic also has). A pattern in
+// verbose mode, (?x), which Go has not, loses its spaces and comments.
 func goRegex(p string) string {
+	p = unverbose(p)
 	if !strings.Contains(p, `\u`) && !strings.Contains(p, "Alphabetic}") {
 		return p
 	}
@@ -362,6 +364,59 @@ func goRegex(p string) string {
 			// the character after it is not read as the start of one.
 			b.WriteString(p[i : i+2])
 			i++
+		}
+	}
+	return b.String()
+}
+
+// leadingFlags is the group of flags a pattern starts with, as herdr's do.
+var leadingFlags = regexp.MustCompile(`^\(\?([a-zA-Z]*)\)`)
+
+// unverbose writes a pattern that starts in Rust's verbose mode, (?x), as
+// one without: whitespace is left out, and so is a # and the rest of its
+// line, in a class too, as Rust does; an escaped space is a space.
+func unverbose(p string) string {
+	m := leadingFlags.FindStringSubmatchIndex(p)
+	if m == nil || !strings.Contains(p[m[2]:m[3]], "x") {
+		return p
+	}
+	var b strings.Builder
+	if flags := strings.ReplaceAll(p[m[2]:m[3]], "x", ""); flags != "" {
+		b.WriteString("(?" + flags + ")")
+	}
+	inClass := false
+	for i := m[1]; i < len(p); i++ {
+		c := p[i]
+		switch {
+		case c == '\\' && i+1 < len(p):
+			if p[i+1] == ' ' {
+				b.WriteString(`\x20`)
+			} else {
+				b.WriteString(p[i : i+2])
+			}
+			i++
+		case c == ' ' || c == '\t' || c == '\n' || c == '\r':
+		case c == '#':
+			for i+1 < len(p) && p[i+1] != '\n' {
+				i++
+			}
+		case c == '[' && !inClass:
+			inClass = true
+			b.WriteByte(c)
+			// A ] first in the class, after a ^ or not, is one of it.
+			if i+1 < len(p) && p[i+1] == '^' {
+				b.WriteByte('^')
+				i++
+			}
+			if i+1 < len(p) && p[i+1] == ']' {
+				b.WriteByte(']')
+				i++
+			}
+		case c == ']' && inClass:
+			inClass = false
+			b.WriteByte(c)
+		default:
+			b.WriteByte(c)
 		}
 	}
 	return b.String()

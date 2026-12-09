@@ -188,6 +188,11 @@ events, apart from its permission prompts. `SubagentStart` and
 `SubagentStop` keep count of the subagents going, as for claude: copilot
 too prompts the agent with the news once the subagent is done. Esc ends
 a turn, or dismisses a permission prompt, without any hook; see below.
+Copilot's hooks say nothing of the shells it leaves running in the
+background, so nerdr reads them off its screen: once its turn is over,
+with `1 background /tasks` at the head of its footer, its light turns
+cyan and the line above the agent says how many are running, as for
+claude, until they are over.
 To keep your own edits to the plugin, remove the marked sentence from
 its description in `.plugin/plugin.json`. With `install = "off"` copilot is read from the screen.
 

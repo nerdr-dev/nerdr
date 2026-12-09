@@ -214,12 +214,15 @@ func (m *Model) taskLines(t *core.Tab, w, h int) []string {
 
 // backgroundLine says what agent t left running in the background, or "" for
 // nothing. An agent at work again does not say: claude tells nerdr of what is
-// running only as a turn ends.
+// running only as a turn ends, copilot shows it only then.
 func backgroundLine(t *core.Tab) string {
-	if t.Light != core.StBackground || t.Hook.Processes == 0 {
+	n := t.Hook.Processes
+	if n == 0 {
+		n = t.ScreenProcesses
+	}
+	if t.Light != core.StBackground || n == 0 {
 		return ""
 	}
-	n := t.Hook.Processes
 	if n == 1 {
 		return "1 process running in the background"
 	}

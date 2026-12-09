@@ -15,6 +15,8 @@ type ScreenReading struct {
 	id   string
 	gen  uint64
 	Res  detect.Result
+	// Processes is what detect.BackgroundProcesses reads on the screen.
+	Processes int
 }
 
 // ReadScreen is what the agent's screen says by its manifest. The
@@ -26,7 +28,7 @@ func (a *Agent) ReadScreen() detect.Result {
 		return r.Res
 	}
 	res := detect.For(id).Classify(in)
-	a.Reading = ScreenReading{pane: a.Pane, id: id, gen: gen, Res: res}
+	a.Reading = ScreenReading{pane: a.Pane, id: id, gen: gen, Res: res, Processes: detect.BackgroundProcesses(id, in)}
 	return res
 }
 
@@ -96,6 +98,8 @@ func (a *Agent) Classify(visible bool, now time.Time) {
 	}
 	var res detect.Result
 	hooked := a.Hook.Source != ""
+	// Work just reported: the screen may not show it yet.
+	fresh := hooked && a.Hook.State == detect.Working && now.Sub(a.Hook.At) < InterruptQuiet
 	if hooked {
 		res.State = a.HookState(now)
 		r := a.Reading.Res
@@ -123,6 +127,10 @@ func (a *Agent) Classify(visible bool, now time.Time) {
 			a.IdleSince = now
 		}
 	}
+	a.ScreenProcesses = a.screenProcesses(hooked, fresh)
+	if a.ScreenProcesses > 0 && res.State != detect.Blocked {
+		res.State = detect.Working
+	}
 	if a.AwaitWork || a.Pane.Inputs() > 0 {
 		a.Tasked = true
 	}
@@ -135,7 +143,7 @@ func (a *Agent) Classify(visible bool, now time.Time) {
 			a.Worked = true
 		}
 		a.Begun = true
-		if hooked && a.Hook.Processes > 0 {
+		if hooked && a.Hook.Processes > 0 || a.ScreenProcesses > 0 {
 			// The turn is over, and only what it left running goes on:
 			// that is not the agent taking up a message sent from the
 			// queue, nor a reason to carry on with a queue a stall paused.
@@ -169,6 +177,25 @@ func (a *Agent) Classify(visible bool, now time.Time) {
 	}
 }
 
+// screenProcesses is how many commands the agent's screen shows it left
+// running in the background once its turn is over, or 0. Copilot's hooks
+// do not say: its Stop can come with them running, or not come at all
+// (in autopilot), while what they print keeps the screen from going
+// still. The count is believed only on a screen that shows no work and
+// no question of the agent's own, and not while its hooks have just said
+// it works (fresh), nor while it waits on subagents, which are work.
+func (a *Agent) screenProcesses(hooked, fresh bool) int {
+	r := a.ReadScreen()
+	n := a.Reading.Processes
+	if n == 0 || r.State != detect.Idle {
+		return 0
+	}
+	if fresh || hooked && a.Hook.Background {
+		return 0
+	}
+	return n
+}
+
 // HookState is the state of an agent whose integration reports it. The
 // report needs no debounce, and says when a turn is over, which the screen
 // cannot always tell from a pause between steps. But some changes come
@@ -180,7 +207,9 @@ func (a *Agent) Classify(visible bool, now time.Time) {
 //   - a question reported but gone from the screen has been answered, and
 //     the tool runs with no hook until it is done, or dismissed with esc,
 //     which ends the turn with no Stop;
-//   - work reported, but the screen still and at the prompt: interrupted —
+//   - work reported, but the screen still and at the prompt, since well
+//     after the report too (one still from before it has yet to draw the
+//     work): interrupted —
 //     unless the turn is over and the agent waits on subagents in the
 //     background, as the screen does not show;
 //   - the turn reported over, but the screen at work: the agent has taken
@@ -205,7 +234,7 @@ func (a *Agent) HookState(now time.Time) detect.State {
 	case state == detect.Blocked && now.Sub(a.Hook.At) >= StaleBlocked:
 		a.Hook.State = s.State
 		return s.State
-	case state == detect.Working && s.State == detect.Idle && a.Pane.Quiet() >= InterruptQuiet && !a.Hook.Background:
+	case state == detect.Working && s.State == detect.Idle && a.Pane.Quiet() >= InterruptQuiet && now.Sub(a.Hook.At) >= InterruptQuiet && !a.Hook.Background:
 		a.Hook.State = detect.Idle
 		return detect.Idle
 	case state == detect.Working && a.Hook.Processes > 0 && s.State == detect.Working && now.Sub(a.Hook.At) >= StaleIdle:
