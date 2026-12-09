@@ -18,8 +18,9 @@ type ScreenReading struct {
 	// Processes is what detect.BackgroundProcesses reads on the screen.
 	Processes int
 	// Status is the state the agent last reported with OSC 7501, "" for
-	// none: see detect.Input.
-	Status string
+	// none, and when it did: see detect.Input.
+	Status   string
+	StatusAt time.Time
 }
 
 // ReadScreen is what the agent's screen says by its manifest. The
@@ -31,7 +32,7 @@ func (a *Agent) ReadScreen() detect.Result {
 		return r.Res
 	}
 	res := detect.For(id).Classify(in)
-	a.Reading = ScreenReading{pane: a.Pane, id: id, gen: gen, Res: res, Processes: detect.BackgroundProcesses(id, in), Status: in.Status}
+	a.Reading = ScreenReading{pane: a.Pane, id: id, gen: gen, Res: res, Processes: detect.BackgroundProcesses(id, in), Status: in.Status, StatusAt: in.StatusAt}
 	return res
 }
 
@@ -103,15 +104,16 @@ func (a *Agent) Classify(visible bool, now time.Time) {
 	hooked := a.Hook.Source != ""
 	a.ReadScreen()
 	if st := a.Reading.Status; st != a.Program.State {
-		a.Program = ProgramStatus{State: st, At: now}
+		a.Program.State, a.Program.Since = st, now
 	}
+	a.Program.At = a.Reading.StatusAt
 	reported, ok := a.Program.Detect()
 	// Work just reported: the screen may not show it yet.
 	fresh := hooked && a.Hook.State == detect.Working && now.Sub(a.Hook.At) < InterruptQuiet ||
-		ok && reported == detect.Working && now.Sub(a.Program.At) < InterruptQuiet
+		ok && reported == detect.Working && now.Sub(a.Program.Since) < InterruptQuiet
 	if ok {
 		res.State = a.programState(reported)
-		a.Why = fmt.Sprintf("program status %s %s ago", a.Program.State, now.Sub(a.Program.At).Round(time.Second))
+		a.Why = fmt.Sprintf("program status %s since %s ago", a.Program.State, now.Sub(a.Program.Since).Round(time.Second))
 		if hooked {
 			a.Why += fmt.Sprintf(", hook %v", a.Hook.State)
 		}
@@ -199,7 +201,11 @@ func (a *Agent) Classify(visible bool, now time.Time) {
 // program status protocol, and when it said so; see term/status.go.
 type ProgramStatus struct {
 	State string // working, blocked, idle, done or error; "" for none
-	At    time.Time
+	// At is when the agent last reported it, the same again or not, as
+	// the terminal took it: zero when not known, as after a restart.
+	At time.Time
+	// Since is when the state was first seen to be what it is.
+	Since time.Time
 }
 
 // Detect is the state the status stands for, and whether there is one.
@@ -219,17 +225,18 @@ func (p ProgramStatus) Detect() (detect.State, bool) {
 // copilot does unasked, and claude once asked, from reported. The agent
 // knows what it is doing better than its screen or its hooks can say, so
 // both are left out, as herdr does — but for what its hooks say it left
-// running in the background, which the status leaves out: claude's turn
-// over with commands it started still running is the background's, not
-// done; its work reported since, after the hook, is its own again.
+// going in the background, which the status may not count: claude's turn
+// over with subagents, or commands it started, still running is not done
+// (with commands alone, it is the background's). Work it reports after
+// the hook, as the terminal took the report, is its own again.
 func (a *Agent) programState(reported detect.State) detect.State {
-	if a.Hook.Source == "" || a.Hook.Processes == 0 {
+	if a.Hook.Source == "" || a.Hook.State != detect.Working || a.Hook.Processes == 0 && !a.Hook.Background {
 		return reported
 	}
 	switch {
 	case reported == detect.Working && a.Program.At.After(a.Hook.At):
 		a.Hook.Processes, a.Hook.Background = 0, false
-	case reported == detect.Idle && a.Hook.State == detect.Working:
+	case reported == detect.Idle:
 		return detect.Working
 	}
 	return reported

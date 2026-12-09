@@ -31,6 +31,9 @@ type Screen struct {
 	// status is the state the program last reported with OSC 7501, ""
 	// for none; see status.go.
 	status string
+	// statusAt is when the program last reported its status, the same
+	// again or not; zero for one put back from a checkpoint.
+	statusAt time.Time
 	// copied is what the program last put on the clipboard with OSC 52,
 	// until the app takes it; see TakeCopied.
 	copied   string
@@ -134,7 +137,11 @@ func (s *Screen) FeedAnswered(b []byte) {
 func (s *Screen) feed(b []byte) {
 	s.oscOut = s.osc.write(s.oscOut[:0], b, func(t string) { s.title = t })
 	s.write(s.oscOut)
-	s.osc.queries = s.osc.queries[:0]
+	if s.osc.state != oscEsc {
+		// The emulator has come to every query recorded; one ended with
+		// an ESC still held back comes to it with the next output.
+		s.osc.queries = s.osc.queries[:0]
+	}
 	s.fed += int64(len(b))
 	s.drawGen++
 	s.gen++
@@ -321,7 +328,7 @@ func (s *Screen) snapshot() detect.Input {
 			b.WriteByte('\n')
 		}
 	}
-	return detect.Input{Screen: b.String(), Title: s.title, Progress: s.progress, Status: s.status}
+	return detect.Input{Screen: b.String(), Title: s.title, Progress: s.progress, Status: s.status, StatusAt: s.statusAt}
 }
 
 // Quiet reports how long it has been since the program last drew anything.

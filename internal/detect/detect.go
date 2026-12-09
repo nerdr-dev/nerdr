@@ -17,6 +17,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/BurntSushi/toml"
 )
@@ -55,6 +56,9 @@ type Input struct {
 	// blocked, idle, done or error), or "" when it has not, or has
 	// cleared it.
 	Status string
+	// StatusAt is when the agent last reported it, the same again or not;
+	// zero when not known.
+	StatusAt time.Time
 }
 
 // FallbackRule is the rule of a Result no rule matched.

@@ -59,6 +59,28 @@ func TestScreenAnswersProgramStatusQuery(t *testing.T) {
 	if got := next(); got != reply+"\x1b\\" {
 		t.Fatalf("after one read again: %q", got)
 	}
+	// The ESC of one's ST at the end of the output, the \ with the next
+	// and another ended with BEL: each ends as its query.
+	s.Feed([]byte("\x1b]7501;?\x1b"))
+	s.Feed([]byte("\\\x1b]7501;?\x07"))
+	if got := next(); got != reply+"\x1b\\" {
+		t.Fatalf("the first, its ST cut: %q", got)
+	}
+	if got := next(); got != reply+"\x07" {
+		t.Fatalf("the second, after it: %q", got)
+	}
+	// The 8-bit OSC too, but not a 0x9D inside a character, as in Ý.
+	s.Feed([]byte("\x9d7501;?\x07\x1b]7501;?\x1b\\"))
+	if got := next(); got != reply+"\x07" {
+		t.Fatalf("8-bit, ended with BEL: %q", got)
+	}
+	if got := next(); got != reply+"\x1b\\" {
+		t.Fatalf("7-bit after it: %q", got)
+	}
+	s.Feed([]byte("\x1b[2J\x1b[HÝ\x9d7501;state=idle\x07"))
+	if got := s.Snapshot(); got.Status != "idle" || !strings.HasPrefix(got.Screen, "Ý") {
+		t.Fatalf("after Ý: status %q, screen %q", got.Status, got.Screen)
+	}
 	// A query cancelled with CAN is not answered, nor does it throw the
 	// next one's ending off.
 	s.Feed([]byte("\x1b]7501;?\x18\x1b]7501;?\x07"))
