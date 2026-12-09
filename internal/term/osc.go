@@ -21,6 +21,11 @@ type oscFilter struct {
 	buf     []byte // the OSC held back, from its ESC ]
 	pending int    // continuation bytes the UTF-8 character in it still needs
 	split   bool   // whether a 0x9C is inside a character in it
+	// queries has an entry for each OSC 7501 query (statusQuery) ended in
+	// what write last gave out, in order: whether it ended with BEL, which
+	// the reply ends with too, or with ST. The handler of the emulator's
+	// OSC 7501 takes them as it comes to the queries; see Screen.feed.
+	queries []bool
 }
 
 const (
@@ -104,6 +109,10 @@ func (f *oscFilter) write(out, in []byte, title func(string)) []byte {
 // end is the OSC held back, ended by term (none for an ESC, which the
 // caller passes on itself), onto out.
 func (f *oscFilter) end(out, term []byte, title func(string)) []byte {
+	// CAN and SUB end an OSC without carrying it out.
+	if string(f.buf) == "\x1b]"+statusQuery && (len(term) == 0 || term[0] == 0x07 || term[0] == 0x9c) {
+		f.queries = append(f.queries, len(term) == 1 && term[0] == 0x07)
+	}
 	if !f.split {
 		out = append(out, f.buf...)
 		return append(out, term...)

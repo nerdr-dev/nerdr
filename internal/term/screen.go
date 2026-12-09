@@ -28,6 +28,9 @@ type Screen struct {
 	oscOut   []byte
 	title    string
 	progress string
+	// status is the state the program last reported with OSC 7501, ""
+	// for none; see status.go.
+	status string
 	// copied is what the program last put on the clipboard with OSC 52,
 	// until the app takes it; see TakeCopied.
 	copied   string
@@ -93,6 +96,7 @@ func NewScreen(w, h int) *Screen {
 		}
 		return true
 	})
+	s.emu.RegisterOscHandler(7501, s.onStatus)
 	// OSC 52 sets the clipboard: a program that takes the mouse, as Copilot
 	// does, copies what is chosen in it this way, which the emulator would
 	// drop. A query for what is on the clipboard is never answered.
@@ -130,6 +134,7 @@ func (s *Screen) FeedAnswered(b []byte) {
 func (s *Screen) feed(b []byte) {
 	s.oscOut = s.osc.write(s.oscOut[:0], b, func(t string) { s.title = t })
 	s.write(s.oscOut)
+	s.osc.queries = s.osc.queries[:0]
 	s.fed += int64(len(b))
 	s.drawGen++
 	s.gen++
@@ -316,7 +321,7 @@ func (s *Screen) snapshot() detect.Input {
 			b.WriteByte('\n')
 		}
 	}
-	return detect.Input{Screen: b.String(), Title: s.title, Progress: s.progress}
+	return detect.Input{Screen: b.String(), Title: s.title, Progress: s.progress, Status: s.status}
 }
 
 // Quiet reports how long it has been since the program last drew anything.
