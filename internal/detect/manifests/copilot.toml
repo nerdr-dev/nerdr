@@ -1,40 +1,41 @@
 id = "copilot"
-version = "2026.11.18.1"
+version = "2026.12.09.1"
 min_engine_version = 1
-updated_at = "2026-08-29T00:00:00Z"
+updated_at = "2026-12-09T00:00:00Z"
 aliases = ["github-copilot", "ghcs"]
 
 [[rules]]
 id = "selection_blocker"
 state = "blocked"
 priority = 300
-region = "whole_recent"
-visible_blocker = true
-all = [
-  { any = [
-    { contains = ["esc to cancel"] },
-    { contains = ["esc cancel"] },
-  ] },
-  { any = [
-    { contains = ["enter to select"] },
-    { contains = ["enter to confirm"] },
-    { contains = ["enter to submit"] },
-    { contains = ["enter accept"] },
-  ] },
-]
-
-# Copilot 1.0.109 asks with "enter select · esc cancel", without the "to".
-# Read at the bottom only: on the whole screen a conversation quoting the
-# hint would be read as asking.
-[[rules]]
-id = "selection_blocker_enter_select"
-state = "blocked"
-priority = 290
 region = "bottom_non_empty_lines(4)"
 visible_blocker = true
-all = [
-  { contains = ["esc cancel"] },
-  { contains = ["enter select"] },
+# From herdr's manifest of 2026.12.05.2: the enter and esc hints paired on
+# one footer, either way round, also wrapped in a narrow pane (in the
+# middle of a word, too), over a box's side and onto the next bordered
+# row, and with "to" or without, as copilot 1.0.109 asks: "enter select ·
+# esc cancel". A conversation quoting one hint, or both apart, is not it.
+# Unlike herdr's, a hint may also wrap after its "to".
+# Unlike herdr's, read in the bottom 4 rows, where the dialog's footer is,
+# not the whole screen: an answer quoting the footer above the prompt is
+# not a question.
+any = [
+  { regex = ['''
+(?imx)^[\x20\t│║|]*(?:[^│║|·•,\r\n]+[·•,|][\x20\t]*)*
+ \be\r?\n?n\r?\n?t\r?\n?e\r?\n?r (?:[\x20\t]+|[\x20\t]*\r?\n[\x20\t]*)(?:(?:to(?:[\x20\t]+|[\x20\t│║|]*\r?\n[\x20\t│║|]*))?s\r?\n?e\r?\n?l\r?\n?e\r?\n?c\r?\n?t|to(?:[\x20\t]+|[\x20\t│║|]*\r?\n[\x20\t│║|]*)(?:confirm|submit)|accept)\b
+ [\x20\t]*(?:[·•,|][^│║|·•,\r\n]+)*[\x20\t]*
+ (?:[·•,|][\x20\t]*|[\x20\t]+|[\x20\t│║|·•,]*\r?\n[\x20\t│║|·•,]*(?:[^│║|·•,\r\n]+[·•,|][\x20\t]*)*)
+ \be\r?\n?s\r?\n?c (?:[\x20\t]+|[\x20\t]*\r?\n[\x20\t]*)(?:to(?:[\x20\t]+|[\x20\t│║|]*\r?\n[\x20\t│║|]*))?c\r?\n?a\r?\n?n\r?\n?c\r?\n?e\r?\n?l\b
+ [\x20\t]*(?:[·•,│║|]|$)
+  '''] },
+  { regex = ['''
+(?imx)^[\x20\t│║|]*(?:[^│║|·•,\r\n]+[·•,|][\x20\t]*)*
+ \be\r?\n?s\r?\n?c (?:[\x20\t]+|[\x20\t]*\r?\n[\x20\t]*)(?:to(?:[\x20\t]+|[\x20\t│║|]*\r?\n[\x20\t│║|]*))?c\r?\n?a\r?\n?n\r?\n?c\r?\n?e\r?\n?l\b
+ [\x20\t]*(?:[·•,|][^│║|·•,\r\n]+)*[\x20\t]*
+ (?:[·•,|][\x20\t]*|[\x20\t]+|[\x20\t│║|·•,]*\r?\n[\x20\t│║|·•,]*(?:[^│║|·•,\r\n]+[·•,|][\x20\t]*)*)
+ \be\r?\n?n\r?\n?t\r?\n?e\r?\n?r (?:[\x20\t]+|[\x20\t]*\r?\n[\x20\t]*)(?:(?:to(?:[\x20\t]+|[\x20\t│║|]*\r?\n[\x20\t│║|]*))?s\r?\n?e\r?\n?l\r?\n?e\r?\n?c\r?\n?t|to(?:[\x20\t]+|[\x20\t│║|]*\r?\n[\x20\t│║|]*)(?:confirm|submit)|accept)\b
+ [\x20\t]*(?:[·•,│║|]|$)
+  '''] },
 ]
 
 [[rules]]
@@ -44,19 +45,28 @@ priority = 110
 region = "bottom_non_empty_lines(6)"
 visible_working = true
 # Its dot changes (◎, ●); copilot 1.0.98 shows ● while the screen is
-# otherwise still, for longer than an interrupted turn.
-line_regex = ['^\s*\S\s+Waiting for background agents(?:\s|·|$)']
+# otherwise still, for longer than an interrupted turn. As in herdr's
+# manifest of 2026.12.05.2, a mode may come before it ("autopilot · ").
+# Unlike herdr's, only the bottom 6 rows are read, not 14: in those an
+# answer of copilot's, its lines also starting with ●, quoting the line
+# would be read as it.
+line_regex = ['(?i)^\s*(?:[a-z][a-z0-9 -]{0,20}\s*·\s*)*[◎◉●○\u2801-\u28ff]\s+Waiting for background agents(?:\s|·|$)']
 
 # Copilot 1.0.107 and newer end the footer of a turn with "ctrl+c
-# interrupt", not "esc esc interrupt".
+# interrupt", not "esc esc interrupt". As in herdr's manifest of
+# 2026.12.05.2 (its working_interrupt_footer), the hint may be wrapped onto
+# the next row in a narrow pane, after the byte count. Read in the bottom
+# 6 rows, not herdr's 14, as for background agents above.
 [[rules]]
 id = "ctrl_c_interrupt_working"
 state = "working"
 priority = 105
 region = "bottom_non_empty_lines(6)"
 visible_working = true
-contains = ["ctrl+c interrupt"]
-not = [{ line_regex = ['^\s*\S\s+Waiting for background shells(?:\s|·|$)'] }]
+regex = ['(?im)^[ \t]*(?:[a-z][a-z0-9 -]{0,20}[ \t]*·[ \t]*)*[◎◉●○\u2801-\u28ff][ \t]+\S[^\r\n]*?(?:[ \t(]+|\r?\n[ \t]*(?:·[ \t]*)?(?:\d+(?:\.\d+)? [KMG]?i?B[ \t]+)?\(?)(?:ctrl\+c|esc esc)[ \t]+interrupt\b']
+# Unlike herdr: its turn over, copilot waits on the shells it left
+# running in the background; see detect.BackgroundProcesses.
+not = [{ line_regex = ['(?i)^\s*(?:[a-z][a-z0-9 -]{0,20}\s*·\s*)*\S\s+Waiting for background shells(?:\s|·|$)'] }]
 
 [[rules]]
 id = "working_cancel_hint"
@@ -72,4 +82,4 @@ any = [
 ]
 # Its turn over, copilot waits on the shells it left running in the
 # background, a dev server for ever: "esc esc interrupt" then stops those.
-not = [{ line_regex = ['^\s*\S\s+Waiting for background shells(?:\s|·|$)'] }]
+not = [{ line_regex = ['(?i)^\s*(?:[a-z][a-z0-9 -]{0,20}\s*·\s*)*\S\s+Waiting for background shells(?:\s|·|$)'] }]
