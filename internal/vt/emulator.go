@@ -54,7 +54,9 @@ type Emulator struct {
 	// strKeep: see Write.
 	strLen int
 	strBig bool
-	cb     Callbacks
+	// cur is the byte the parser is given; see StringEnd.
+	cur byte
+	cb  Callbacks
 
 	// The terminal's icon name and title.
 	iconName, title string
@@ -316,6 +318,7 @@ func (e *Emulator) advance(b byte) {
 			return
 		}
 	}
+	e.cur = b
 	switch action := e.parser.Advance(b); {
 	case !inString(e.parser.State()):
 		e.strLen = 0
@@ -331,6 +334,11 @@ func (e *Emulator) advance(b byte) {
 		e.strBig = e.strBig || e.strLen > strKeep
 	}
 }
+
+// StringEnd is the byte that ended the string (OSC, DCS, …) whose handler
+// runs: BEL, ESC for an ESC \, or the 8-bit ST, 0x9C. Called from
+// elsewhere, it means nothing. A reply ends with BEL where the query did.
+func (e *Emulator) StringEnd() byte { return e.cur }
 
 func inString(s parser.State) bool {
 	switch s {

@@ -39,6 +39,10 @@ Every file not listed here is upstream's, byte for byte; `go.mod` and
   and the output that follows is written over older lines. Tests in
   `resize_test.go`.
 
+- `emulator.go`, `StringEnd` (new): the byte that ended the string whose
+  handler runs, BEL or ST, so a reply to an OSC query ends as the query
+  did, as nerdr's answer to OSC 7501 ; ? does. Upstream does not say.
+
 ## Updating
 
 1. Copy the new upstream version over this directory, leaving out `go.mod`

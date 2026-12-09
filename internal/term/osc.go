@@ -21,13 +21,6 @@ type oscFilter struct {
 	buf     []byte // the OSC held back, from its ESC ]
 	pending int    // continuation bytes the UTF-8 character in it still needs
 	split   bool   // whether a 0x9C is inside a character in it
-	// queries has an entry for each OSC 7501 query (statusQuery) ended in
-	// what write gave out, in order: whether it ended with BEL, which the
-	// reply ends with too, or with ST. The handler of the emulator's OSC
-	// 7501 takes them as it comes to the queries. One ended with ESC \ is
-	// recorded at the ESC, which is held back with the \ for the next
-	// write; see Screen.feed.
-	queries []bool
 }
 
 const (
@@ -47,18 +40,10 @@ func (f *oscFilter) write(out, in []byte, title func(string)) []byte {
 	for _, b := range in {
 		switch f.state {
 		case oscGround:
-			switch {
-			case b == 0x1b:
-				f.state, f.pending = oscEsc, 0
-				continue
-			case b == 0x9d && f.pending == 0:
-				// The 8-bit OSC, which the emulator takes outside a
-				// UTF-8 character too: held back as the 7-bit one it
-				// stands for.
-				f.state, f.buf, f.pending, f.split = oscString, append(f.buf[:0], 0x1b, ']'), 0, false
+			if b == 0x1b {
+				f.state = oscEsc
 				continue
 			}
-			f.pending = utf8Pending(f.pending, b)
 			out = append(out, b)
 		case oscEsc:
 			switch b {
@@ -82,10 +67,21 @@ func (f *oscFilter) write(out, in []byte, title func(string)) []byte {
 				f.state = oscEsc
 			default:
 				f.buf = append(f.buf, b)
-				if b == 0x9c && f.pending > 0 {
-					f.split = true
+				switch {
+				case b >= 0x80 && b <= 0xbf && f.pending > 0:
+					f.pending--
+					if b == 0x9c {
+						f.split = true
+					}
+				case b >= 0xc2 && b <= 0xdf:
+					f.pending = 1
+				case b >= 0xe0 && b <= 0xef:
+					f.pending = 2
+				case b >= 0xf0 && b <= 0xf4:
+					f.pending = 3
+				default:
+					f.pending = 0
 				}
-				f.pending = utf8Pending(f.pending, b)
 				if len(f.buf) > oscMax {
 					out = append(out, f.buf...)
 					f.state = oscRaw
@@ -105,29 +101,9 @@ func (f *oscFilter) write(out, in []byte, title func(string)) []byte {
 	return out
 }
 
-// utf8Pending is how many continuation bytes the UTF-8 character b is in
-// still needs after it, given how many it needed before.
-func utf8Pending(pending int, b byte) int {
-	switch {
-	case b >= 0x80 && b <= 0xbf && pending > 0:
-		return pending - 1
-	case b >= 0xc2 && b <= 0xdf:
-		return 1
-	case b >= 0xe0 && b <= 0xef:
-		return 2
-	case b >= 0xf0 && b <= 0xf4:
-		return 3
-	}
-	return 0
-}
-
 // end is the OSC held back, ended by term (none for an ESC, which the
 // caller passes on itself), onto out.
 func (f *oscFilter) end(out, term []byte, title func(string)) []byte {
-	// CAN and SUB end an OSC without carrying it out.
-	if string(f.buf) == "\x1b]"+statusQuery && (len(term) == 0 || term[0] == 0x07 || term[0] == 0x9c) {
-		f.queries = append(f.queries, len(term) == 1 && term[0] == 0x07)
-	}
 	if !f.split {
 		out = append(out, f.buf...)
 		return append(out, term...)
