@@ -267,3 +267,26 @@ func TestStopDoesNotWaitOutTheGraceForWhatItCannotReach(t *testing.T) {
 		t.Error("Close returned with the output still being read")
 	}
 }
+
+// A pane taken up with output lost after its checkpoint does not keep the
+// status the checkpoint has: the lost output may have changed it. One the
+// program reports after is taken.
+func TestAttachIncompleteLetsStatusGo(t *testing.T) {
+	a, _ := screenOf(t, "\x1b]7501;state=working\x07")
+	block, err := a.Checkpoint()
+	if err != nil {
+		t.Fatal(err)
+	}
+	kept := attached(t, []byte("more"), Taken{Pos: 100, Block: block})
+	if got := kept.Snapshot().Status; got != "working" {
+		t.Fatalf("none lost: status %q", got)
+	}
+	lost := attached(t, []byte("more"), Taken{Pos: 100, Block: block, Incomplete: true})
+	if got := lost.Snapshot().Status; got != "" {
+		t.Fatalf("lost, no report after: status %q", got)
+	}
+	again := attached(t, []byte("\x1b]7501;state=blocked\x07"), Taken{Pos: 100, Block: block, Incomplete: true})
+	if got := again.Snapshot().Status; got != "blocked" {
+		t.Fatalf("lost, a report after: status %q", got)
+	}
+}
