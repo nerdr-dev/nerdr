@@ -171,10 +171,16 @@ func (s *Screen) restore(b []byte) error {
 
 // MarkIncomplete says the screen is not all the program drew: output it
 // wrote was lost before it reached the screen. It stays marked; see
-// Incomplete.
+// Incomplete. The program's status (OSC 7501) is let go: the lost output
+// may have changed it, and one no longer true would rule the agent's
+// light until the program reports again.
 func (s *Screen) MarkIncomplete() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.status != "" {
+		s.status, s.statusAt = "", time.Time{}
+		s.gen++
+	}
 	if !s.incomplete {
 		s.incomplete = true
 		s.drawGen++
