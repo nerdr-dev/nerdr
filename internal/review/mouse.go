@@ -148,20 +148,31 @@ func (m *Model) wheel(l paneLayout, x, y, delta int) tea.Cmd {
 		return m.scrollFocused(delta)
 
 	case l.onFiles(x, y):
-		m.moveCursor(delta)
-		return m.loadDiff()
+		return m.wheelFiles(delta)
 	case l.diff.contains(x, y):
 		m.scrollDiffTo(m.diffViewTop + delta)
 	}
 	return nil
 }
 
+// wheelFiles moves the file cursor delta rows by the wheel, and has the
+// diff of the row it comes to read once it stays there. Against the end of
+// the list it stays where it is: the read under way, or waited for, is
+// left to come.
+func (m *Model) wheelFiles(delta int) tea.Cmd {
+	was, peeked := m.cursor, m.peek != nil
+	m.moveCursor(delta)
+	if m.cursor == was && !peeked {
+		return nil
+	}
+	return m.loadDiffSettled()
+}
+
 // scrollFocused scrolls whichever pane is zoomed, since only one is shown.
 func (m *Model) scrollFocused(delta int) tea.Cmd {
 	switch m.focus {
 	case focusFiles:
-		m.moveCursor(delta)
-		return m.loadDiff()
+		return m.wheelFiles(delta)
 	default:
 		m.scrollDiffTo(m.diffViewTop + delta)
 	}

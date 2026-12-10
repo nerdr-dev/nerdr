@@ -2,6 +2,7 @@ package review
 
 import (
 	"path/filepath"
+	"sync/atomic"
 	"time"
 
 	"github.com/nerdr-dev/nerdr/internal/analysis"
@@ -74,6 +75,9 @@ type Model struct {
 	// background (see files.go); the tokens tell an answer still wanted
 	// from one overtaken.
 	filesToken, diffToken int
+	// diffLatest is diffToken, for the loads in the background to see
+	// they have been overtaken and give up; shared by the model's copies.
+	diffLatest            *atomic.Int64
 	filesBusy, filesAgain bool
 	// diffPending is set while a diff is being loaded; diffAim is where
 	// the cursor goes when it comes, nil to keep it; diffSlow is set once
@@ -367,6 +371,12 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.WindowSizeMsg:
 		m.width = msg.Width
 		m.height = msg.Height
+
+	case diffSettledMsg:
+		if msg.token == m.diffToken {
+			return m, m.loadDiff()
+		}
+		return m, nil
 
 	case diffSlowMsg:
 		if msg.token == m.diffToken && m.diffPending {

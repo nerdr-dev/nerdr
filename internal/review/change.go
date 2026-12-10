@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"errors"
 	"io/fs"
+	"sync/atomic"
 	"time"
 
 	chroma "github.com/alecthomas/chroma/v2"
@@ -78,7 +79,7 @@ func (m *Model) toggleBase() tea.Cmd {
 // the pane keeps what it had, with a spinner on its title once it takes a
 // while (diffSlowMsg).
 func (m *Model) loadDiff() tea.Cmd {
-	m.diffToken++ // a load in the background is overtaken
+	m.overtakeDiff()
 	m.diffSel = lineSpan{}
 	path, ok := m.currentFile()
 	if m.peek != nil {
@@ -95,7 +96,7 @@ func (m *Model) loadDiff() tea.Cmd {
 	}
 	r := diffReq{
 		src: m.src, wt: m.worktrees[m.wtIdx].Path, path: path,
-		token: m.diffToken, peek: m.peek != nil, relations: m.projectVer != 0,
+		token: m.diffToken, latest: m.diffLatest, peek: m.peek != nil, relations: m.projectVer != 0,
 		scheme: curScheme,
 	}
 	if !r.peek {
@@ -107,6 +108,34 @@ func (m *Model) loadDiff() tea.Cmd {
 	return tea.Batch(func() tea.Msg { return r.read() },
 		tea.Tick(diffSlowAfter, func(time.Time) tea.Msg { return diffSlowMsg{token} }))
 }
+
+// overtakeDiff has the diff loads in the background overtaken: their
+// answers are let go, and those still reading give up.
+func (m *Model) overtakeDiff() {
+	m.diffToken++
+	if m.diffLatest != nil {
+		m.diffLatest.Store(int64(m.diffToken))
+	}
+}
+
+// loadDiffSettled is loadDiff once the cursor has stayed put for
+// diffSettle: the wheel moves it many rows a second through a long list,
+// and a diff read for each row passed is read for nothing, while the one
+// it stops at waits behind them.
+func (m *Model) loadDiffSettled() tea.Cmd {
+	m.overtakeDiff()
+	m.diffSel = lineSpan{}
+	m.diffPending = true
+	token := m.diffToken
+	return tea.Tick(diffSettle, func(time.Time) tea.Msg { return diffSettledMsg{token} })
+}
+
+// diffSettle is how long the file cursor stays put before the wheel has
+// its diff read.
+var diffSettle = 60 * time.Millisecond
+
+// diffSettledMsg is the file cursor still where it was at token's load.
+type diffSettledMsg struct{ token int }
 
 // diffSlowAfter is how long a diff may take before its title says it is
 // on its way.
@@ -135,7 +164,13 @@ type diffReq struct {
 	peek      bool // path is a file peeked at, shown as it is
 	relations bool // the worktree's code has been read, for its symbols
 	token     int
-	scheme    diffScheme // the colours the diff is drawn in, as they were asked for
+	latest    *atomic.Int64 // the token of the newest load, when known
+	scheme    diffScheme    // the colours the diff is drawn in, as they were asked for
+}
+
+// overtaken reports whether a newer load has begun since r's.
+func (r diffReq) overtaken() bool {
+	return r.latest != nil && r.latest.Load() != int64(r.token)
 }
 
 // read is the diff and its source.
@@ -144,13 +179,19 @@ func (r diffReq) read() diffMsg {
 		r.scheme = diffSchemes[DiffColors[0]] // a request that names none
 	}
 	msg := diffMsg{wt: r.wt, path: r.path, token: r.token, peek: r.peek, scheme: r.scheme}
-	if r.relations {
+	if r.relations && !r.overtaken() {
 		msg.symbols, msg.refs, msg.incomplete = r.src.Relations(r.wt, r.path)
+	}
+	if r.overtaken() {
+		return msg // its answer would be let go: see onDiff
 	}
 	if r.peek {
 		msg.diff, msg.err = r.src.ReadFile(r.wt, r.path)
 	} else {
 		msg.diff, msg.err = r.fileDiff()
+		if r.overtaken() {
+			return msg
+		}
 		if r.mode == diffModeOld {
 			src, err := r.src.OldSource(r.c, r.original)
 			msg.src, msg.srcOK = src, err == nil
@@ -172,7 +213,7 @@ func (r diffReq) read() diffMsg {
 			msg.srcGone = errors.Is(err, fs.ErrNotExist)
 		}
 	}
-	if msg.err == nil {
+	if msg.err == nil && !r.overtaken() {
 		// Here, off the UI's goroutine: parsing, word-diffing and chroma
 		// tokenising a large file takes long enough to freeze the screen.
 		msg.lines, msg.built = msg.diffLines(), true
