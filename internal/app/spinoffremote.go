@@ -216,7 +216,7 @@ func (m *Model) spinoffLand() tea.Cmd {
 
 // onSpinoffRun takes what a core told of the part being made on another
 // machine.
-func (m *Model) onSpinoffRun(ev core.Event) tea.Cmd {
+func (m *Model) onSpinoffRun(ev core.Event) (cmd tea.Cmd) {
 	r := m.spinoffRun
 	if r == nil {
 		return nil
@@ -274,6 +274,7 @@ func (m *Model) onSpinoffRun(ev core.Event) tea.Cmd {
 			return tea.Batch(m.spinoffRunFail(ev.Err), m.spinoffFindAgain())
 		}
 		m.spinoffRun = nil
+		defer func() { cmd = tea.Batch(cmd, m.spinoffParkedNext()) }()
 		o := ev.Outcome
 		o.Machine = machineName(r.to)
 		cmds := []tea.Cmd{m.doOn(r.from, core.SpinoffNext{T: r.ref, Outcome: o, Job: r.job})}
@@ -288,12 +289,13 @@ func (m *Model) onSpinoffRun(ev core.Event) tea.Cmd {
 // spinoffRunFail gives up making the part on the other machine, with why:
 // the part stays to be asked about, for the user to try again, pick
 // another machine, or skip it.
-func (m *Model) spinoffRunFail(why string) tea.Cmd {
+func (m *Model) spinoffRunFail(why string) (cmd tea.Cmd) {
 	r := m.spinoffRun
 	if r == nil {
 		return nil
 	}
 	m.spinoffRun = nil
+	defer func() { cmd = tea.Batch(cmd, m.spinoffParkedNext()) }()
 	var cmds []tea.Cmd
 	if !grey(r.from) {
 		// Asked for, held or not yet said to be: the release goes after

@@ -252,3 +252,71 @@ func TestSpinoffParkedByTab(t *testing.T) {
 		t.Fatal("the prompt did not come to it")
 	}
 }
+
+// farWait has tab tb of m's wait for its part's prompt to make the tab on
+// machine far, the dialog then closed: as the user leaves the tab.
+func farWait(t *testing.T, m *Model, tb *core.Tab, far *fleet.Machine) *spinoffDialog {
+	t.Helper()
+	fakeAgent(m, agents.Claude)
+	tb.Spinoff = &spinoff.Pending{Next: []spinoff.Part{{ID: "p" + tb.ID, Branch: "fix-" + tb.ID, Summary: "S.", From: tb.ID}}}
+	m.dialog = nil
+	m.openSpinoff(tb)
+	d := m.dialog.(*spinoffDialog)
+	d.on = far
+	d.found = &core.SpinoffFoundMsg{Repos: []core.MoveTarget{{Path: "/far/" + tb.ID}}}
+	d.resetTarget(m)
+	d.agents = []agents.Kind{agents.Claude} // as far has
+	d.key(m, keyMsg("enter"))
+	if !d.waiting || m.parkedFor(tb) != d {
+		t.Fatalf("not waiting: %q", d.err)
+	}
+	m.dialog = nil
+	return d
+}
+
+// Back in the tab and out of it again before the prompt comes, the part
+// still waits to be made there.
+func TestSpinoffParkedTwice(t *testing.T) {
+	m := testModel(t)
+	far := &fleet.Machine{Name: "far"}
+	m.fleet.Add(far)
+	tb := m.home().Core.Tabs[0]
+	d := farWait(t, m, tb, far)
+	m.openSpinoff(tb)
+	if m.dialog != d || m.parkedFor(tb) != d {
+		t.Fatal("not brought back, or not kept")
+	}
+	m.dialog = nil
+	tb.Spinoff.Next[0].Prompt = "Do."
+	m.spinoffPrompted(tb)
+	if m.spinoffRun == nil || m.spinoffRun.ref != m.fleet.Ref(tb) {
+		t.Fatalf("not made: %q", d.err)
+	}
+}
+
+// Two parts waiting to be made on another machine whose prompts both come
+// while the first is made: the second is made after it, not dropped.
+func TestSpinoffParkedQueue(t *testing.T) {
+	spinoffHoldWait = 0
+	t.Cleanup(func() { spinoffHoldWait = 10 * time.Second })
+	m := testModel(t)
+	far := &fleet.Machine{Name: "far"}
+	m.fleet.Add(far)
+	a, b := m.home().Core.Tabs[0], m.home().Core.Tabs[1]
+	farWait(t, m, a, far)
+	db := farWait(t, m, b, far)
+	a.Spinoff.Next[0].Prompt, b.Spinoff.Next[0].Prompt = "Do a.", "Do b."
+	m.spinoffPrompted(a)
+	first := m.spinoffRun
+	if first == nil || first.ref != m.fleet.Ref(a) {
+		t.Fatal("the first is not made")
+	}
+	m.spinoffPrompted(b)
+	if m.spinoffRun != first || m.parkedFor(b) != db || !db.waiting {
+		t.Fatalf("the second is dropped: %q", db.err)
+	}
+	m.spinoffRunFail("over")
+	if m.spinoffRun == nil || m.spinoffRun.ref != m.fleet.Ref(b) {
+		t.Fatal("the second is not made after the first")
+	}
+}
