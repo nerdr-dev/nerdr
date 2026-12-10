@@ -183,15 +183,11 @@ func OriginBranchClash(repo, branch string) error {
 }
 
 // originClash is, for a git without fetch --porcelain, where the fetch
-// tells nothing of the branches in the way, OriginBranchClash with
-// origin asked, in an ls-remote, whether it has the ones its copy here
-// says it has: it may be of one deleted since. The connection is made
-// only then. Origin out of reach, nothing is said: the branch can be made
-// here all the same, and a push will say.
+// tells nothing of the branches in the way, OriginBranchClash with origin
+// asked, in an ls-remote: its copy here may be of one deleted since, or
+// lack one pushed since. Origin out of reach, nothing is said: the branch
+// can be made here all the same, and a push will say.
 func originClash(repo, branch string) error {
-	if clashIn(repo, "refs/remotes/origin/", branch) == "" {
-		return nil
-	}
 	args := []string{"ls-remote", "--heads", "origin"}
 	parts := strings.Split(branch, "/")
 	for i := 1; i < len(parts); i++ {
