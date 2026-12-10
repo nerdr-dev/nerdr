@@ -142,7 +142,7 @@ type Config struct {
 	// and how to close it.
 	CloseMerged *bool `toml:"close_merged" scope:"core"`
 	// ColdDays marks a tab cold after this many days without the agent
-	// working or you looking at it. 0 for never.
+	// working or you looking at it for half a minute. 0 for never.
 	ColdDays *int `toml:"cold_days" scope:"core"`
 	// SleepAfter is how many minutes an agent that is done, and seen, is
 	// left running in a tab nobody looks at before nerdr stops it, to

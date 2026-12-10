@@ -718,6 +718,9 @@ type Tab struct {
 	// see sleep.go. Core's alone, and not sent: it changes at every look
 	// at the agents while the tab is shown.
 	ShownAt time.Time `json:"-"`
+	// LookedSince is when you began to look at the tab, zero while you do
+	// not: looked at for LookCounts, it is in use. Core's alone, as ShownAt.
+	LookedSince time.Time `json:"-"`
 
 	// Resumed is set when the agent was started to continue an earlier
 	// conversation; fallbackTried when that failed and it was started

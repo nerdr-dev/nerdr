@@ -104,9 +104,6 @@ func (m *Core) Restore(sess state.Session, now time.Time) {
 	for _, t := range m.Tabs {
 		m.givePorts(t) // a tab from before tabs had ports; after all, to keep clear of theirs
 	}
-	if sess.Active >= 0 && sess.Active < len(m.Tabs) {
-		m.Tabs[sess.Active].LastActive = now // entered, the tab in front
-	}
 	m.LoadPRWatch(sess.PRs)
 	m.LoadIssueWatch(sess.Issues)
 	m.GroupNames = sess.GroupNames

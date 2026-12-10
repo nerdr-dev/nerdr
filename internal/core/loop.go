@@ -356,6 +356,7 @@ func (m *Core) DetectAll(now time.Time) Cmd {
 		if shown {
 			t.ShownAt = now
 		}
+		m.noteLook(t, now)
 		cmds = append(cmds, m.DetectAgent(t, shown, now))
 		for _, a := range t.ExtraAgents() {
 			cmds = append(cmds, m.DetectAgent(a, shown, now))
