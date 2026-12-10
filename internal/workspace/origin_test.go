@@ -50,7 +50,7 @@ func TestNewTabConnectsOnceToOrigin(t *testing.T) {
 		new, remote, local int
 	}{
 		{"porcelain", true, 1, 1, 1},
-		{"older git", false, 3, 1, 1},
+		{"older git", false, 4, 1, 1}, // and an ls-remote for the branches in the way
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if tc.porcelain && !hasPorcelain() {

@@ -113,11 +113,23 @@ func TestPlanLetsGoOfOriginsBranchDeletedThere(t *testing.T) {
 
 // TestPlanAsksOriginForABranchPushedSince covers a branch in the way that
 // another clone pushed to origin, not fetched here: origin is asked, in
-// both directions, in the plan's one fetch.
+// both directions: in the plan's one fetch, or with a git without fetch
+// --porcelain, an ls-remote after it.
 func TestPlanAsksOriginForABranchPushedSince(t *testing.T) {
-	if !hasPorcelain() {
-		t.Skip("git is older than 2.41: only origin's branches fetched here are asked about")
+	for _, porcelain := range []bool{true, false} {
+		if porcelain && !hasPorcelain() {
+			continue
+		}
+		t.Run(map[bool]string{true: "porcelain", false: "older git"}[porcelain], func(t *testing.T) {
+			was := hasPorcelain
+			hasPorcelain = func() bool { return porcelain }
+			t.Cleanup(func() { hasPorcelain = was })
+			planAsksOriginForABranchPushedSince(t)
+		})
 	}
+}
+
+func planAsksOriginForABranchPushedSince(t *testing.T) {
 	root := t.TempDir()
 	r, _ := cloneWithOrigin(t, root, "r")
 	other := filepath.Join(root, "others", "r")
