@@ -64,6 +64,18 @@ func (k Kind) PRShort() string {
 	return "PR"
 }
 
+// HeadRef is the ref the service keeps pull request n's head at, in the
+// repository it is to be merged into, a fork's too; "" for no n.
+func (k Kind) HeadRef(n int) string {
+	switch {
+	case n <= 0:
+		return ""
+	case k == GitLab:
+		return "refs/merge-requests/" + strconv.Itoa(n) + "/head"
+	}
+	return "refs/pull/" + strconv.Itoa(n) + "/head"
+}
+
 // Ref is how the service writes pull request n: #12 on GitHub, !12 on
 // GitLab, where #12 is an issue.
 func (k Kind) Ref(n int) string {

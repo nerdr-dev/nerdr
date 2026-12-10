@@ -1,8 +1,12 @@
 package forge
 
 import (
+	"fmt"
+	"os/exec"
 	"strconv"
 	"strings"
+	"sync"
+	"time"
 
 	"github.com/nerdr-dev/nerdr/internal/gitsafe"
 	"github.com/nerdr-dev/nerdr/internal/proc"
@@ -14,6 +18,9 @@ import (
 // service was asked.
 func Recheck(dir string, st Status) (Status, bool) {
 	st.After = 0
+	if st.State != "OPEN" {
+		HaveHead(dir, st.HeadOID, st.Kind.HeadRef(st.Number))
+	}
 	if OwnPR(dir, st.State, st.HeadOID) {
 		return st, true
 	}
@@ -73,6 +80,105 @@ func CommitsAfter(dir, head, base string) int {
 	}
 	return n
 }
+
+// FetchHead fetches ref, where the service keeps a pull request's head,
+// from origin into the repository dir is in, without a ref of its own:
+// for the commit alone. core sets it; nil, nothing is fetched.
+var FetchHead func(dir, ref string) error
+
+// fetchAgain is how long a head that could not be fetched is not asked
+// for again: Recheck runs at every look at a tab, and a fetch that fails,
+// offline or from a fork's origin without the PR, would fail as often.
+const fetchAgain = 10 * time.Minute
+
+var fetches = struct {
+	sync.Mutex
+	failed  map[string]time.Time
+	running map[string]chan struct{}
+}{failed: map[string]time.Time{}, running: map[string]chan struct{}{}}
+
+// HaveHead makes sure git has head, a finished pull request's last head,
+// in the repository dir is in, fetching it from ref when it has not, so
+// OwnPR and CommitsAfter can tell where the branch stands from it. git
+// has not got it when the head was made on the service — "Update branch"
+// merging the base into the PR's branch — and never pulled: the branch is
+// often deleted on the service once the PR is merged, so only the PR's
+// ref has it still. A second call for the same head while one fetches it
+// waits for that fetch rather than starting its own.
+func HaveHead(dir, head, ref string) {
+	if head == "" || ref == "" || FetchHead == nil || hasCommit(dir, head) {
+		return
+	}
+	key := dir + "\x00" + ref + "\x00" + head
+	fetches.Lock()
+	if wait, ok := fetches.running[key]; ok {
+		fetches.Unlock()
+		<-wait
+		return
+	}
+	if at, ok := fetches.failed[key]; ok && time.Since(at) < fetchAgain {
+		fetches.Unlock()
+		return
+	}
+	done := make(chan struct{})
+	fetches.running[key] = done
+	fetches.Unlock()
+
+	// A fetch that ended between the look above and the lock may have
+	// brought the head already.
+	ok := hasCommit(dir, head) || FetchHead(dir, ref) == nil && hasCommit(dir, head)
+
+	fetches.Lock()
+	delete(fetches.running, key)
+	if ok {
+		delete(fetches.failed, key)
+	} else {
+		fetches.failed[key] = time.Now()
+	}
+	fetches.Unlock()
+	close(done)
+}
+
+// hasCommit says whether git has commit c in the repository dir is in,
+// looking only here. In a partial clone git would fetch an object it has
+// not got from the promisor remote, behind every look at a tab and around
+// the way nerdr fetches from origin: GIT_NO_LAZY_FETCH (git 2.44 on)
+// stops that. An older git cannot be stopped, and there a partial clone's
+// commit is taken as here: nothing is fetched for it, as before HaveHead.
+func hasCommit(dir, c string) bool {
+	if !hasNoLazyFetch() && partialClone(dir) {
+		return true
+	}
+	cmd := gitsafe.Command(dir, "cat-file", "-e", c+"^{commit}")
+	cmd.Env = append(cmd.Env, "GIT_NO_LAZY_FETCH=1")
+	return proc.Run(cmd) == nil
+}
+
+// partialClone says whether the repository dir is in is a partial clone,
+// one that git fetches missing objects into when they are asked for.
+// It is taken as one when extensions.partialClone, or a remote's promisor
+// or partialCloneFilter, is set at all, to any value: git reads more than
+// "true" as true, and knows a promisor remote by its filter alone. Taking
+// one too many only keeps a fetch from being started, as before HaveHead.
+func partialClone(dir string) bool {
+	out, err := proc.Output(gitsafe.Command(dir, "config", "--get-regexp",
+		`^(extensions\.partialclone|remote\..*\.(promisor|partialclonefilter))$`))
+	return err == nil && strings.TrimSpace(string(out)) != ""
+}
+
+// hasNoLazyFetch says whether git heeds GIT_NO_LAZY_FETCH, which came
+// with git 2.44.
+var hasNoLazyFetch = sync.OnceValue(func() bool {
+	out, err := proc.Output(proc.Detach(exec.Command("git", "version")))
+	if err != nil {
+		return false
+	}
+	var major, minor int
+	if n, _ := fmt.Sscanf(string(out), "git version %d.%d", &major, &minor); n != 2 {
+		return false
+	}
+	return major > 2 || major == 2 && minor >= 44
+})
 
 // Commits is "1 commit" or "n commits".
 func Commits(n int) string {

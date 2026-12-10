@@ -1034,6 +1034,29 @@ func FetchForkPRRef(repo string, number int, branch, pull string) error {
 	return nil
 }
 
+// FetchRef fetches ref from origin into the main checkout repo, for its
+// commits alone: no ref of the repository's is written. It is how nerdr
+// gets a pull request's head that was made on the service, and is on no
+// branch here.
+// It leaves FETCH_HEAD as it was, for the user's own fetch, with a git
+// that can (2.29 on), and an empty --refmap keeps a refspec the user set
+// for origin, one for its pull requests say, from writing refs as well.
+func FetchRef(repo, ref string) error {
+	args := []string{"fetch", "--quiet", "--no-prune", "--no-tags", "--refmap="}
+	if hasNoWriteFetchHead() {
+		args = append(args, "--no-write-fetch-head")
+	}
+	_, err := gitOrigin(repo, append(args, "origin", ref)...)
+	return err
+}
+
+// hasNoWriteFetchHead says whether git has fetch --no-write-fetch-head,
+// which came with git 2.29.
+var hasNoWriteFetchHead = sync.OnceValue(func() bool {
+	out, err := proc.Detach(exec.Command("git", "version")).Output()
+	return err == nil && gitAtLeast(string(out), 2, 29)
+})
+
 // ForkPRNumber is the pull request from a fork that branch was fetched
 // from by FetchForkPR (or gh pr checkout), or the merge request on GitLab,
 // 0 when it is not one.

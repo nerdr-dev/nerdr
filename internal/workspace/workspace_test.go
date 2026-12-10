@@ -1234,3 +1234,48 @@ func TestPushed(t *testing.T) {
 		t.Fatal("not pushed with an upstream")
 	}
 }
+
+// FetchRef brings a pull request's head into the repository and leaves
+// FETCH_HEAD and the refs as they were, a refspec set for origin too.
+func TestFetchRefLeavesFetchHead(t *testing.T) {
+	root := t.TempDir()
+	a := newRepo(t, root, "a")
+	origin := filepath.Join(root, "origin.git")
+	run(t, root, "git", "init", "-q", "--bare", origin)
+	run(t, a.Path, "git", "remote", "add", "origin", origin)
+	run(t, a.Path, "git", "config", "--add", "remote.origin.fetch", "+refs/pull/*/head:refs/remotes/origin/pr/*")
+	run(t, a.Path, "git", "push", "-q", "origin", "main")
+	run(t, a.Path, "git", "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "made on the service")
+	head, err := git(a.Path, "rev-parse", "HEAD")
+	if err != nil {
+		t.Fatal(err)
+	}
+	head = strings.TrimSpace(head)
+	run(t, a.Path, "git", "push", "-q", "origin", "HEAD:refs/pull/9/head")
+	run(t, a.Path, "git", "reset", "-q", "--hard", "HEAD~1")
+	// The push wrote the ref the refspec maps the PR's to: not FetchRef's.
+	run(t, a.Path, "git", "update-ref", "-d", "refs/remotes/origin/pr/9")
+	run(t, a.Path, "git", "reflog", "expire", "--expire=now", "--all")
+	run(t, a.Path, "git", "gc", "-q", "--prune=now")
+	run(t, a.Path, "git", "fetch", "-q", "origin", "main")
+	fh := filepath.Join(a.Path, ".git", "FETCH_HEAD")
+	before, err := os.ReadFile(fh)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if err := FetchRef(a.Path, "refs/pull/9/head"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := git(a.Path, "cat-file", "-e", head+"^{commit}"); err != nil {
+		t.Fatal("the head was not fetched")
+	}
+	if hasNoWriteFetchHead() {
+		if after, _ := os.ReadFile(fh); string(after) != string(before) {
+			t.Fatalf("FETCH_HEAD changed:\n%s\nwas\n%s", after, before)
+		}
+	}
+	if _, err := git(a.Path, "rev-parse", "--verify", "--quiet", "refs/remotes/origin/pr/9"); err == nil {
+		t.Fatal("the refspec set for origin wrote a ref")
+	}
+}

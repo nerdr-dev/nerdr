@@ -111,7 +111,7 @@ func (Forge) NoRepo(err error) bool {
 
 // PRRef is the ref GitLab keeps merge request n's head at, in the project
 // it is to be merged into: a fork's too.
-func (Forge) PRRef(n int) string { return fmt.Sprintf("refs/merge-requests/%d/head", n) }
+func (Forge) PRRef(n int) string { return forge.GitLab.HeadRef(n) }
 
 // host is the GitLab host the repository is on.
 func (f Forge) host() string { return f.Origin.Host }
@@ -219,6 +219,9 @@ func (f Forge) CurrentPR(dir string) (forge.PR, bool, string) {
 	pr, err := f.fetch(dir, in, mr.IID)
 	if err != nil {
 		return forge.PR{}, false, err.Error()
+	}
+	if pr.State != "OPEN" {
+		forge.HaveHead(dir, pr.Head, forge.GitLab.HeadRef(pr.Number))
 	}
 	if !forge.OwnPR(dir, pr.State, pr.Head) {
 		return forge.PR{}, false, forge.Unowned(dir, pr)

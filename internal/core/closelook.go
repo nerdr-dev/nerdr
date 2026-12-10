@@ -19,11 +19,12 @@ type LookBeforeClose struct{ T TabRef }
 // CloseInfoMsg is what git and GitHub say of tab T's worktrees before it
 // is closed: the repositories with uncommitted changes (Dirty) and with
 // commits on no remote (Unpushed); each worktree's head (Heads) and, when
-// its pull request is merged with that head, MergedHeads, or when nothing
-// was done in it and it has no pull request open (see untouchedIn),
-// Untouched, with the base that says so in Bases; all by the worktree's
-// path. Running is what in its panes is at work, Background
-// the programs its own started that run in none: closing it stops them.
+// its pull request is merged with that head or one after it,
+// MergedHeads, or when nothing was done in it and it has no pull request
+// open (see untouchedIn), Untouched, with the base that says so in Bases;
+// all by the worktree's path. Running is what in its panes is at work,
+// Background the programs its own started that run in none: closing it
+// stops them.
 type CloseInfoMsg struct {
 	T                   TabRef
 	Dirty, Unpushed     []string
@@ -102,15 +103,20 @@ func untouchedIn(wts []workspace.Worktree, heads, merged map[string]string, prs 
 }
 
 // mergedOf is, by path, the head of each worktree whose pull request in
-// prs is merged with the head the worktree has. A merged PR's head stays
+// prs is merged with the head the worktree has, or with one that has it
+// in its history: the PR's head is more than HEAD when the base was
+// merged into the PR's branch on the service. A merged PR's head stays
 // identifiable after squash/rebase merges, when Git ancestry alone cannot
 // prove that the local branch's work is safe.
 func mergedOf(wts []workspace.Worktree, prs map[string]forge.Status) map[string]string {
 	merged := make(map[string]string)
 	for _, w := range wts {
 		pr, ok := prs[w.Path]
-		if ok && pr.State == "MERGED" && pr.HeadOID != "" && workspace.Head(w) == pr.HeadOID {
-			merged[w.Path] = pr.HeadOID
+		if !ok || pr.State != "MERGED" || pr.HeadOID == "" || pr.After != 0 {
+			continue
+		}
+		if h := workspace.Head(w); h != "" && (h == pr.HeadOID || forge.OwnPR(w.Path, pr.State, pr.HeadOID)) {
+			merged[w.Path] = h
 		}
 	}
 	return merged
