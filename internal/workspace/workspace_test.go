@@ -1205,3 +1205,32 @@ func TestDeleteBranchInAMovedBase(t *testing.T) {
 		t.Fatal("the branch is still there")
 	}
 }
+
+// TestPushed: a new branch is on no remote; it is once a remote has a
+// branch of its name, or it has an upstream.
+func TestPushed(t *testing.T) {
+	root := t.TempDir()
+	a := newRepo(t, root, "a")
+	plan, err := MakePlan(filepath.Join(root, "worktrees"), "feat/x", []Repo{a})
+	if err != nil {
+		t.Fatal(err)
+	}
+	wts, err := plan.Execute()
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := wts[0]
+	if Pushed(w) {
+		t.Fatal("a new branch is pushed")
+	}
+	run(t, w.Path, "git", "update-ref", "refs/remotes/fork/feat/x", "HEAD")
+	if !Pushed(w) {
+		t.Fatal("not pushed with a remote's branch of its name")
+	}
+	run(t, w.Path, "git", "update-ref", "-d", "refs/remotes/fork/feat/x")
+	run(t, w.Path, "git", "config", "branch.feat/x.remote", "origin")
+	run(t, w.Path, "git", "config", "branch.feat/x.merge", "refs/heads/other")
+	if !Pushed(w) {
+		t.Fatal("not pushed with an upstream")
+	}
+}

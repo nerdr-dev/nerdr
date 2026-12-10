@@ -201,8 +201,9 @@ func (c *APIClosing) Look() error {
 	if d := workspace.Dirty(c.wts); len(d) > 0 {
 		return fmt.Errorf("not closed: uncommitted changes in %s would be lost; commit them, or close without remove", strings.Join(d, ", "))
 	}
-	got, open := branchPRs(c.wts)
-	untouched, bases := untouchedIn(c.wts, heads, got, open)
+	prs := branchPRs(c.wts)
+	got := mergedOf(c.wts, prs)
+	untouched, bases := untouchedIn(c.wts, heads, got, prs)
 	var unpushed []string
 	for _, w := range c.wts {
 		if got[w.Path] != "" && got[w.Path] == heads[w.Path] {

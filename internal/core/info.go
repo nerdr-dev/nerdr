@@ -123,9 +123,11 @@ func LookAt(wts []workspace.Worktree, prev TabInfo, withPR, skip bool) TabInfo {
 	in.FullAt = in.At
 	for i, w := range wts {
 		wi := WtInfo{Repo: w.Repo, Branch: git.CurrentBranch(w.Path)}
+		wi.Own = wi.Branch != "" && wi.Branch == w.Branch
 		if wi.Branch != "" {
 			w.Branch = wi.Branch
 		}
+		wi.Pushed = workspace.Pushed(w)
 		st, err := workspace.BranchStats(w)
 		wi.Stats = st
 		if err != nil {
@@ -228,6 +230,10 @@ type WtInfo struct {
 	Pr          forge.Status
 	HasPR       bool
 	Err         string
+	// Own is set when the branch checked out is the tab's own, and Pushed
+	// when that may be on a remote (see workspace.Pushed): untouched asks
+	// both.
+	Own, Pushed bool
 }
 
 // TabInfo is what was found about a tab.
@@ -346,13 +352,16 @@ func (in TabInfo) Merged() bool {
 	return n > 0
 }
 
-// untouched reports whether nothing was done in the worktree: no commit
-// its base does not have, no change not committed, and no open pull
-// request. Not when the base is the branch itself, as it is in a
-// repository with no main or master: Ahead then counts nothing.
+// untouched reports whether nothing was done in the worktree, as
+// closing the tab finds it (see workspace.Untouched): the tab's own branch
+// checked out, no commit its base does not have, no change not committed,
+// and no pull request open, which a branch not pushed cannot have. Not
+// when the base is the branch itself, as it is in a repository with no
+// main or master: Ahead then counts nothing.
 func (w WtInfo) untouched() bool {
-	return w.Err == "" && w.Stats.Base != "" && w.Branch != "" && w.Stats.Base != w.Branch &&
-		w.Stats.Ahead == 0 && w.Uncommitted == 0 && !(w.HasPR && w.Pr.State == "OPEN")
+	return w.Err == "" && w.Own && w.Stats.Base != "" && w.Stats.Base != w.Branch &&
+		w.Stats.Ahead == 0 && w.Uncommitted == 0 &&
+		(w.HasPR && w.Pr.State != "OPEN" || !w.HasPR && !w.Pushed)
 }
 
 // LookAgain asks for a fresh look at t's branches, and with pr at its
