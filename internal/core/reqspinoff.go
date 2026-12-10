@@ -101,7 +101,7 @@ func (q SpinoffCreate) Do(m *Core) Cmd {
 		// Kept on the tab, not the client's dialog: the user may go to
 		// another tab, or another client, meanwhile.
 		q.Wait, q.WaitID = false, NewJobID()
-		t.SpinoffWait = &q
+		t.SpinoffWait, t.SpinoffFailed = &q, nil // tried again
 		return nil
 	case q.Part.Prompt == "":
 		return m.spinoffFailed(t, q.Part.ID, q.Name, "the agent has not sent this part's prompt yet")
