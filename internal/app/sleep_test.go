@@ -183,3 +183,121 @@ func TestCustomAgentSleepsOnlyWithAWayBack(t *testing.T) {
 		t.Error("does not carry on by resume_args")
 	}
 }
+
+// A tab counts as in use once it has been on screen for LookCounts: one
+// passed on the way to another stays cold, as does the one left.
+func TestPassingATabLeavesItCold(t *testing.T) {
+	m := testModel(t)
+	c := &m.home().Core
+	days := 5
+	c.Cfg.ColdDays = &days
+	long := time.Now().Add(-10 * 24 * time.Hour)
+	for _, tb := range c.Tabs {
+		tb.Light, tb.LastActive = core.StIdle, long
+	}
+	from, past := c.Tabs[0], c.Tabs[1]
+	core.SwitchTab{Left: c.Ref(from), To: c.Ref(past)}.Do(c)
+	core.SwitchTab{Left: c.Ref(past), To: c.Ref(from)}.Do(c)
+	now := time.Now()
+	c.DetectAll(now)
+	for _, tb := range []*core.Tab{from, past} {
+		if !c.Cold(tb, now) {
+			t.Errorf("%s: no longer cold after passing it", tb.Name)
+		}
+	}
+	later := now.Add(core.LookCounts)
+	c.DetectAll(later)
+	if c.Cold(m.Cur(), later) {
+		t.Errorf("%s: still cold after %v on screen", m.Cur().Name, core.LookCounts)
+	}
+	if !c.Cold(c.Tabs[2], later) {
+		t.Error("a tab not on screen is no longer cold")
+	}
+}
+
+// coldModel is testModel with cold_days 5 and every tab idle and last
+// used ten days ago.
+func coldModel(t *testing.T) (*Model, *core.Core) {
+	m := testModel(t)
+	c := &m.home().Core
+	days := 5
+	c.Cfg.ColdDays = &days
+	for _, tb := range c.Tabs {
+		tb.Light, tb.LastActive = core.StIdle, time.Now().Add(-10*24*time.Hour)
+	}
+	return m, c
+}
+
+// A tab behind the editor, or in a terminal out of focus, is not looked
+// at: it stays cold, and the look counts from when you are back.
+func TestUnseenTabStaysCold(t *testing.T) {
+	m, c := coldModel(t)
+	now := time.Now()
+	m.blurred = true
+	c.DetectAll(now)
+	c.DetectAll(now.Add(core.LookCounts))
+	if !c.Cold(m.Cur(), now.Add(core.LookCounts)) {
+		t.Fatal("warmed with the terminal out of focus")
+	}
+	m.blurred = false
+	back := now.Add(core.LookCounts + time.Second)
+	c.DetectAll(back)
+	c.DetectAll(back.Add(core.LookCounts - time.Second))
+	if !c.Cold(m.Cur(), back.Add(core.LookCounts-time.Second)) {
+		t.Fatal("warmed before LookCounts since you came back")
+	}
+	c.DetectAll(back.Add(core.LookCounts))
+	if c.Cold(m.Cur(), back.Add(core.LookCounts)) {
+		t.Error("still cold after LookCounts since you came back")
+	}
+}
+
+// Going away and back between two looks at the agents begins the look
+// again.
+func TestAwayAndBackBeginsTheLookAgain(t *testing.T) {
+	m, c := coldModel(t)
+	cur, other := m.Cur(), c.Tabs[1]
+	now := time.Now()
+	c.DetectAll(now)
+	core.SwitchTab{Left: c.Ref(cur), To: c.Ref(other)}.Do(c)
+	core.SwitchTab{Left: c.Ref(other), To: c.Ref(cur)}.Do(c)
+	c.DetectAll(now.Add(core.LookCounts))
+	if !c.Cold(cur, now.Add(core.LookCounts)) {
+		t.Error("two looks taken as one")
+	}
+}
+
+// A new tab left alone goes cold after cold_days.
+func TestNewTabGoesCold(t *testing.T) {
+	_, c := coldModel(t)
+	core.AddTab{ID: "9", Name: "new", Dir: t.TempDir(), Kind: "claude"}.Do(c)
+	tb := c.Tabs[len(c.Tabs)-1]
+	tb.Light = core.StIdle
+	if c.Cold(tb, time.Now()) {
+		t.Fatal("a new tab is cold")
+	}
+	if later := time.Now().Add(6 * 24 * time.Hour); !c.Cold(tb, later) {
+		t.Error("a new tab left alone for six days is not cold")
+	}
+}
+
+// The keyboard moved between two tabs side by side, both stay looked at:
+// the look at each goes on across the moves, though the tab come to is
+// not taken as seen for a moment.
+func TestSplitFocusKeepsTheLook(t *testing.T) {
+	m, c := coldModel(t)
+	a, b := c.Tabs[0], c.Tabs[1]
+	m.split = b
+	start := time.Now()
+	c.DetectAll(start)
+	for range 3 {
+		m.selectTab(c.TabIndex(m.split)) // the keyboard to the other side
+		c.DetectAll(time.Now())          // at once, the tab come to not yet seen
+		m.landed = time.Now().Add(-2 * core.SeenAfter)
+	}
+	at := start.Add(core.LookCounts)
+	c.DetectAll(at)
+	if c.Cold(a, at) || c.Cold(b, at) {
+		t.Errorf("cold after %v side by side: %v, %v", core.LookCounts, c.Cold(a, at), c.Cold(b, at))
+	}
+}

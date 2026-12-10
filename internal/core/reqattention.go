@@ -20,8 +20,15 @@ type SwitchTab struct{ Left, To, Beside TabRef }
 
 func (q SwitchTab) Do(m *Core) Cmd {
 	now := time.Now()
+	m.switchedAt = now
 	var cmds []Cmd
 	if old := m.ByRef(q.Left); old != nil && m.TabIndex(old) >= 0 {
+		if q.Left != q.Beside {
+			// A look ends, though you may be back before the next look at
+			// the agents. Not one still beside: its look goes on, as does
+			// that of the tab come to when it was beside.
+			old.LookedSince = time.Time{}
+		}
 		cmds = append(cmds, m.Leave(old, now))
 		old.FocusVisit = &FocusVisit{}
 		cmds = append(cmds, CaptureFocus(old, old.FocusVisit, false))

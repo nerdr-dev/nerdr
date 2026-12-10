@@ -41,6 +41,7 @@ func (m *Core) addTab(q AddTab) (*Tab, Cmd) {
 	group := m.RememberGroup(q.Dir, q.Group, q.Wts)
 	t := &Tab{AgentState: Agent{Tab: newSessionTab(q.ID, q.Name, q.Dir, q.Kind, q.Model, group, q.Wts)}}
 	t.Sandboxed = q.ImportedSandboxed
+	t.LastActive = time.Now() // cold if left alone from now, not new for ever
 	m.MarkSandboxed(t)
 	TrustWorktrees(t)
 	m.givePorts(t)

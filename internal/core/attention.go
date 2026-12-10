@@ -24,7 +24,6 @@ func (m *Core) Leave(t *Tab, now time.Time) Cmd {
 	v := &Visit{At: now, Known: t.Info.Known(), Files: ChangedFiles(t.Info), Ci: t.Info.Ci(), Pr: PrLabel(t.Info)}
 	v.Add, v.Del, _, _ = t.Info.Sums()
 	t.Visit, t.Away = v, AwayLog{}
-	t.LastActive = now
 	wts := append([]workspace.Worktree(nil), t.Worktrees...)
 	return func() Event {
 		heads := make([]string, len(wts))
@@ -45,7 +44,6 @@ func (m *Core) SetHeads(msg HeadsMsg) {
 // enter sums up what happened in t since it was last left; the commits
 // are looked up in the background and the summary follows as summaryMsg.
 func (m *Core) Enter(t *Tab, now time.Time) Cmd {
-	t.LastActive = now
 	v := t.Visit
 	if v == nil {
 		return nil
@@ -157,15 +155,45 @@ func (l TabList) Waiting() []*Tab {
 // at work would be sent again at each look at the agents.
 const activeEvery = 15 * time.Second
 
-// active notes that t's agent works at now.
+// LookCounts is how long a tab is looked at before it counts as in use:
+// a tab passed on the way to another, or glanced at, is not. Neither is
+// coming to it or leaving it, then.
+const LookCounts = 30 * time.Second
+
+// noteLook counts tab t in use once you have looked at it for LookCounts:
+// at one of its agents, not behind the editor or with the terminal out of
+// focus.
+func (m *Core) noteLook(t *Tab, now time.Time) {
+	looked := false
+	if m.Client != nil {
+		for _, a := range append([]*Tab{t}, t.ExtraAgents()...) {
+			looked = looked || m.Client.AgentVisible(m.Ref(a))
+		}
+		// The tab come to is not taken as looked at for SeenAfter, lest it
+		// be one passed on the way. One already looked at, beside the tab
+		// left, is still on screen: its look goes on.
+		looked = looked || !t.LookedSince.IsZero() && now.Sub(m.switchedAt) < SeenAfter && m.Client.TabShown(m.Ref(t))
+	}
+	switch {
+	case !looked:
+		t.LookedSince = time.Time{}
+	case t.LookedSince.IsZero():
+		t.LookedSince = now
+	case now.Sub(t.LookedSince) >= LookCounts:
+		t.active(now)
+	}
+}
+
+// active notes that t is in use at now: its agent works, or it is on
+// looked at.
 func (t *Tab) active(now time.Time) {
 	if now.Sub(t.LastActive) >= activeEvery {
 		t.LastActive = now
 	}
 }
 
-// cold reports whether t has gone cold: neither its agent nor you have
-// done anything in it for cold_days.
+// cold reports whether t has gone cold: neither its agent has worked nor
+// you have looked at it for LookCounts in cold_days.
 func (m *Core) Cold(t *Tab, now time.Time) bool {
 	days := IntOr0(m.Cfg.ColdDays)
 	if days == 0 || t.LastActive.IsZero() {

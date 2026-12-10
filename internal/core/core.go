@@ -236,6 +236,8 @@ type Core struct {
 	// waitingStart are the agents restored, waiting to start until a
 	// client says how large it shows them; see StartWhenSized.
 	waitingStart *StartRestored
+	// switchedAt is when the user last went to another tab; see noteLook.
+	switchedAt time.Time
 }
 
 // Toast shows a short message to the user, if a client is there to show it.
