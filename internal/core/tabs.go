@@ -821,6 +821,12 @@ type Tab struct {
 	// for, while it holds it, until SpinoffHeldUntil; see spinoffhold.go.
 	SpinoffHold      string
 	SpinoffHeldUntil time.Time
+	// SpinoffWait is the tab the user said to make for the part asked
+	// about before its agent sent the part's prompt: made as soon as the
+	// prompt comes, whichever tab the user is in then. It is not kept
+	// with the session: after a restart the part is asked about again.
+	// See SpinoffCreate.Wait.
+	SpinoffWait *SpinoffCreate
 
 	// Preparing is the nerdr skill the agent took up at PreparingAt, for
 	// what it is about to send nerdr (hooks.PrepSpinoff, PrepReview): the

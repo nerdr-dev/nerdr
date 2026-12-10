@@ -99,8 +99,8 @@ func TestSpinoffWaitKeepsTheMachine(t *testing.T) {
 	m.dialog = nil
 	m.openSpinoff(tb)
 	d := m.dialog.(*spinoffDialog)
-	d.key(m, keyMsg("enter"))
-	d.waitOn = &fleet.Machine{Name: "far"} // said with enter, gone since
+	// Said with enter to be made on far, gone since: this client waits.
+	d.waiting, d.waitOn, d.waitPart = true, &fleet.Machine{Name: "far"}, tb.Spinoff.Next[0].ID
 	askCore(&m.home().Core, promptOf(tb, "fix-a"))
 	m.spinoffPrompted(tb)
 	if d.waiting || !strings.Contains(d.err, "cannot be reached") || tb.SpinoffBusy != "" {

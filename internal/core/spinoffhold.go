@@ -68,6 +68,7 @@ func (q SpinoffHold) Do(m *Core) Cmd {
 		busy = "being made on another machine…"
 	}
 	t.SpinoffBusy, t.SpinoffHold, t.SpinoffHeldUntil, t.SpinoffFailed = busy, q.Job, time.Now().Add(SpinoffHoldFor), nil
+	t.SpinoffWait = nil // made there instead
 	return held("")
 }
 

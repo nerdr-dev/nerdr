@@ -12,7 +12,7 @@ import (
 // The requests that make tabs: from the wizard, and for the parts an
 // agent spun off.
 
-func init() { registerRequests(AddTab{}, SpinoffCreate{}, SpinoffNext{}) }
+func init() { registerRequests(AddTab{}, SpinoffCreate{}, SpinoffNext{}, SpinoffUnwait{}) }
 
 // AddTab opens a tab of id ID on worktrees Wts, in the group named Group
 // if they span several repositories, and starts its agent of Kind (with
@@ -62,6 +62,8 @@ func (m *Core) addTab(q AddTab) (*Tab, Cmd) {
 
 // SpinoffCreate makes the worktrees and tab of tab T's first part, Part,
 // once the user has allowed the repositories' setup; see Core.SpinoffCreate.
+// With Wait, a part whose prompt the agent has not sent yet is made as
+// soon as it comes (Tab.SpinoffWait), rather than refused.
 type SpinoffCreate struct {
 	T         TabRef
 	Part      spinoff.Part
@@ -72,6 +74,7 @@ type SpinoffCreate struct {
 	Group     string
 	Repos     []workspace.Repo
 	Own       map[string]bool
+	Wait      bool
 }
 
 func (q SpinoffCreate) Do(m *Core) Cmd {
@@ -91,9 +94,17 @@ func (q SpinoffCreate) Do(m *Core) Cmd {
 		m.Toast("spinoff " + q.Name + ": " + t.SpinoffBusy)
 		return nil
 	}
-	if q.Part.Prompt = t.Spinoff.Next[0].Prompt; q.Part.Prompt == "" {
+	switch q.Part.Prompt = t.Spinoff.Next[0].Prompt; {
+	case q.Part.Prompt == "" && q.Wait:
+		// Kept on the tab, not the client's dialog: the user may go to
+		// another tab, or another client, meanwhile.
+		q.Wait = false
+		t.SpinoffWait = &q
+		return nil
+	case q.Part.Prompt == "":
 		return m.spinoffFailed(t, q.Part.ID, q.Name, "the agent has not sent this part's prompt yet")
 	}
+	t.SpinoffWait = nil
 	var paths []string
 	for _, r := range q.Repos {
 		paths = append(paths, r.Path)
@@ -117,6 +128,36 @@ func (q SpinoffCreate) Do(m *Core) Cmd {
 		}
 		return m.SpinoffCreate(t, q.Part, q.Kind, q.Name, q.Reuse, q.Elsewhere, q.Group, q.Repos, q.Own)
 	})
+}
+
+// SpinoffUnwait gives up the wait for the prompt of tab T's part of the
+// id Part (Tab.SpinoffWait), for the user to change what is made, or not
+// make it.
+type SpinoffUnwait struct {
+	T    TabRef
+	Part string
+}
+
+func (q SpinoffUnwait) Do(m *Core) Cmd {
+	if t := m.ByRef(q.T); t != nil && t.SpinoffWait != nil && t.SpinoffWait.Part.ID == q.Part {
+		t.SpinoffWait = nil
+	}
+	return nil
+}
+
+// spinoffPrompted makes the tab the user said to make for t's first part,
+// pt, once its prompt has come, if they said so already.
+func (m *Core) spinoffPrompted(t *Tab, pt spinoff.Part) Cmd {
+	q := t.SpinoffWait
+	if q == nil || q.Part.ID != pt.ID || t.Spinoff == nil || len(t.Spinoff.Next) == 0 || t.Spinoff.Next[0].ID != pt.ID {
+		return nil
+	}
+	t.SpinoffWait = nil
+	if m.TabLimitReached() {
+		// Reached since the user said to make it.
+		return m.spinoffFailed(t, q.Part.ID, q.Name, "the tab limit (max_tabs) is reached: close a tab first, or skip this part")
+	}
+	return q.Do(m)
 }
 
 // SpinoffNext records Outcome as what became of tab T's first part, and
@@ -234,6 +275,7 @@ func (m *Core) SpinoffNext(t *Tab, o spinoff.Outcome) Cmd {
 	}
 	p.Done = append(p.Done, o)
 	p.Next = p.Next[1:]
+	t.SpinoffWait = nil
 	// What was done about the part gone through, and why it failed.
 	t.SpinoffFailed, t.SpinoffBusy, t.SpinoffHold, t.SpinoffHeldUntil = nil, "", "", time.Time{}
 	if len(p.Next) > 0 {

@@ -10,6 +10,7 @@ import (
 	"github.com/nerdr-dev/nerdr/internal/core"
 	"github.com/nerdr-dev/nerdr/internal/fleet"
 	"github.com/nerdr-dev/nerdr/internal/spinoff"
+	"github.com/nerdr-dev/nerdr/internal/workspace"
 
 	"github.com/charmbracelet/bubbles/textinput"
 	tea "github.com/charmbracelet/bubbletea"
@@ -42,11 +43,16 @@ type spinoffDialog struct {
 	// promptTop its first line.
 	showPrompt bool
 	promptTop  int
-	// waiting is set while the tab is to be made as soon as the part's
-	// prompt comes: the agent sends it after the plan. waitOn is the
-	// machine it is to be made on, as the user said with enter.
-	waiting bool
-	waitOn  *fleet.Machine
+	// waiting is set while the tab is to be made on another machine as
+	// soon as the part's prompt comes: the agent sends it after the plan.
+	// waitOn is the machine, as the user said with enter, and waitPart
+	// the part. On the tab's own machine its core waits instead
+	// (core.Tab.SpinoffWait), and stopped is the part the user stopped
+	// that wait for, till core has heard.
+	waiting  bool
+	waitOn   *fleet.Machine
+	waitPart string
+	stopped  string
 	// repos are the repositories the new tab can be made in: the tab's,
 	// those of others the agent named, and, while others is set, every
 	// one nerdr has. repoOn says which the new tab gets a worktree in;
@@ -85,6 +91,15 @@ func (d *spinoffDialog) remote(m *Model) bool { return d.target(m) != m.machineO
 func (m *Model) openSpinoff(t *core.Tab) tea.Cmd {
 	if t.Spinoff == nil || len(t.Spinoff.Next) == 0 {
 		return nil
+	}
+	if d := m.spinoffParked; d != nil && d.t == t {
+		// Still waiting to make the tab on another machine, as the user
+		// left it.
+		if d.waiting && d.waitPart == t.Spinoff.Next[0].ID {
+			m.dialog = d
+			return d.branch.Focus()
+		}
+		m.spinoffParked = nil
 	}
 	d := &spinoffDialog{t: t}
 	d.branch = textinput.New()
@@ -127,8 +142,65 @@ func (d *spinoffDialog) reset(m *Model) bool {
 	pt := d.t.Spinoff.Next[0]
 	d.branch.SetValue(pt.Branch)
 	d.branch.CursorEnd()
-	d.rewrite, d.showPrompt, d.promptTop, d.err, d.waiting = false, false, 0, "", false
-	return d.resetTarget(m)
+	d.rewrite, d.showPrompt, d.promptTop, d.err, d.waiting, d.stopped = false, false, 0, "", false, ""
+	if !d.resetTarget(m) {
+		return false
+	}
+	if w := d.coreWait(); w != nil && !d.remote(m) {
+		d.fromWait(w)
+	}
+	return true
+}
+
+// coreWait is the tab the user said to make for the part asked about, on
+// the tab's own machine, that its core waits for the prompt to make: nil
+// when there is none, or the user stopped it.
+func (d *spinoffDialog) coreWait() *core.SpinoffCreate {
+	w := d.t.SpinoffWait
+	if w == nil || d.t.Spinoff == nil || len(d.t.Spinoff.Next) == 0 || w.Part.ID != d.part().ID || w.Part.ID == d.stopped {
+		return nil
+	}
+	return w
+}
+
+// isWaiting reports whether the tab is to be made as soon as the part's
+// prompt comes.
+func (d *spinoffDialog) isWaiting() bool { return d.waiting || d.coreWait() != nil }
+
+// stopWaiting gives up making the tab as soon as the prompt comes, for
+// the user to change something first.
+func (d *spinoffDialog) stopWaiting(m *Model) tea.Cmd {
+	d.waiting = false
+	if m.spinoffParked == d {
+		m.spinoffParked = nil
+	}
+	w := d.coreWait()
+	if w == nil {
+		return nil
+	}
+	d.stopped = w.Part.ID
+	return m.do(core.SpinoffUnwait{T: m.fleet.Ref(d.t), Part: w.Part.ID})
+}
+
+// fromWait fills the dialog in with what the user chose for the tab its
+// core waits to make, w: they come back to it as they left it.
+func (d *spinoffDialog) fromWait(w *core.SpinoffCreate) {
+	d.branch.SetValue(w.Name)
+	d.branch.CursorEnd()
+	if i := slices.Index(d.agents, w.Kind); i >= 0 {
+		d.agentIdx = i
+	}
+	for i, r := range d.repos {
+		d.repoOn[i] = slices.ContainsFunc(w.Repos, func(x workspace.Repo) bool { return x.Path == r.Path })
+	}
+	for _, x := range w.Repos {
+		if !slices.ContainsFunc(d.repos, func(r core.SpinoffRepo) bool { return r.Path == x.Path }) {
+			d.repos = append(d.repos, core.SpinoffRepo{Repo: x, Label: x.Name})
+			d.repoOn = append(d.repoOn, true)
+		}
+	}
+	d.rewrite = len(d.part().Commits) > 0 && !w.Reuse && d.ownTicked()
+	d.repoAt, d.onRepos = max(slices.Index(d.repoOn, true), 0), d.pickRepos()
 }
 
 // resetTarget fills in what the dialog offers of the machine the tab is
@@ -250,13 +322,19 @@ func (d *spinoffDialog) key(m *Model, msg tea.KeyMsg) tea.Cmd {
 		}
 		return nil // wait for it
 	}
-	if d.waiting && msg.String() != "enter" {
+	if d.isWaiting() && msg.String() != "enter" {
 		// Any other key is to change what is made, or not make it.
-		d.waiting = false
+		stop := d.stopWaiting(m)
 		if k := msg.String(); k == "esc" || k == "ctrl+c" {
-			return nil
+			return stop
 		}
+		return tea.Batch(stop, d.edit(m, msg))
 	}
+	return d.edit(m, msg)
+}
+
+// edit takes key msg in the dialog, not waiting.
+func (d *spinoffDialog) edit(m *Model, msg tea.KeyMsg) tea.Cmd {
 	switch msg.String() {
 	case "esc", "ctrl+c":
 		// Skips every part left, rather than putting them off: put off,
@@ -376,33 +454,60 @@ func (m *Model) spinoffMake(d *spinoffDialog) tea.Cmd {
 		return nil
 	}
 	d.err = ""
-	if pt.Prompt == "" {
-		// The agent writes it still: made as soon as it comes.
-		d.waiting, d.waitOn = true, d.target(m)
+	if pt.Prompt == "" && d.remote(m) {
+		// The agent writes it still: made as soon as it comes, by this
+		// client, which goes through the steps there. Kept when the
+		// dialog closes, for the user to go to another tab meanwhile.
+		d.waiting, d.waitOn, d.waitPart = true, d.target(m), pt.ID
+		m.spinoffParked = d
 		return nil
 	}
 	d.waiting = false
+	if m.spinoffParked == d {
+		m.spinoffParked = nil
+	}
+	if pt.Prompt == "" {
+		// The agent writes it still: its core makes it as soon as it
+		// comes, whichever tab the user is in then.
+		d.stopped, q.Wait = "", true
+		return m.do(q)
+	}
 	if d.remote(m) {
 		return m.spinoffRemote(d, kind, name, q.Reuse, q.Elsewhere, q.Group)
 	}
 	return m.do(q)
 }
 
-// spinoffPrompted goes on with the dialog for t, waiting for the prompt
-// of the part it asks about, once it has come.
+// spinoffPrompted goes on with the dialog for t waiting for the prompt of
+// the part it asks about to make the tab on another machine, once it has
+// come: the dialog shown, or the one left waiting when it closed. One on
+// the tab's own machine its core makes (core.Tab.SpinoffWait).
 func (m *Model) spinoffPrompted(t *core.Tab) tea.Cmd {
-	d, ok := m.dialog.(*spinoffDialog)
-	if !ok || d.t != t || !d.waiting || t.Spinoff == nil || len(t.Spinoff.Next) == 0 || d.part().Prompt == "" {
+	d, shown := m.dialog.(*spinoffDialog)
+	if shown = shown && d.t == t; !shown {
+		d = m.spinoffParked
+	}
+	if d == nil || d.t != t || !d.waiting || t.Spinoff == nil || len(t.Spinoff.Next) == 0 ||
+		d.part().ID != d.waitPart || d.part().Prompt == "" {
 		return nil
 	}
+	var cmd tea.Cmd
 	if d.target(m) != d.waitOn {
 		// Gone meanwhile: the tab would be made elsewhere than said, with
 		// the repositories found there.
 		d.waiting = false
 		d.err = machineLabel(d.waitOn) + " cannot be reached now: pick where to make the tab, and press enter again"
-		return nil
+	} else {
+		cmd = m.spinoffMake(d)
 	}
-	return m.spinoffMake(d)
+	if !shown {
+		// No dialog to say why it was not made.
+		m.spinoffParked = nil
+		if d.err != "" {
+			m.toast("spinoff " + strings.TrimSpace(d.branch.Value()) + ": " + d.err)
+		}
+	}
+	return cmd
 }
 
 // spinoffFailed is the tab for t's part with the id part not made: said
@@ -441,6 +546,9 @@ func (m *Model) spinoffNext(t *core.Tab, o spinoff.Outcome) tea.Cmd {
 // next is asked about, in the dialog when it is shown or when nothing else
 // is; with none left, the dialog closes.
 func (m *Model) spinoffMoved(t *core.Tab, left int) tea.Cmd {
+	if p := m.spinoffParked; p != nil && p.t == t {
+		m.spinoffParked = nil // its part is done with
+	}
 	d, shown := m.dialog.(*spinoffDialog)
 	shown = shown && d.t == t
 	if left == 0 {
@@ -589,8 +697,8 @@ func (d *spinoffDialog) view(m *Model, width, height int) string {
 	lines = append(lines, dim(fmt.Sprintf("A new branch from origin's main %s; %s.", where, given)))
 	if busy := d.busy(m); busy != "" {
 		lines = append(lines, "", warn(busy), dim("esc hides this; the tab opens when it is ready"))
-	} else if d.waiting {
-		lines = append(lines, "", warn("Waiting for the prompt: the tab is made as soon as it comes."),
+	} else if d.isWaiting() {
+		lines = append(lines, "", warn("Waiting for the prompt: the tab is made as soon as it comes, in this tab or not."),
 			dim("any other key stops waiting, to change something first"))
 	} else {
 		pairs := []string{"enter", "make tab"}

@@ -298,7 +298,8 @@ func (m *Core) OnSpinoff(r hooks.Report) Cmd {
 
 // OnSpinoffPrompt takes the prompt of a part the agent sent without one,
 // by the id nerdr gave the part (r.Part), while the user is yet to go
-// through it. The dialog that waits for it goes on.
+// through it. The tab the user said to make for it already is made
+// (Tab.SpinoffWait), and the dialog that waits for it goes on.
 func (m *Core) OnSpinoffPrompt(r hooks.Report) Cmd {
 	reply := Answerer(r)
 	sender := m.AgentByHook(r.Pane)
@@ -330,7 +331,7 @@ func (m *Core) OnSpinoffPrompt(r hooks.Report) Cmd {
 			pt.Prompt = r.Text
 			m.SaveSession()
 			reply(hooks.Answer{Text: "nerdr has the prompt for " + pt.Branch + "."})
-			return m.Tell(SpinoffPromptMsg{T: m.Ref(t)})
+			return Batch(m.Tell(SpinoffPromptMsg{T: m.Ref(t)}), m.spinoffPrompted(t, *pt))
 		}
 	}
 	reply(hooks.Answer{Err: "no part of yours with the id " + r.Part + " waits for the user: they have been through it already " +
