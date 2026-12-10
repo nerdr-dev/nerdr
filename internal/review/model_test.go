@@ -213,6 +213,7 @@ func (m Model) send(msg tea.Msg) Model {
 func init() {
 	// settle waits for every command, the one saying a diff is slow too.
 	diffSlowAfter = time.Millisecond
+	diffSettle = time.Millisecond
 }
 
 func (m Model) settle(cmd tea.Cmd) Model {
@@ -238,7 +239,7 @@ func (m Model) settle(cmd tea.Cmd) Model {
 						run(c)
 					}
 				}
-			case filesMsg, diffMsg, projectMsg, pinnedMsg, ovListMsg, ovStatsMsg:
+			case filesMsg, diffMsg, diffSettledMsg, projectMsg, pinnedMsg, ovListMsg, ovStatsMsg:
 				nm, next := m.Update(msg)
 				m = nm.(Model)
 				if next != nil {

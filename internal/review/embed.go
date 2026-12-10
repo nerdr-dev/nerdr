@@ -4,6 +4,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync/atomic"
 
 	"github.com/nerdr-dev/nerdr/internal/git"
 	"github.com/nerdr-dev/nerdr/internal/order"
@@ -58,13 +59,14 @@ type EditMsg struct {
 // It shows nothing until Pin is called.
 func NewEmbedded(src Source) Model {
 	m := Model{
-		src:       src,
-		focus:     focusFiles,
-		expanded:  map[string]bool{},
-		showOrder: true,
-		recent:    map[string]int{},
-		rows:      &rowCache{},
-		spinner:   spinner.New(spinner.WithSpinner(spinner.MiniDot)),
+		src:        src,
+		focus:      focusFiles,
+		expanded:   map[string]bool{},
+		showOrder:  true,
+		recent:     map[string]int{},
+		rows:       &rowCache{},
+		diffLatest: &atomic.Int64{},
+		spinner:    spinner.New(spinner.WithSpinner(spinner.MiniDot)),
 	}
 	m.filterInput = textinput.New()
 	m.filterInput.Prompt = "/"
