@@ -2,6 +2,7 @@ package app
 
 import (
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -199,5 +200,49 @@ func TestLocalCommitUnmergesCachedPR(t *testing.T) {
 	now := core.LookAt(wts, prev, false, false)
 	if now.Merged() || !now.Wts[0].HasPR || now.Wts[0].Pr.After != 1 {
 		t.Fatalf("after a commit: merged %v, PR %+v %v", now.Merged(), now.Wts[0].Pr, now.Wts[0].HasPR)
+	}
+}
+
+// TestLookAtUntouchedNeedsTheTabsBranch: of two repositories, one with a
+// merged PR, the other with nothing done in it, the tab is merged; not
+// once the other has switched from the tab's branch to another named one
+// at the same commit, as closing would keep its branch then.
+func TestLookAtUntouchedNeedsTheTabsBranch(t *testing.T) {
+	root := t.TempDir()
+	repo := func(name, branch string) (string, func(...string) string) {
+		dir := filepath.Join(root, name)
+		gitIn := func(args ...string) string {
+			t.Helper()
+			args = append([]string{"-C", dir, "-c", "user.name=t", "-c", "user.email=t@t"}, args...)
+			out, err := exec.Command("git", args...).CombinedOutput()
+			if err != nil {
+				t.Fatalf("git %v: %v\n%s", args, err, out)
+			}
+			return strings.TrimSpace(string(out))
+		}
+		if out, err := exec.Command("git", "init", "-q", "-b", "main", dir).CombinedOutput(); err != nil {
+			t.Fatalf("git init: %v\n%s", err, out)
+		}
+		gitIn("commit", "-q", "--allow-empty", "-m", "init")
+		gitIn("update-ref", "refs/remotes/origin/main", "main")
+		gitIn("switch", "-q", "-c", branch)
+		return dir, gitIn
+	}
+	web, webGit := repo("web", "fix")
+	api, apiGit := repo("api", "fix")
+	webGit("commit", "-q", "--allow-empty", "-m", "work")
+	wts := []workspace.Worktree{{Repo: web, Path: web, Branch: "fix"}, {Repo: api, Path: api, Branch: "fix"}}
+	look := func() core.TabInfo {
+		in := core.LookAt(wts, core.TabInfo{}, false, false)
+		in.Wts[0].Pr = forge.Status{Number: 3, State: "MERGED", HeadOID: webGit("rev-parse", "HEAD"), Base: "main"}
+		in.Wts[0].HasPR = true
+		return in
+	}
+	if in := look(); !in.Merged() {
+		t.Fatalf("not merged with nothing done in api: %+v", in.Wts[1])
+	}
+	apiGit("switch", "-q", "-c", "other")
+	if in := look(); in.Merged() {
+		t.Fatal("merged with api on another branch")
 	}
 }

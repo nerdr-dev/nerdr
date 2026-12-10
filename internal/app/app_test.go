@@ -91,7 +91,7 @@ func TestMergedNeedsEveryWorktree(t *testing.T) {
 // a merged pull request in one, nothing done in the other, is merged; not
 // once the other has work, nor when nothing was done anywhere.
 func TestMergedWithAnUntouchedRepository(t *testing.T) {
-	in := core.TabInfo{Wts: []core.WtInfo{{HasPR: true}, {Branch: "fix-login"}}}
+	in := core.TabInfo{Wts: []core.WtInfo{{HasPR: true}, {Branch: "fix-login", Own: true}}}
 	in.Wts[0].Pr.State = "MERGED"
 	in.Wts[1].Stats.Base = "origin/main"
 	if !in.Merged() {
@@ -103,7 +103,8 @@ func TestMergedWithAnUntouchedRepository(t *testing.T) {
 		"an open PR":          func(w *core.WtInfo) { w.HasPR, w.Pr.State = true, "OPEN" },
 		"git failing":         func(w *core.WtInfo) { w.Err = "no git" },
 		"itself as its base":  func(w *core.WtInfo) { w.Stats.Base = w.Branch },
-		"a detached head":     func(w *core.WtInfo) { w.Branch = "" },
+		"another branch":      func(w *core.WtInfo) { w.Branch, w.Own = "other", false },
+		"a push, no PR known": func(w *core.WtInfo) { w.Pushed = true },
 	} {
 		other := in
 		other.Wts = []core.WtInfo{in.Wts[0], in.Wts[1]}
@@ -111,6 +112,11 @@ func TestMergedWithAnUntouchedRepository(t *testing.T) {
 		if other.Merged() {
 			t.Fatalf("merged with %s in the other repository", name)
 		}
+	}
+	closed := core.TabInfo{Wts: []core.WtInfo{in.Wts[0], in.Wts[1]}}
+	closed.Wts[1].Pushed, closed.Wts[1].HasPR, closed.Wts[1].Pr.State = true, true, "CLOSED"
+	if !closed.Merged() {
+		t.Fatal("not merged, the other pushed with its PR closed")
 	}
 	none := core.TabInfo{Wts: []core.WtInfo{in.Wts[1], in.Wts[1]}}
 	if none.Merged() {

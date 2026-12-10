@@ -1294,6 +1294,30 @@ func Untouched(w Worktree, head string) (BaseAt, bool) {
 	return BaseAt{Ref: ref, OID: oid}, true
 }
 
+// Pushed reports whether w.Branch may be on a remote, and so may have a
+// pull request: it has an upstream, or a remote has a branch of its name.
+// True when git cannot say. A pull request's head is on a remote, so a
+// branch that is not has none, whatever the forge answers or fails to.
+func Pushed(w Worktree) bool {
+	if w.Branch == "" {
+		return true
+	}
+	up, err := git(w.Path, "config", "--default", "", "--get", "branch."+w.Branch+".merge")
+	if err != nil || strings.TrimSpace(up) != "" {
+		return true
+	}
+	refs, err := git(w.Path, "for-each-ref", "--format=%(refname)", "refs/remotes/")
+	if err != nil {
+		return true
+	}
+	for _, r := range strings.Split(refs, "\n") {
+		if strings.HasSuffix(r, "/"+w.Branch) {
+			return true
+		}
+	}
+	return false
+}
+
 // Head is the commit w has checked out, or "" when git cannot say.
 func Head(w Worktree) string {
 	s, err := git(w.Path, "rev-parse", "HEAD")

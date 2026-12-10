@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/nerdr-dev/nerdr/internal/agents"
+	"github.com/nerdr-dev/nerdr/internal/forge"
 	"github.com/nerdr-dev/nerdr/internal/tabprocs"
 	"github.com/nerdr-dev/nerdr/internal/workspace"
 )
@@ -358,8 +359,8 @@ func TestAPICloseTabKeepsACommitMadeDuringTheLook(t *testing.T) {
 			gitIn(t, wt, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "late")
 			late = gitIn(t, wt, "rev-parse", "HEAD")
 		}
-		branchPRs = func(wts []workspace.Worktree) (map[string]string, map[string]bool) {
-			return map[string]string{wt: workspace.Head(wts[0])}, nil // the late commit
+		branchPRs = func(wts []workspace.Worktree) map[string]forge.Status {
+			return map[string]forge.Status{wt: {State: "MERGED", HeadOID: workspace.Head(wts[0])}} // the late commit
 		}
 		c, err := m.APIStartClose("t1", true)
 		if err != nil {
@@ -475,8 +476,8 @@ func TestAPICloseTabDeletesAnUntouchedBranch(t *testing.T) {
 		// api's commit is in its main as well: nothing to lose there.
 		gitIn(t, api.Path, "merge", "-q", "--ff-only", "fix-login")
 		merged := workspace.Head(wts[0])
-		branchPRs = func([]workspace.Worktree) (map[string]string, map[string]bool) {
-			return map[string]string{wts[0].Path: merged}, nil
+		branchPRs = func([]workspace.Worktree) map[string]forge.Status {
+			return map[string]forge.Status{wts[0].Path: {State: "MERGED", HeadOID: merged}}
 		}
 		c, err := m.APIStartClose("t1", true)
 		if err != nil {
@@ -509,7 +510,9 @@ func TestAPICloseTabDeletesAnUntouchedBranch(t *testing.T) {
 
 // TestUntouchedLeavesOutAnOpenPR: a worktree with an open pull request is
 // not untouched, though its head is in its base: one into a release
-// branch, say, of a commit main has.
+// branch, say, of a commit main has. Nor is one whose branch is pushed
+// when its forge did not answer, as it may have one; but one not pushed,
+// which cannot, is.
 func TestUntouchedLeavesOutAnOpenPR(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
@@ -526,10 +529,24 @@ func TestUntouchedLeavesOutAnOpenPR(t *testing.T) {
 	}
 	p := wts[0].Path
 	heads := map[string]string{p: workspace.Head(wts[0])}
-	if u, _ := untouchedIn(wts, heads, nil, nil); u[p] == "" {
-		t.Fatal("a new branch is not untouched")
+	untouched := func(prs map[string]forge.Status) bool {
+		u, b := untouchedIn(wts, heads, nil, prs)
+		if (u[p] == "") != (b[p] == workspace.BaseAt{}) {
+			t.Fatalf("head %v, base %v", u, b)
+		}
+		return u[p] != ""
 	}
-	if u, b := untouchedIn(wts, heads, nil, map[string]bool{p: true}); len(u) != 0 || len(b) != 0 {
-		t.Fatalf("untouched with an open PR: %v %v", u, b)
+	if !untouched(nil) {
+		t.Fatal("a new branch, not pushed, is not untouched")
+	}
+	if untouched(map[string]forge.Status{p: {State: "OPEN"}}) {
+		t.Fatal("untouched with an open PR")
+	}
+	gitIn(t, p, "update-ref", "refs/remotes/origin/backport", "HEAD")
+	if untouched(nil) {
+		t.Fatal("untouched, pushed, with the forge not answering")
+	}
+	if !untouched(map[string]forge.Status{p: {State: "CLOSED"}}) {
+		t.Fatal("not untouched, pushed, with its PR closed")
 	}
 }
