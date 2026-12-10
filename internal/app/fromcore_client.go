@@ -130,7 +130,7 @@ func (m *Model) Tell(ev core.Event) core.Cmd {
 		return toCore(m.prDone(ev))
 	case core.SpinoffFailedMsg:
 		if t := m.fleet.ByRef(ev.T); t != nil {
-			m.spinoffFailed(t, ev.Branch, ev.Err)
+			m.spinoffFailed(t, ev.Part, ev.Branch, ev.Err)
 		}
 	case core.SpinoffNextMsg:
 		if t := m.fleet.ByRef(ev.T); t != nil {

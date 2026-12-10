@@ -299,7 +299,8 @@ func (m *Model) spinoffRunFail(why string) tea.Cmd {
 		// the hold, to the same core, so it lets go of one an answer is
 		// still on its way for. Gone, its core lets go of it in time
 		// (core.SpinoffHoldFor).
-		cmds = append(cmds, m.doOn(r.from, core.SpinoffHold{Job: r.job, T: r.ref, Release: true}))
+		cmds = append(cmds, m.doOn(r.from, core.SpinoffHold{Job: r.job, T: r.ref, Part: r.land.Part.ID, Release: true,
+			Branch: r.land.Name, Err: why}))
 	}
 	if r.packed && !grey(r.from) {
 		cmds = append(cmds, m.doOn(r.from, core.SpinoffPackDrop{Job: r.job}))
@@ -308,7 +309,7 @@ func (m *Model) spinoffRunFail(why string) tea.Cmd {
 		cmds = append(cmds, m.doOn(r.to, core.MoveDrop{Job: r.job}))
 	}
 	if t := m.fleet.ByRef(r.ref); t != nil {
-		m.spinoffFailed(t, r.land.Name, why)
+		m.spinoffFailed(t, r.land.Part.ID, r.land.Name, why)
 	} else {
 		m.toast("spinoff " + r.land.Name + ": " + why)
 	}

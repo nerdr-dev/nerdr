@@ -109,14 +109,6 @@ func Check(parts []Part, valid func(string) error) error {
 			errs = append(errs, name+": branch: "+err.Error())
 		case seen[pt.Branch]:
 			errs = append(errs, name+": the same branch as an earlier part")
-		default:
-			// git keeps a branch as a file: there can be no a/b beside a.
-			for b := range seen {
-				if strings.HasPrefix(pt.Branch, b+"/") || strings.HasPrefix(b, pt.Branch+"/") {
-					errs = append(errs, fmt.Sprintf("%s: branch: an earlier part's is %s, and git cannot have both a branch and one under it of the same name; pick another name", name, b))
-					break
-				}
-			}
 		}
 		seen[pt.Branch] = true
 		if pt.Summary == "" {

@@ -1,6 +1,7 @@
 package core
 
 import (
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -352,5 +353,47 @@ func TestSpinoffSkipAfterAFailureTellsTheAgentWhy(t *testing.T) {
 		if !strings.Contains(got, want) {
 			t.Errorf("missing %q in:\n%s", want, got)
 		}
+	}
+}
+
+// TestSpinoffFailureOfAPartGoneThrough: a failure that comes for a part
+// skipped since, its request or result late, is not kept, and is not told
+// the agent as that of the part asked about now.
+func TestSpinoffFailureOfAPartGoneThrough(t *testing.T) {
+	m, tab, _ := spinoffCore(t)
+	p1 := tab.Spinoff.Next[0]
+	if _, err := m.APISpinoffSkip("t1", "p1"); err != nil {
+		t.Fatal(err)
+	}
+	SpinoffCreate{T: m.Ref(tab), Part: p1, Name: "fix-a"}.Do(m)
+	m.SpinoffMade(SpinoffMsg{T: tab, Outcome: spinoff.Outcome{Part: p1, Branch: "fix-a"}, Err: errors.New("taken")})
+	if tab.SpinoffFailed != nil {
+		t.Fatalf("kept: %+v", tab.SpinoffFailed)
+	}
+	// Nor is one kept from before, of another part.
+	tab.SpinoffFailed = &SpinoffFailure{Part: "p1", Branch: "fix-a", Err: "taken"}
+	if _, err := m.APISpinoffSkip("t1", "p2"); err != nil {
+		t.Fatal(err)
+	}
+	if got := tab.Messages[0].Text; strings.Contains(got, "taken") || !strings.Contains(got, "- fix-b: skipped by the user; no tab was made") {
+		t.Fatalf("report:\n%s", got)
+	}
+}
+
+// TestSpinoffFailureOnAnotherMachineIsKept: a part the client failed to
+// make on another machine is let go of with the reason, which the agent
+// is told when the part is skipped.
+func TestSpinoffFailureOnAnotherMachineIsKept(t *testing.T) {
+	m, tab, _ := spinoffCore(t)
+	ref := m.Ref(tab)
+	SpinoffHold{Job: "a", T: ref, Part: "p1"}.Do(m)
+	SpinoffHold{Job: "a", T: ref, Part: "p1", Release: true, Branch: "deps/x", Err: "box: branch deps exists"}.Do(m)
+	if f := tab.SpinoffFailed; !f.For("p1") || f.Err != "box: branch deps exists" || tab.SpinoffBusy != "" {
+		t.Fatalf("failed %+v, busy %q", f, tab.SpinoffBusy)
+	}
+	SpinoffNext{T: ref, Outcome: spinoff.Outcome{Part: tab.Spinoff.Next[0], Skipped: true}}.Do(m)
+	SpinoffNext{T: ref, Outcome: spinoff.Outcome{Part: tab.Spinoff.Next[0], Skipped: true}}.Do(m)
+	if len(tab.Messages) != 1 || !strings.Contains(tab.Messages[0].Text, "fix-a: skipped by the user after the tab on branch deps/x could not be made (box: branch deps exists)") {
+		t.Fatalf("messages %+v", tab.Messages)
 	}
 }
