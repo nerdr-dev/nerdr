@@ -109,6 +109,14 @@ func Check(parts []Part, valid func(string) error) error {
 			errs = append(errs, name+": branch: "+err.Error())
 		case seen[pt.Branch]:
 			errs = append(errs, name+": the same branch as an earlier part")
+		default:
+			// git keeps a branch as a file: there can be no a/b beside a.
+			for b := range seen {
+				if strings.HasPrefix(pt.Branch, b+"/") || strings.HasPrefix(b, pt.Branch+"/") {
+					errs = append(errs, fmt.Sprintf("%s: branch: an earlier part's is %s, and git cannot have both a branch and one under it of the same name; pick another name", name, b))
+					break
+				}
+			}
 		}
 		seen[pt.Branch] = true
 		if pt.Summary == "" {
@@ -167,7 +175,8 @@ type Pending struct {
 // Outcome is what became of one part.
 type Outcome struct {
 	Part Part `json:"part"`
-	// Skipped is set when the user chose not to make a tab for it.
+	// Skipped is set when the user chose not to make a tab for it; with
+	// Err set as well, after a tab on Branch could not be made.
 	Skipped bool `json:"skipped,omitempty"`
 	// Branch and Dir are where the tab was made: the branch as the user
 	// named it, and its worktree.
@@ -295,6 +304,12 @@ func Report(done []Outcome, branch string) string {
 	for _, o := range done {
 		name := o.Part.Branch
 		switch {
+		case o.Skipped && o.Err != "":
+			as := ""
+			if o.Branch != "" && o.Branch != name {
+				as = " on branch " + o.Branch
+			}
+			fmt.Fprintf(&b, "\n- %s: skipped by the user after the tab%s could not be made (%s); no tab was made, so it is still yours.", name, as, o.Err)
 		case o.Skipped:
 			fmt.Fprintf(&b, "\n- %s: skipped by the user; no tab was made, so it is still yours.", name)
 		case o.Err != "":

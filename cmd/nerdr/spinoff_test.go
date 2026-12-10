@@ -32,3 +32,36 @@ func TestPromptCommandsRunInTheShell(t *testing.T) {
 		t.Fatalf("ran as %q (%v), want %q; the commands:\n%s", out, err, want, cmds)
 	}
 }
+
+// TestBranchClashesRefusesBeforeSending: a part named under a branch the
+// tab's repository has, deps/… beside deps, is refused while the agent
+// can still rename it, in a tab on one repository and in one on several,
+// where only those the part is for are looked at.
+func TestBranchClashesRefusesBeforeSending(t *testing.T) {
+	git := func(dir string, args ...string) {
+		t.Helper()
+		if out, err := exec.Command("git", append([]string{"-C", dir}, args...)...).CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+	}
+	root := t.TempDir()
+	for _, r := range []string{"api", "web"} {
+		dir := filepath.Join(root, r)
+		git(root, "init", "-q", "-b", "deps", dir)
+		git(dir, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "init")
+	}
+	git(filepath.Join(root, "web"), "branch", "-m", "deps", "main")
+
+	err := branchClashes(filepath.Join(root, "api"), []spinoff.Part{{Branch: "deps/charm-v2"}, {Branch: "charm-v2"}})
+	want := "deps/charm-v2: branch: branch deps exists, so no branch can be named deps/…; pick another name, such as deps-charm-v2"
+	if err == nil || err.Error() != want {
+		t.Fatalf("one repository: %v, want %q", err, want)
+	}
+	err = branchClashes(root, []spinoff.Part{{Branch: "deps/charm-v2"}})
+	if err == nil || !strings.HasPrefix(err.Error(), "deps/charm-v2: branch in api: branch deps exists") {
+		t.Fatalf("several repositories: %v", err)
+	}
+	if err := branchClashes(root, []spinoff.Part{{Branch: "deps/charm-v2", Repos: []string{"web"}}}); err != nil {
+		t.Fatalf("a part for web alone: %v", err)
+	}
+}

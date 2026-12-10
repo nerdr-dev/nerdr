@@ -225,6 +225,12 @@ func (m *Core) SpinoffNext(t *Tab, o spinoff.Outcome) Cmd {
 		// not to go in its place.
 		return nil
 	}
+	if f := t.SpinoffFailed; o.Skipped && o.Err == "" && f != nil {
+		// Skipped after its tab could not be made: the agent is told why,
+		// lest it take it for the user's choice and send it again as it
+		// was.
+		o.Err, o.Branch = f.Err, f.Branch
+	}
 	p.Done = append(p.Done, o)
 	p.Next = p.Next[1:]
 	// What was done about the part gone through, and why it failed.

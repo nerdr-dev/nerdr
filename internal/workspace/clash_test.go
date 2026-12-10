@@ -1,0 +1,88 @@
+package workspace
+
+import (
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+// TestPlanRefusesABranchInTheWayOfTheName covers a name git cannot make a
+// branch of, for one of another name in its way: deps where deps/… is
+// wanted, and a/b where a is, here and on origin. The plan says so, as
+// BranchClash does, before git is asked to make it and fails with
+// "cannot lock ref".
+func TestPlanRefusesABranchInTheWayOfTheName(t *testing.T) {
+	for _, tc := range []struct {
+		name, has, want, says string
+		origin                bool
+	}{
+		{"deps under a local branch", "deps", "deps/charm-v2", "branch deps exists, so no branch can be named deps/…; pick another name, such as deps-charm-v2", false},
+		{"deeper under a local branch", "a/b", "a/b/c/d", "branch a/b exists, so no branch can be named a/b/…; pick another name, such as a/b-c/d", false},
+		{"over a local branch", "a/b", "a", "branch a/b exists, so no branch can be named a; pick another name", false},
+		{"deps under origin's branch", "deps", "deps/charm-v2", "origin has a branch deps, so no branch can be named deps/…; pick another name, such as deps-charm-v2", true},
+		{"over origin's branch", "a/b", "a", "origin has a branch a/b, so no branch can be named a; pick another name", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := t.TempDir()
+			r, _ := cloneWithOrigin(t, root, "r")
+			if tc.origin {
+				// Origin's alone: the local branch pushed, then let go of.
+				run(t, r.Path, "git", "branch", tc.has)
+				run(t, r.Path, "git", "push", "-q", "origin", tc.has)
+				run(t, r.Path, "git", "fetch", "-q", "origin")
+				run(t, r.Path, "git", "branch", "-q", "-D", tc.has)
+			} else {
+				run(t, r.Path, "git", "branch", tc.has)
+			}
+			if err := BranchClash(r.Path, tc.want); err == nil || err.Error() != tc.says {
+				t.Fatalf("BranchClash = %v, want %q", err, tc.says)
+			}
+			_, err := MakePlan(filepath.Join(root, "worktrees"), tc.want, []Repo{r})
+			if err == nil || err.Error() != "r: "+tc.says {
+				t.Fatalf("MakePlan = %v, want %q", err, "r: "+tc.says)
+			}
+		})
+	}
+}
+
+// TestBranchClashLetsNeighboursBe covers names beside an existing branch,
+// which git can make: another under the same folder, one that only starts
+// the same, and the branch itself.
+func TestBranchClashLetsNeighboursBe(t *testing.T) {
+	root := t.TempDir()
+	r, _ := cloneWithOrigin(t, root, "r")
+	run(t, r.Path, "git", "branch", "deps/one")
+	run(t, r.Path, "git", "branch", "fix")
+	for _, b := range []string{"deps/two", "deps-two", "depsx", "fix", "fixes/x", "main", "other"} {
+		if err := BranchClash(r.Path, b); err != nil {
+			t.Errorf("BranchClash(%s) = %v", b, err)
+		}
+	}
+	plan, err := MakePlan(filepath.Join(root, "worktrees"), "deps/two", []Repo{r})
+	if err != nil || plan.Items[0].Mode != "new" {
+		t.Fatalf("MakePlan = %+v, %v", plan, err)
+	}
+	// Not a repository: git cannot say, and nothing is in the way.
+	if err := BranchClash(root, "deps"); err != nil {
+		t.Fatalf("BranchClash outside a repository = %v", err)
+	}
+}
+
+// TestPlanContinuesOriginsBranchOnlyWithNoLocalOneInTheWay covers origin's
+// branch deps/x continued here, where a local branch deps stands in the
+// way of checking it out.
+func TestPlanContinuesOriginsBranchOnlyWithNoLocalOneInTheWay(t *testing.T) {
+	root := t.TempDir()
+	r, _ := cloneWithOrigin(t, root, "r")
+	run(t, r.Path, "git", "push", "-q", "origin", "HEAD:refs/heads/deps/x")
+	plan, err := MakePlan(filepath.Join(root, "worktrees"), "deps/x", []Repo{r})
+	if err != nil || plan.Items[0].Mode != "remote" {
+		t.Fatalf("MakePlan = %+v, %v", plan, err)
+	}
+	run(t, r.Path, "git", "update-ref", "-d", "refs/remotes/origin/deps/x")
+	run(t, r.Path, "git", "branch", "deps")
+	_, err = MakePlan(filepath.Join(root, "worktrees"), "deps/x", []Repo{r})
+	if err == nil || !strings.Contains(err.Error(), "branch deps exists, so no branch can be named deps/…") {
+		t.Fatalf("MakePlan = %v", err)
+	}
+}

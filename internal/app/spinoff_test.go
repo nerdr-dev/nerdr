@@ -484,3 +484,23 @@ func TestPreparingSpinoffShows(t *testing.T) {
 		t.Fatal("still shown once the plan came")
 	}
 }
+
+// TestSpinoffDialogShowsAFailureFromWhileItWasClosed: a tab that could not
+// be made while the user was at another tab, the dialog closed, is said
+// again when the dialog opens, with the name that was tried.
+func TestSpinoffDialogShowsAFailureFromWhileItWasClosed(t *testing.T) {
+	m := testModel(t)
+	tb := m.Cur()
+	tb.Spinoff = &spinoff.Pending{Next: []spinoff.Part{{Branch: "deps/charm-v2", Summary: "A.", Prompt: "Do A."}}}
+	tb.SpinoffFailed = &core.SpinoffFailure{Branch: "deps/charm", Err: "api: branch deps exists, so no branch can be named deps/…"}
+	m.openSpinoff(tb)
+	d := m.dialog.(*spinoffDialog)
+	if d.err != tb.SpinoffFailed.Err || d.branch.Value() != "deps/charm" {
+		t.Fatalf("err %q, branch %q", d.err, d.branch.Value())
+	}
+	tb.SpinoffFailed = nil
+	m.openSpinoff(tb)
+	if d := m.dialog.(*spinoffDialog); d.err != "" || d.branch.Value() != "deps/charm-v2" {
+		t.Fatalf("nothing failed: err %q, branch %q", d.err, d.branch.Value())
+	}
+}

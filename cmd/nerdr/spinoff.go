@@ -3,8 +3,10 @@ package main
 import (
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/nerdr-dev/nerdr/internal/hooks"
@@ -51,8 +53,9 @@ prints; the user goes through the parts meanwhile, and a tab is made once
 its prompt has come. Send every part's prompt, even for a part the user
 may skip.
 
-The plan is checked first — branch names, empty fields, that the commits
-exist — and a refused plan is not sent: fix what the message says and send
+The plan is checked first — branch names, and that no branch stands in
+their way (git can have no deps/… beside a branch deps, nor a beside
+a/b), empty fields, that the commits exist — and a refused plan is not sent: fix what the message says and send
 it again. Sent, nerdr asks the user about each part in turn and then tells
 you, as a new message, which tabs were made and which parts were skipped.
 `
@@ -89,6 +92,10 @@ func runSpinoff(args []string) int {
 		return 1
 	}
 	if err := resolveCommits(cwd, plan.Parts); err != nil {
+		fmt.Fprintln(os.Stderr, "nerdr spinoff:", err)
+		return 2
+	}
+	if err := branchClashes(cwd, plan.Parts); err != nil {
 		fmt.Fprintln(os.Stderr, "nerdr spinoff:", err)
 		return 2
 	}
@@ -150,6 +157,51 @@ func resolveCommits(cwd string, parts []spinoff.Part) error {
 				continue
 			}
 			parts[i].Commits[j] = full
+		}
+	}
+	if len(errs) > 0 {
+		return fmt.Errorf("%s", strings.Join(errs, "\n"))
+	}
+	return nil
+}
+
+// branchClashes refuses the parts whose branch could not be made in the
+// tab's repositories for a branch of another name in its way (see
+// workspace.BranchClash): the agent can name it anew at once, where the
+// user, asked to make the tab, may not see why git will not.
+func branchClashes(cwd string, parts []spinoff.Part) error {
+	repos := map[string]string{} // by folder name; cwd's own is ""
+	if _, err := os.Lstat(filepath.Join(cwd, ".git")); err == nil {
+		repos[""] = cwd
+	} else if entries, err := os.ReadDir(cwd); err == nil {
+		for _, e := range entries {
+			d := filepath.Join(cwd, e.Name())
+			if _, err := os.Lstat(filepath.Join(d, ".git")); e.IsDir() && err == nil {
+				repos[e.Name()] = d
+			}
+		}
+	}
+	if len(repos) == 0 {
+		repos[""] = cwd // below a worktree's top, say
+	}
+	var errs []string
+	for _, pt := range parts {
+		for _, name := range slices.Sorted(maps.Keys(repos)) {
+			d := repos[name]
+			// A part names those of the tab's it changes; one it names
+			// that the tab has not is another repository's, not looked
+			// at here.
+			if name != "" && len(pt.Repos) > 0 && !slices.Contains(pt.Repos, name) {
+				continue
+			}
+			if err := workspace.BranchClash(d, pt.Branch); err != nil {
+				where := ""
+				if name != "" {
+					where = " in " + name
+				}
+				errs = append(errs, fmt.Sprintf("%s: branch%s: %v", pt.Branch, where, err))
+				break
+			}
 		}
 	}
 	if len(errs) > 0 {

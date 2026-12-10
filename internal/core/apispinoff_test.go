@@ -316,3 +316,41 @@ func TestSpinoffOutcomeOfAHoldGone(t *testing.T) {
 		t.Fatalf("the holder's outcome: %+v, held by %q", tab.Spinoff.Next, tab.SpinoffHold)
 	}
 }
+
+// TestSpinoffSkipAfterAFailureTellsTheAgentWhy: a name under the tab's own
+// branch is refused before git is asked, in words the user can act on, and
+// the part skipped after it reaches the agent with the reason, not as the
+// user's choice alone.
+func TestSpinoffSkipAfterAFailureTellsTheAgentWhy(t *testing.T) {
+	m, tab, _ := spinoffCore(t)
+	cmd, err := m.APISpinoffCreate(APISpinoffMake{Tab: "t1", Part: "p1", Branch: "work/fix-a"}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.SpinoffMade(cmd().(SpinoffMsg))
+	why := "api: branch work exists, so no branch can be named work/…; pick another name, such as work-fix-a"
+	if f := tab.SpinoffFailed; f == nil || f.Branch != "work/fix-a" || f.Err != why {
+		t.Fatalf("failed %+v", f)
+	}
+	if _, err := m.APISpinoffSkip("t1", "p1"); err != nil {
+		t.Fatal(err)
+	}
+	if tab.SpinoffFailed != nil {
+		t.Fatalf("the failure outlived its part: %+v", tab.SpinoffFailed)
+	}
+	if _, err := m.APISpinoffSkip("t1", "p2"); err != nil {
+		t.Fatal(err)
+	}
+	if len(tab.Messages) != 1 {
+		t.Fatalf("messages %+v", tab.Messages)
+	}
+	got := tab.Messages[0].Text
+	for _, want := range []string{
+		"- fix-a: skipped by the user after the tab on branch work/fix-a could not be made (" + why + "); no tab was made",
+		"- fix-b: skipped by the user; no tab was made",
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("missing %q in:\n%s", want, got)
+		}
+	}
+}

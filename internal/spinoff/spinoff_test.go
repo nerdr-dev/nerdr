@@ -183,3 +183,34 @@ func TestPromptSendsBackToTheAgentThatSplitItOff(t *testing.T) {
 		t.Fatalf("on another machine: %s", got)
 	}
 }
+
+// A part skipped after its tab could not be made says why, so the agent
+// does not take it for the user's choice and send it again as it was.
+func TestReportSaysWhyAPartSkippedAfterAFailureWasNotMade(t *testing.T) {
+	why := "r: branch deps exists, so no branch can be named deps/…; pick another name, such as deps-charm-v2"
+	got := Report([]Outcome{{Part: Part{Branch: "deps/charm-v2"}, Skipped: true, Branch: "deps/charm-v2", Err: why}}, "deps")
+	want := "\n- deps/charm-v2: skipped by the user after the tab could not be made (" + why + "); no tab was made, so it is still yours."
+	if !strings.Contains(got, want) {
+		t.Errorf("missing %q in:\n%s", want, got)
+	}
+	// Tried under another name, the report says which.
+	got = Report([]Outcome{{Part: Part{Branch: "deps/charm-v2"}, Skipped: true, Branch: "deps/charm", Err: why}}, "deps")
+	if !strings.Contains(got, "skipped by the user after the tab on branch deps/charm could not be made (") {
+		t.Errorf("renamed:\n%s", got)
+	}
+}
+
+// Two parts of one plan whose branches git cannot have both of.
+func TestCheckRefusesPartsWhoseBranchesClash(t *testing.T) {
+	err := Check([]Part{{Branch: "deps", Summary: "s"}, {Branch: "deps/x", Summary: "s"}}, valid)
+	if err == nil || !strings.Contains(err.Error(), "part 2 (deps/x): branch: an earlier part's is deps") {
+		t.Fatalf("Check = %v", err)
+	}
+	err = Check([]Part{{Branch: "a/b", Summary: "s"}, {Branch: "a", Summary: "s"}}, valid)
+	if err == nil || !strings.Contains(err.Error(), "part 2 (a): branch: an earlier part's is a/b") {
+		t.Fatalf("Check = %v", err)
+	}
+	if err := Check([]Part{{Branch: "deps/a", Summary: "s"}, {Branch: "deps/b", Summary: "s"}, {Branch: "depsx", Summary: "s"}}, valid); err != nil {
+		t.Fatalf("Check = %v", err)
+	}
+}
