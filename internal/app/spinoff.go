@@ -93,6 +93,15 @@ func (m *Model) openSpinoff(t *core.Tab) tea.Cmd {
 	if !d.reset(m) {
 		return m.spinoffNoAgent(t)
 	}
+	if f := t.SpinoffFailed; f != nil {
+		// Failed while the dialog was closed, the user away at another
+		// tab: said in a toast then, and here again, with the name tried.
+		if f.Branch != "" {
+			d.branch.SetValue(f.Branch)
+			d.branch.CursorEnd()
+		}
+		d.err = f.Err
+	}
 	m.dialog = d
 	return d.branch.Focus()
 }

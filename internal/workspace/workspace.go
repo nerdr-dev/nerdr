@@ -158,6 +158,52 @@ func ValidBranch(name string) error {
 	return nil
 }
 
+// BranchClash says why no branch can be named branch in repo, for a branch
+// of another name in its way: git keeps a branch as a file under
+// refs/heads, so where there is a branch deps there can be no deps/…, and
+// where there is a/b, no a. Origin's branches, as last fetched, count as
+// well: one made here could not be pushed there. nil when there is none in
+// the way, or git could not say.
+func BranchClash(repo, branch string) error {
+	return branchClash(repo, branch, true)
+}
+
+// branchClash is BranchClash, origin's branches looked at only when origin
+// is set.
+func branchClash(repo, branch string, origin bool) error {
+	spaces := []struct{ prefix, has string }{{"refs/heads/", "branch %s exists"}}
+	if origin {
+		spaces = append(spaces, struct{ prefix, has string }{"refs/remotes/origin/", "origin has a branch %s"})
+	}
+	for _, sp := range spaces {
+		// A pattern matches the ref of its name and those under it: the
+		// branch's own folder, and each folder above it.
+		args := []string{"for-each-ref", "--format=%(refname)"}
+		parts := strings.Split(branch, "/")
+		for i := 1; i <= len(parts); i++ {
+			args = append(args, sp.prefix+strings.Join(parts[:i], "/"))
+		}
+		out, err := git(repo, args...)
+		if err != nil {
+			continue
+		}
+		for _, ref := range strings.Split(out, "\n") {
+			name, ok := strings.CutPrefix(strings.TrimSpace(ref), sp.prefix)
+			if !ok || name == branch || name == "HEAD" {
+				continue
+			}
+			has := fmt.Sprintf(sp.has, name)
+			if rest, ok := strings.CutPrefix(branch, name+"/"); ok {
+				return fmt.Errorf("%s, so no branch can be named %s/…; pick another name, such as %s-%s", has, name, name, rest)
+			}
+			if strings.HasPrefix(name, branch+"/") {
+				return fmt.Errorf("%s, so no branch can be named %s; pick another name", has, branch)
+			}
+		}
+	}
+	return nil
+}
+
 // Plan is the set of worktrees a new tab will get, worked out before
 // anything is created so a problem in one repository leaves nothing half
 // made in the others.
@@ -346,6 +392,14 @@ func planItem(r Repo, path, branch, on string) (PlanItem, error) {
 		it.Mode, baseID = "remote", id
 	} else {
 		it.Mode, baseID = "new", id
+	}
+	// An existing local branch of the name has none in its way; origin's
+	// own of it none on origin, though one here may stand in the way of
+	// checking it out.
+	if it.Mode != "local" {
+		if err := branchClash(r.Path, branch, it.Mode == "new"); err != nil {
+			return it, fmt.Errorf("%s: %w", r.Name, err)
+		}
 	}
 	if it.Mode == "local" {
 		// Counted against the base as it is now, as for "remote".
