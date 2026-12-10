@@ -77,6 +77,11 @@ func TestBranchClashesRefusesBeforeSending(t *testing.T) {
 			"fix/x: branch: an earlier part's is fix"},
 		{"over an earlier part's", api, []spinoff.Part{{Branch: "a/b"}, {Branch: "a"}},
 			"a: branch: an earlier part's is a/b"},
+		{"under an earlier part's, both for a repository not the tab's", api,
+			[]spinoff.Part{{Branch: "fix", Repos: []string{"web"}}, {Branch: "fix/x", Repos: []string{"web"}}},
+			"fix/x: branch in web: an earlier part's is fix"},
+		{"beside an earlier part's, each for a repository not the tab's", api,
+			[]spinoff.Part{{Branch: "fix", Repos: []string{"web"}}, {Branch: "fix/x", Repos: []string{"docs"}}}, ""},
 		{"beside an earlier part's in another repository", root,
 			[]spinoff.Part{{Branch: "fix", Repos: []string{"api"}}, {Branch: "fix/x", Repos: []string{"web"}}}, ""},
 	} {

@@ -182,14 +182,30 @@ func branchClashes(cwd string, parts []spinoff.Part) (notes []string, err error)
 	var errs []string
 	claimed := map[string][]string{} // branches of the parts before, by repository
 	for _, pt := range parts {
-		for _, d := range partRepos(repos, pt) {
+		in := partRepos(repos, pt)
+		// The repositories it names that are none of the tab's are
+		// another's, not looked at here, but two parts named for the same
+		// one clash there as in the tab's.
+		for _, n := range pt.Repos {
+			n = strings.TrimSpace(n)
+			if !slices.ContainsFunc(repos, func(d string) bool { return n == filepath.Base(d) || n == mainRepoName(d) }) {
+				in = append(in, "repo:"+n)
+			}
+		}
+		for _, d := range in {
+			name, other := strings.CutPrefix(d, "repo:")
 			where := ""
-			if len(repos) > 1 {
+			switch {
+			case other:
+				where = " in " + name
+			case len(repos) > 1:
 				where = " in " + filepath.Base(d)
 			}
-			if err := workspace.BranchClash(d, pt.Branch); err != nil {
-				errs = append(errs, fmt.Sprintf("%s: branch%s: %v", pt.Branch, where, err))
-				break
+			if !other {
+				if err := workspace.BranchClash(d, pt.Branch); err != nil {
+					errs = append(errs, fmt.Sprintf("%s: branch%s: %v", pt.Branch, where, err))
+					break
+				}
 			}
 			if i := slices.IndexFunc(claimed[d], func(b string) bool {
 				return strings.HasPrefix(pt.Branch, b+"/") || strings.HasPrefix(b, pt.Branch+"/")
@@ -198,6 +214,9 @@ func branchClashes(cwd string, parts []spinoff.Part) (notes []string, err error)
 				break
 			}
 			claimed[d] = append(claimed[d], pt.Branch)
+			if other {
+				continue
+			}
 			if err := workspace.OriginBranchClash(d, pt.Branch); err != nil {
 				notes = append(notes, fmt.Sprintf("%s%s: %v, as last fetched here; unless it is gone from origin, the tab cannot be made", pt.Branch, where, err))
 			}
