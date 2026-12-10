@@ -63,7 +63,8 @@ func (m *Core) addTab(q AddTab) (*Tab, Cmd) {
 // SpinoffCreate makes the worktrees and tab of tab T's first part, Part,
 // once the user has allowed the repositories' setup; see Core.SpinoffCreate.
 // With Wait, a part whose prompt the agent has not sent yet is made as
-// soon as it comes (Tab.SpinoffWait), rather than refused.
+// soon as it comes (Tab.SpinoffWait), rather than refused; core gives
+// the wait its WaitID.
 type SpinoffCreate struct {
 	T         TabRef
 	Part      spinoff.Part
@@ -75,6 +76,7 @@ type SpinoffCreate struct {
 	Repos     []workspace.Repo
 	Own       map[string]bool
 	Wait      bool
+	WaitID    string
 }
 
 func (q SpinoffCreate) Do(m *Core) Cmd {
@@ -98,7 +100,7 @@ func (q SpinoffCreate) Do(m *Core) Cmd {
 	case q.Part.Prompt == "" && q.Wait:
 		// Kept on the tab, not the client's dialog: the user may go to
 		// another tab, or another client, meanwhile.
-		q.Wait = false
+		q.Wait, q.WaitID = false, NewJobID()
 		t.SpinoffWait = &q
 		return nil
 	case q.Part.Prompt == "":
@@ -132,14 +134,15 @@ func (q SpinoffCreate) Do(m *Core) Cmd {
 
 // SpinoffUnwait gives up the wait for the prompt of tab T's part of the
 // id Part (Tab.SpinoffWait), for the user to change what is made, or not
-// make it.
+// make it: the wait of WaitID, and not one set since, by another client.
 type SpinoffUnwait struct {
-	T    TabRef
-	Part string
+	T      TabRef
+	Part   string
+	WaitID string
 }
 
 func (q SpinoffUnwait) Do(m *Core) Cmd {
-	if t := m.ByRef(q.T); t != nil && t.SpinoffWait != nil && t.SpinoffWait.Part.ID == q.Part {
+	if t := m.ByRef(q.T); t != nil && t.SpinoffWait != nil && t.SpinoffWait.Part.ID == q.Part && t.SpinoffWait.WaitID == q.WaitID {
 		t.SpinoffWait = nil
 	}
 	return nil

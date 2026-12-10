@@ -3,6 +3,7 @@ package app
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/nerdr-dev/nerdr/internal/agents"
@@ -323,6 +324,15 @@ func (m *Model) spinoffMachineGone(mc *fleet.Machine) tea.Cmd {
 	var cmd tea.Cmd
 	if r := m.spinoffRun; r != nil && (r.from == mc || r.to == mc) {
 		cmd = m.spinoffRunFail(machineLabel(mc) + " went away before it said whether the tab was made: look there before you try again")
+	}
+	for _, p := range m.spinoffParked {
+		if p.waiting && p.waitOn == mc && p != m.dialog {
+			// Not made there as the prompt comes: the part is asked about
+			// again, with what that machine has, in its tab.
+			m.unpark(p)
+			m.toast("spinoff " + strings.TrimSpace(p.branch.Value()) + ": " + machineLabel(mc) +
+				" went away, so the tab is not made there as the prompt comes: pick again in " + p.t.Name)
+		}
 	}
 	if d, ok := m.dialog.(*spinoffDialog); ok && d.on == mc && m.machineOf(d.t) != mc && d.t.Spinoff != nil && len(d.t.Spinoff.Next) > 0 {
 		err := d.err

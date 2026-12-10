@@ -9,7 +9,9 @@ import (
 
 	"github.com/nerdr-dev/nerdr/internal/agents"
 	"github.com/nerdr-dev/nerdr/internal/core"
+	"github.com/nerdr-dev/nerdr/internal/fleet"
 	"github.com/nerdr-dev/nerdr/internal/hooks"
+	"github.com/nerdr-dev/nerdr/internal/spinoff"
 	"github.com/nerdr-dev/nerdr/internal/workspace"
 
 	"github.com/charmbracelet/x/ansi"
@@ -156,8 +158,8 @@ func TestFleetSpinoffWaitOnAnotherMachine(t *testing.T) {
 	pressOn(m, "ctrl+q")
 	pressOn(m, "esc") // closes the dialog
 	locked(m, func() {
-		if m.dialog != nil || m.spinoffParked == nil {
-			t.Fatalf("dialog %T, parked %v", m.dialog, m.spinoffParked != nil)
+		if m.dialog != nil || len(m.spinoffParked) != 1 {
+			t.Fatalf("dialog %T, parked %d", m.dialog, len(m.spinoffParked))
 		}
 	})
 	here.Mu.Lock()
@@ -188,8 +190,65 @@ func TestFleetSpinoffWaitOnAnotherMachine(t *testing.T) {
 		return here.Tabs[0].Spinoff == nil
 	})
 	locked(m, func() {
-		if m.spinoffParked != nil {
+		if len(m.spinoffParked) != 0 {
 			t.Error("still parked")
 		}
 	})
+}
+
+// A wait given up is the one stopped, not another set since for the same
+// part, by another client: that one is neither hidden nor given up.
+func TestSpinoffUnwaitIsOfItsWait(t *testing.T) {
+	m, tb, d := spinoffWaitSetup(t)
+	d.key(m, keyMsg("enter"))
+	old := tb.SpinoffWait.WaitID
+	other := *tb.SpinoffWait
+	other.Wait, other.WaitID = true, ""
+	d.key(m, keyMsg("2")) // stopped here
+	other.Do(&m.home().Core) // and set again by another client
+	if tb.SpinoffWait == nil || tb.SpinoffWait.WaitID == old {
+		t.Fatalf("the other wait: %+v", tb.SpinoffWait)
+	}
+	core.SpinoffUnwait{T: m.fleet.Ref(tb), Part: tb.Spinoff.Next[0].ID, WaitID: old}.Do(&m.home().Core)
+	if tb.SpinoffWait == nil || !d.isWaiting() {
+		t.Fatal("the other wait was given up, or is hidden")
+	}
+}
+
+// Parts waiting to be made on another machine, in two tabs, are each
+// kept; one whose machine has gone is not brought back as it was, with
+// that machine's repositories, but asked about anew, saying why.
+func TestSpinoffParkedByTab(t *testing.T) {
+	m := testModel(t)
+	far := &fleet.Machine{Name: "far"}
+	var ds []*spinoffDialog
+	for _, tb := range m.home().Core.Tabs[:2] {
+		tb.Spinoff = &spinoff.Pending{Next: []spinoff.Part{{ID: "p" + tb.ID, Branch: "fix-" + tb.ID, Summary: "S."}}}
+		m.dialog = nil
+		m.openSpinoff(tb)
+		d := m.dialog.(*spinoffDialog)
+		d.waiting, d.waitOn, d.waitPart = true, far, tb.Spinoff.Next[0].ID
+		m.park(d)
+		ds = append(ds, d)
+	}
+	m.dialog = nil
+	for i, d := range ds {
+		if m.parkedFor(d.t) != d {
+			t.Fatalf("tab %d's dialog not kept", i)
+		}
+	}
+	m.openSpinoff(ds[0].t)
+	d := m.dialog.(*spinoffDialog)
+	if d == ds[0] || !strings.Contains(d.err, "far cannot be reached") || d.isWaiting() || m.parkedFor(ds[0].t) != nil {
+		t.Fatalf("brought back for a machine gone: %q", d.err)
+	}
+	if m.parkedFor(ds[1].t) != ds[1] {
+		t.Fatal("the other tab's lost")
+	}
+	ds[1].t.Spinoff.Next[0].Prompt = "Do."
+	m.dialog = nil
+	m.spinoffPrompted(ds[1].t)
+	if m.parkedFor(ds[1].t) != nil {
+		t.Fatal("the prompt did not come to it")
+	}
 }

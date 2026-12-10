@@ -70,11 +70,11 @@ type Model struct {
 	// spinoffRun is a part being made on another machine than its tab's;
 	// see spinoffremote.go.
 	spinoffRun *spinoffRun
-	// spinoffParked is the spinoff dialog waiting for a part's prompt to
-	// make its tab on another machine, kept when it closes: the prompt
-	// comes to it all the same, and the user, back in its tab, to it as
-	// they left it.
-	spinoffParked *spinoffDialog
+	// spinoffParked are the spinoff dialogs, by their tab, waiting for a
+	// part's prompt to make its tab on another machine, kept when they
+	// close: the prompt comes to one all the same, and the user, back in
+	// its tab, to it as they left it.
+	spinoffParked map[core.TabRef]*spinoffDialog
 	// tellFn gives the program what comes of a connection to a machine's
 	// core, as NewRemote was given it: for the machines connected to
 	// later.
