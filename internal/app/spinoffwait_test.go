@@ -354,3 +354,38 @@ func TestSpinoffQueuedKeepsWhatWasSaid(t *testing.T) {
 		t.Fatalf("not made as ticked: %+v", r)
 	}
 }
+
+// A part waiting in the dialog shown that cannot be made as its prompt
+// comes, the tab limit reached there meanwhile, waits no more: it is
+// neither tried again by itself nor deaf to enter.
+func TestSpinoffWaitFailsOnce(t *testing.T) {
+	m := testModel(t)
+	far := &fleet.Machine{Name: "far"}
+	m.fleet.Add(far)
+	tb := m.home().Core.Tabs[0]
+	d := farWait(t, m, tb, far)
+	m.openSpinoff(tb)
+	one := 1
+	far.Core.Cfg.MaxTabs = &one
+	far.Core.Tabs = []*core.Tab{{}}
+	tb.Spinoff.Next[0].Prompt = "Do."
+	m.spinoffPrompted(tb)
+	if d.waiting || m.parkedFor(tb) != nil || !strings.Contains(d.err, "tab limit") {
+		t.Fatalf("still waits: %v, %q", d.waiting, d.err)
+	}
+}
+
+// The machine of a part waiting in the dialog shown goes away: the dialog
+// waits no more, for enter to say where now.
+func TestSpinoffWaitMachineGoneShown(t *testing.T) {
+	m := testModel(t)
+	far := &fleet.Machine{Name: "far"}
+	m.fleet.Add(far)
+	tb := m.home().Core.Tabs[0]
+	d := farWait(t, m, tb, far)
+	m.openSpinoff(tb)
+	m.spinoffMachineGone(far)
+	if d.waiting || m.parkedFor(tb) != nil || d.isWaiting() {
+		t.Fatalf("still waits: %q", d.err)
+	}
+}

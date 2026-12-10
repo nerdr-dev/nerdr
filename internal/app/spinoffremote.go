@@ -330,10 +330,14 @@ func (m *Model) spinoffMachineGone(mc *fleet.Machine) tea.Cmd {
 		cmd = m.spinoffRunFail(machineLabel(mc) + " went away before it said whether the tab was made: look there before you try again")
 	}
 	for _, p := range m.spinoffParked {
-		if p.waiting && p.waitOn == mc && p != m.dialog {
+		if p.waiting && p.waitOn == mc {
 			// Not made there as the prompt comes: the part is asked about
-			// again, with what that machine has, in its tab.
+			// again, for the user to say where with enter.
+			p.waiting = false
 			m.unpark(p)
+			if p == m.dialog {
+				continue // which says so below
+			}
 			m.toast("spinoff " + strings.TrimSpace(p.branch.Value()) + ": " + machineLabel(mc) +
 				" went away, so the tab is not made there as the prompt comes: pick again in " + p.t.Name)
 		}
