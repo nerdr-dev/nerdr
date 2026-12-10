@@ -87,6 +87,35 @@ func TestMergedNeedsEveryWorktree(t *testing.T) {
 	}
 }
 
+// TestMergedWithAnUntouchedRepository: a tab of two repositories, work and
+// a merged pull request in one, nothing done in the other, is merged; not
+// once the other has work, nor when nothing was done anywhere.
+func TestMergedWithAnUntouchedRepository(t *testing.T) {
+	in := core.TabInfo{Wts: []core.WtInfo{{HasPR: true}, {}}}
+	in.Wts[0].Pr.State = "MERGED"
+	in.Wts[1].Stats.Base = "origin/main"
+	if !in.Merged() {
+		t.Fatal("not merged with nothing done in the other repository")
+	}
+	for name, change := range map[string]func(w *core.WtInfo){
+		"a commit":            func(w *core.WtInfo) { w.Stats.Ahead = 1 },
+		"an uncommitted file": func(w *core.WtInfo) { w.Uncommitted = 1 },
+		"an open PR":          func(w *core.WtInfo) { w.HasPR, w.Pr.State = true, "OPEN" },
+		"git failing":         func(w *core.WtInfo) { w.Err = "no git" },
+	} {
+		other := in
+		other.Wts = []core.WtInfo{in.Wts[0], in.Wts[1]}
+		change(&other.Wts[1])
+		if other.Merged() {
+			t.Fatalf("merged with %s in the other repository", name)
+		}
+	}
+	none := core.TabInfo{Wts: []core.WtInfo{in.Wts[1], in.Wts[1]}}
+	if none.Merged() {
+		t.Fatal("merged with nothing done anywhere")
+	}
+}
+
 func TestIssueNumber(t *testing.T) {
 	for s, want := range map[string]int{"#12": 12, "12": 0, "#": 0, "#x": 0, "#0": 0} {
 		n, ok := issueNumber(s)

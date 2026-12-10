@@ -175,9 +175,9 @@ func (m *Core) APIStartClose(id string, remove bool) (*APIClosing, error) {
 
 // Look refuses, away from the loop, a close that would delete work the
 // user has nowhere else: changes not committed, or commits on no remote
-// in a branch not merged. When every branch's pull request is merged with
-// the head it has, the branches are deleted with the worktrees, as enter
-// does in the TUI's close dialog; else they are kept.
+// in a branch not merged. When the tab's work is all merged (see
+// AllMerged), the branches are deleted with the worktrees, as enter does
+// in the TUI's close dialog; else they are kept.
 func (c *APIClosing) Look() error {
 	if !c.Remove {
 		return nil
@@ -200,11 +200,15 @@ func (c *APIClosing) Look() error {
 		return fmt.Errorf("not closed: uncommitted changes in %s would be lost; commit them, or close without remove", strings.Join(d, ", "))
 	}
 	got := mergedHeads(c.wts)
-	merged := 0
+	untouched := make(map[string]string)
 	var unpushed []string
 	for _, w := range c.wts {
 		if got[w.Path] != "" && got[w.Path] == heads[w.Path] {
-			merged++
+			continue
+		}
+		if workspace.Untouched(w, heads[w.Path]) {
+			// Its commits, if on no remote, are in the base branch.
+			untouched[w.Path] = heads[w.Path]
 			continue
 		}
 		if workspace.UnpushedAt(w, heads[w.Path]) != 0 {
@@ -215,7 +219,7 @@ func (c *APIClosing) Look() error {
 		return fmt.Errorf("not closed: commits not pushed in %s; push them, or close without remove", strings.Join(unpushed, ", "))
 	}
 	c.heads = heads
-	c.merged = len(c.wts) > 0 && merged == len(c.wts)
+	c.merged = AllMerged(c.wts, heads, got, untouched)
 	return nil
 }
 
