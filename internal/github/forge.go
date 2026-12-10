@@ -1,8 +1,6 @@
 package github
 
 import (
-	"fmt"
-
 	"github.com/nerdr-dev/nerdr/internal/forge"
 )
 
@@ -38,4 +36,4 @@ func (Forge) ListIssues(dir string, limit int) ([]forge.Issue, error) {
 
 // PRRef is the ref GitHub keeps pull request n's head at, in the
 // repository it is to be merged into: a fork's too.
-func (Forge) PRRef(n int) string { return fmt.Sprintf("refs/pull/%d/head", n) }
+func (Forge) PRRef(n int) string { return forge.GitHub.HeadRef(n) }

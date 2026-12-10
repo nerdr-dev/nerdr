@@ -284,3 +284,63 @@ func TestGhThatHangsIsGivenUpOn(t *testing.T) {
 		t.Errorf("waited %s", took)
 	}
 }
+
+// "Update branch" on GitHub merges main into the PR's branch there: the
+// PR's head is then a merge commit git here never fetched, and the branch
+// on GitHub is deleted once the PR is squash-merged. HEAD is in the head's
+// history, so the PR is the branch's, merged; nerdr fetches the head from
+// the PR's ref to see that.
+func TestMergedPRUpdatedOnGitHub(t *testing.T) {
+	dir, git := testRepo(t)
+	origin := t.TempDir()
+	if out, err := exec.Command("git", "init", "-q", "--bare", "-b", "main", origin).CombinedOutput(); err != nil {
+		t.Fatalf("git init: %v\n%s", err, out)
+	}
+	git("remote", "add", "origin", origin)
+	git("push", "-q", "origin", "main")
+	git("switch", "-q", "-c", "brew")
+	git("commit", "-q", "--allow-empty", "-m", "work")
+	git("push", "-q", "origin", "brew") // no -u: the branch has no upstream
+
+	// On GitHub: main moves on and is merged into the PR's branch, which
+	// GitHub keeps at refs/pull/16/head.
+	_, ogit := testRepo(t)
+	ogit("fetch", "-q", origin, "main:main-o", "brew:brew")
+	ogit("switch", "-q", "main-o")
+	ogit("commit", "-q", "--allow-empty", "-m", "on main")
+	ogit("switch", "-q", "brew")
+	ogit("merge", "-q", "--no-ff", "-m", "Merge branch 'main' into brew", "main-o")
+	head := ogit("rev-parse", "HEAD")
+	ogit("push", "-q", origin, "main-o:main", "brew:refs/pull/16/head")
+	ogit("push", "-q", origin, ":brew")
+	if _, err := exec.Command("git", "-C", dir, "cat-file", "-e", head+"^{commit}").CombinedOutput(); err == nil {
+		t.Fatal("the test's head should not be here yet")
+	}
+	fakeGh(t, "MERGED", head, "main")
+
+	old := forge.FetchHead
+	t.Cleanup(func() { forge.FetchHead = old })
+	forge.FetchHead = nil
+	if st, ok := BranchStatus(dir); ok {
+		t.Fatalf("without the head, the PR should not be taken as the branch's: %+v", st)
+	}
+	var fetched []string
+	forge.FetchHead = func(d, ref string) error {
+		fetched = append(fetched, ref)
+		cmd := exec.Command("git", "-C", d, "fetch", "-q", "--no-tags", "origin", ref)
+		if out, err := cmd.CombinedOutput(); err != nil {
+			return fmt.Errorf("%v: %s", err, out)
+		}
+		return nil
+	}
+	st, ok := BranchStatus(dir)
+	if !ok || st.State != "MERGED" || st.After != 0 {
+		t.Fatalf("branch status: %+v %v", st, ok)
+	}
+	if len(fetched) != 1 || fetched[0] != "refs/pull/16/head" {
+		t.Fatalf("fetched %v, want refs/pull/16/head once", fetched)
+	}
+	if _, ok := BranchStatus(dir); !ok || len(fetched) != 1 {
+		t.Fatalf("with the head here, fetched again: %v", fetched)
+	}
+}

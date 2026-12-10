@@ -35,6 +35,9 @@ func CurrentPR(worktreePath string) (pr PR, ok bool, msg string) {
 	if err != nil {
 		return PR{}, false, err.Error()
 	}
+	if pr.State != "OPEN" {
+		forge.HaveHead(worktreePath, pr.Head, forge.GitHub.HeadRef(pr.Number))
+	}
 	if !ownPR(worktreePath, pr.State, pr.Head) {
 		return PR{}, false, forge.Unowned(worktreePath, pr)
 	}

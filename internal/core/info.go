@@ -418,6 +418,18 @@ func (m *Core) RefreshInfo() Cmd {
 	}
 }
 
+// A finished pull request's head that git has not got is fetched from
+// origin into the main checkout of the worktree's repository.
+func init() {
+	forge.FetchHead = func(dir, ref string) error {
+		repo := RepoOf(dir)
+		if repo == "" {
+			return fmt.Errorf("%s is in no repository nerdr knows", dir)
+		}
+		return workspace.FetchRef(repo, ref)
+	}
+}
+
 // RepoOf is the main checkout of the repository dir is in, "" when it is
 // in none or its linked worktree has not been registered with gitsafe.
 func RepoOf(dir string) string {
