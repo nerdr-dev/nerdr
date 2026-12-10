@@ -362,7 +362,12 @@ func (d *spinoffDialog) key(m *Model, msg tea.KeyMsg) tea.Cmd {
 		}
 		return nil // wait for it
 	}
-	if d.isWaiting() && msg.String() != "enter" {
+	if d.isWaiting() && msg.String() == "enter" {
+		// Said already: once more would make it now, or not at all while
+		// another part is made elsewhere, rather than wait.
+		return nil
+	}
+	if d.isWaiting() {
 		// Any other key is to change what is made, or not make it.
 		id := d.part().ID
 		stop, ok := d.stopWaiting(m)

@@ -94,7 +94,9 @@ func (d *spinoffDialog) machineTo(m *Model, mc *fleet.Machine) tea.Cmd {
 // may have cloned one.
 func (m *Model) spinoffFindAgain() tea.Cmd {
 	d, ok := m.dialog.(*spinoffDialog)
-	if !ok || !d.remote(m) {
+	if !ok || !d.remote(m) || d.waiting {
+		// One waiting keeps what the user ticked: asked again, the
+		// repositories would be picked anew, and made so at once.
 		return nil
 	}
 	found, err := d.found, d.err
@@ -111,8 +113,8 @@ func (m *Model) spinoffFindAgain() tea.Cmd {
 // repositories.
 func (m *Model) spinoffFound(ev core.SpinoffFoundMsg) tea.Cmd {
 	d, ok := m.dialog.(*spinoffDialog)
-	if !ok || d.find == "" || ev.Job != d.find || !d.remote(m) {
-		return nil
+	if !ok || d.find == "" || ev.Job != d.find || !d.remote(m) || d.waiting {
+		return nil // one waiting keeps what the user ticked
 	}
 	d.found = &ev
 	if !d.resetTarget(m) {

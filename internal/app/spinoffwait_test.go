@@ -320,3 +320,37 @@ func TestSpinoffParkedQueue(t *testing.T) {
 		t.Fatal("the second is not made after the first")
 	}
 }
+
+// While a part waits behind another being made elsewhere, enter does not
+// make it give up its place, and the other's end does not pick its
+// repositories anew: it is made as the user ticked them.
+func TestSpinoffQueuedKeepsWhatWasSaid(t *testing.T) {
+	spinoffHoldWait = 0
+	t.Cleanup(func() { spinoffHoldWait = 10 * time.Second })
+	m := testModel(t)
+	far := &fleet.Machine{Name: "far"}
+	m.fleet.Add(far)
+	a, b := m.home().Core.Tabs[0], m.home().Core.Tabs[1]
+	farWait(t, m, a, far)
+	db := farWait(t, m, b, far)
+	db.repos[0].Path = "/far/ticked" // as the user left it
+	a.Spinoff.Next[0].Prompt, b.Spinoff.Next[0].Prompt = "Do a.", "Do b."
+	m.spinoffPrompted(a)
+	first := m.spinoffRun
+	m.openSpinoff(b)
+	if m.dialog != db {
+		t.Fatal("not brought back")
+	}
+	m.spinoffPrompted(b)
+	db.key(m, keyMsg("enter"))
+	if m.spinoffRun != first || !db.waiting || m.parkedFor(b) != db {
+		t.Fatalf("enter gave its place up: %q", db.err)
+	}
+	if cmd := m.spinoffFindAgain(); cmd != nil || db.repos[0].Path != "/far/ticked" {
+		t.Fatal("asked again where the repositories are")
+	}
+	m.spinoffRunFail("over")
+	if r := m.spinoffRun; r == nil || r.ref != m.fleet.Ref(b) || r.land.Repos[0].Path != "/far/ticked" {
+		t.Fatalf("not made as ticked: %+v", r)
+	}
+}
