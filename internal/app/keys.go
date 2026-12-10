@@ -4,19 +4,21 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/nerdr-dev/nerdr/internal/core"
 	"github.com/nerdr-dev/nerdr/internal/review"
 	"github.com/nerdr-dev/nerdr/internal/term"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 )
 
 // handleKey routes a key that reached bubbletea: a prefix command, a key
 // for an open dialog or the review panel, or — when it slipped past the
 // input router while focus was changing — a key meant for the agent.
-func (m *Model) handleKey(msg tea.KeyMsg) tea.Cmd {
+func (m *Model) handleKey(msg tea.KeyPressMsg) tea.Cmd {
 	if m.prefix && (msg.String() == "pgdown" || msg.String() == "pgup") {
 		if m.railShown() {
 			page := max(m.bodyH()-4, 1)
@@ -93,7 +95,7 @@ func (m *Model) handleKey(msg tea.KeyMsg) tea.Cmd {
 		// out of the scrollback, which would take them for its own. The
 		// panel gets the keyboard: the screen asked for is there to be used.
 		if m.scrolling {
-			m.scrollKey(tea.KeyMsg{Type: tea.KeyEsc})
+			m.scrollKey(tea.KeyPressMsg{Code: tea.KeyEscape})
 		}
 		return m.screenPressed(msg)
 	}
@@ -160,7 +162,7 @@ func (m *Model) handleKey(msg tea.KeyMsg) tea.Cmd {
 	}
 	if p := m.program(f); p != nil {
 		// Keys reach here while the router is switching over.
-		if b := keyBytes(msg); len(b) > 0 {
+		if b := m.inputBytes(msg); len(b) > 0 {
 			p.Input(b)
 		}
 	}
@@ -168,8 +170,8 @@ func (m *Model) handleKey(msg tea.KeyMsg) tea.Cmd {
 }
 
 // reviewKey hands a key to the review panel.
-func (m *Model) reviewKey(msg tea.KeyMsg) tea.Cmd {
-	rm, cmd := m.review.Update(msg)
+func (m *Model) reviewKey(msg tea.KeyPressMsg) tea.Cmd {
+	rm, cmd := m.review.Update(m.typed(msg))
 	m.review = rm.(review.Model)
 	return tea.Batch(cmd, m.syncPRPanel())
 }
@@ -275,7 +277,7 @@ func prefixCommand(k string) bool {
 	switch k {
 	case "c", "C", "x", "tab", "o", "<", ",", ">", ".",
 		"b", "pgup", "s", "q", "?", ":", "t",
-		"m", "M", "w", "n", "f", " ", "r", "h", "p", "u", "/", "j", "k", "e", "d", "i", "v":
+		"m", "M", "w", "n", "f", "space", "r", "h", "p", "u", "/", "j", "k", "e", "d", "i", "v":
 		return true
 	}
 	return core.IsGroup(k)
@@ -284,7 +286,7 @@ func prefixCommand(k string) bool {
 // groupKey runs the key pressed in group g. esc or backspace goes back to the prefix's
 // own keys; a key the group does not have ends it, rather than going to
 // the agent: it was meant as a command.
-func (m *Model) groupKey(g string, msg tea.KeyMsg) tea.Cmd {
+func (m *Model) groupKey(g string, msg tea.KeyPressMsg) tea.Cmd {
 	k := msg.String()
 	walking := m.groupWalk
 	m.groupWalk = false
@@ -366,7 +368,7 @@ func (m *Model) swapKey(k string) string {
 }
 
 // swapPressed is the key pressed after the prefix as the command's own.
-func (m *Model) swapPressed(msg tea.KeyMsg) tea.KeyMsg {
+func (m *Model) swapPressed(msg tea.KeyPressMsg) tea.KeyPressMsg {
 	if k := msg.String(); m.swapKey(k) != k {
 		return keyMsg(m.swapKey(k))
 	}
@@ -388,12 +390,12 @@ func (m *Model) pk(keys string) string {
 	return m.cfg().Prefix + " " + m.shownKeys(keys)
 }
 
-func (m *Model) isPrefix(msg tea.KeyMsg) bool {
+func (m *Model) isPrefix(msg tea.KeyPressMsg) bool {
 	return strings.EqualFold(msg.String(), m.cfg().PrefixKey())
 }
 
 // command runs the key pressed after the prefix.
-func (m *Model) command(msg tea.KeyMsg) tea.Cmd {
+func (m *Model) command(msg tea.KeyPressMsg) tea.Cmd {
 	k := msg.String()
 	if m.isPrefix(msg) {
 		// The prefix twice cancels, like esc. It does not pass the key on,
@@ -416,7 +418,7 @@ func (m *Model) command(msg tea.KeyMsg) tea.Cmd {
 
 // run runs the command whose keys after the prefix are id ("x", "g p"),
 // pressed as msg, the last of them.
-func (m *Model) run(id string, msg tea.KeyMsg) tea.Cmd {
+func (m *Model) run(id string, msg tea.KeyPressMsg) tea.Cmd {
 	k := msg.String()
 	// A command takes the place of the dialog open: the last one asked
 	// for wins, so the prefix and f over the inbox opens the switcher.
@@ -619,7 +621,7 @@ func (m *Model) run(id string, msg tea.KeyMsg) tea.Cmd {
 			return nil
 		}
 		return m.review.MakeGuide()
-	case "f", " ":
+	case "f", "space":
 		return m.openSwitcher()
 	case "r":
 		return m.openRename()
@@ -680,7 +682,7 @@ func (m *Model) run(id string, msg tea.KeyMsg) tea.Cmd {
 }
 
 // scrollKey moves through the active tab's scrollback.
-func (m *Model) scrollKey(msg tea.KeyMsg) {
+func (m *Model) scrollKey(msg tea.KeyPressMsg) {
 	t := m.Cur()
 	if t == nil || m.screen(t) == nil {
 		m.scrolling = false
@@ -699,7 +701,7 @@ func (m *Model) scrollKey(msg tea.KeyMsg) {
 		m.tl(t).scroll--
 	case "pgup", "b", "ctrl+u", "u":
 		m.tl(t).scroll += h - 2
-	case "pgdown", "f", "ctrl+d", "d", " ":
+	case "pgdown", "f", "ctrl+d", "d", "space":
 		m.tl(t).scroll -= h - 2
 	case "g", "home":
 		m.tl(t).scroll = n
@@ -717,7 +719,7 @@ func (m *Model) scrollKey(msg tea.KeyMsg) {
 // keeps no scrollback for nerdr to show — a full-screen agent scrolls its
 // own: the keys go to it as a terminal sends the wheel and the page keys
 // there.
-func (m *Model) altScrollKey(p core.Program, msg tea.KeyMsg, w, h int) {
+func (m *Model) altScrollKey(p core.Program, msg tea.KeyPressMsg, w, h int) {
 	wheel := func(btn ansi.MouseButton, arrow string) {
 		for range 3 {
 			if !p.SendMouse(term.MouseEvent{Button: btn, X: w / 2, Y: h / 2}) {
@@ -732,7 +734,7 @@ func (m *Model) altScrollKey(p core.Program, msg tea.KeyMsg, w, h int) {
 		wheel(ansi.MouseWheelDown, "\x1b[B")
 	case "pgup", "b", "ctrl+u", "u":
 		p.Input([]byte("\x1b[5~"))
-	case "pgdown", "f", "ctrl+d", "d", " ":
+	case "pgdown", "f", "ctrl+d", "d", "space":
 		p.Input([]byte("\x1b[6~"))
 	case "q", "esc", "enter":
 		m.scrolling = false
@@ -748,32 +750,55 @@ func (m *Model) restart(t *core.Tab) tea.Cmd {
 	return m.do(core.Restart{A: m.fleet.Ref(t)})
 }
 
+// pasteKey is a paste as handleKey and the dialogs take it: a key no
+// command is bound to, as bubbletea v1 named a paste "[text]", so pasted
+// text never runs one. Its text is m.pasted, for the text inputs (typed)
+// and a program (inputBytes).
+const pasteKey rune = -1
+
+// typed is msg for a text input: a paste as the paste it is.
+func (m *Model) typed(msg tea.KeyPressMsg) tea.Msg {
+	if msg.Code == pasteKey {
+		return tea.PasteMsg{Content: m.pasted}
+	}
+	return msg
+}
+
+// inputBytes is keyBytes, for a program: a paste is sent bracketed, as
+// a terminal sends one, so a new line in it runs nothing on its own.
+func (m *Model) inputBytes(msg tea.KeyPressMsg) []byte {
+	if msg.Code == pasteKey {
+		return core.Paste(m.pasted)
+	}
+	return keyBytes(msg)
+}
+
 // keyBytes encodes a key the way a terminal would have sent it. It is
 // only a fallback for keys that reach bubbletea while the router is
 // switching to pass-through, so the common keys are enough.
-func keyBytes(msg tea.KeyMsg) []byte {
+func keyBytes(msg tea.KeyPressMsg) []byte {
 	var out []byte
-	if msg.Alt {
+	if msg.Mod.Contains(tea.ModAlt) {
 		out = append(out, 0x1b)
 	}
-	switch msg.Type {
-	case tea.KeyRunes:
-		s := string(msg.Runes)
-		if msg.Paste {
-			s = "\x1b[200~" + s + "\x1b[201~"
-		}
-		return append(out, s...)
+	if msg.Text != "" {
+		return append(out, msg.Text...)
+	}
+	switch msg.Code {
 	case tea.KeySpace:
-		return append(out, ' ')
+		if !msg.Mod.Contains(tea.ModCtrl) {
+			return append(out, ' ')
+		}
 	case tea.KeyEnter:
 		return append(out, '\r')
 	case tea.KeyTab:
+		if msg.Mod.Contains(tea.ModShift) {
+			return append(out, "\x1b[Z"...)
+		}
 		return append(out, '\t')
-	case tea.KeyShiftTab:
-		return append(out, "\x1b[Z"...)
 	case tea.KeyBackspace:
 		return append(out, 0x7f)
-	case tea.KeyEsc:
+	case tea.KeyEscape:
 		return append(out, 0x1b)
 	case tea.KeyUp:
 		return append(out, "\x1b[A"...)
@@ -794,9 +819,23 @@ func keyBytes(msg tea.KeyMsg) []byte {
 	case tea.KeyDelete:
 		return append(out, "\x1b[3~"...)
 	}
-	// Control keys: bubbletea numbers them by the byte they are.
-	if msg.Type >= 0 && msg.Type < 0x20 {
-		return append(out, byte(msg.Type))
+	c := msg.Code
+	switch mod := msg.Mod &^ tea.ModAlt; {
+	case mod == tea.ModCtrl && c >= 'a' && c <= 'z':
+		// Control keys: ctrl and a letter is the letter's place in the
+		// alphabet; ctrl+space is NUL, ctrl+[ to ctrl+_ the bytes after
+		// ESC.
+		return append(out, byte(c-'a'+1))
+	case mod == tea.ModCtrl && (c == tea.KeySpace || c == '@'):
+		return append(out, 0)
+	case mod == tea.ModCtrl && c >= '[' && c <= '_':
+		return append(out, byte(c-'@'))
+	case (mod == 0 || mod == tea.ModShift) && unicode.IsPrint(c):
+		// alt and a key: the key's text is not in msg.Text.
+		if mod == tea.ModShift {
+			c = unicode.ToUpper(c)
+		}
+		return utf8.AppendRune(out, c)
 	}
 	return nil
 }

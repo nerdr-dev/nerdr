@@ -7,7 +7,7 @@ import (
 
 	"github.com/nerdr-dev/nerdr/internal/core"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 )
 
@@ -47,18 +47,18 @@ func TestALongMessageLinksToTheHistory(t *testing.T) {
 	long := "copilot's sandbox lets it see into nerdr's client socket's folder (\"/Users/x/Library/Application Support/nerdr/run\"): " +
 		strings.Repeat("it can tell what is there, ", 6) + "THE END."
 	m.Notice(long)
-	screen := ansi.Strip(m.View())
+	screen := ansi.Strip(m.View().Content)
 	if !strings.Contains(screen, "F5 full") || strings.Contains(screen, "THE END.") {
 		t.Fatalf("not cut with a link:\n%s", screen)
 	}
-	clickOn(t, m, "F5 full", tea.MouseButtonLeft)
+	clickOn(t, m, "F5 full", tea.MouseLeft)
 	if testing.Verbose() {
-		t.Log("\n" + ansi.Strip(m.View()))
+		t.Log("\n" + ansi.Strip(m.View().Content))
 	}
 	if !m.panelHistory() || m.history.entries[m.history.index()].text != long {
 		t.Fatalf("history shown %v, picked %+v", m.panelHistory(), m.history.entries[m.history.index()])
 	}
-	if screen := ansi.Strip(m.View()); !strings.Contains(screen, "THE END.") {
+	if screen := ansi.Strip(m.View().Content); !strings.Contains(screen, "THE END.") {
 		t.Fatalf("the whole message is not shown:\n%s", screen)
 	}
 	// ↓ picks the one before it.
@@ -73,14 +73,14 @@ func TestALongMessageLinksToTheHistory(t *testing.T) {
 func TestF5OpensTheHistory(t *testing.T) {
 	m := testModel(t)
 	m.toast("fits")
-	if screen := ansi.Strip(m.View()); !strings.Contains(screen, "fits") || strings.Contains(screen, "F5 full") {
+	if screen := ansi.Strip(m.View().Content); !strings.Contains(screen, "fits") || strings.Contains(screen, "F5 full") {
 		t.Fatalf("\n%s", screen)
 	}
-	m.Update(tea.KeyMsg{Type: tea.KeyF5})
+	m.Update(tea.KeyPressMsg{Code: tea.KeyF5})
 	if !m.panelHistory() {
 		t.Fatal("F6 did not open the history")
 	}
-	if screen := ansi.Strip(m.View()); !strings.Contains(screen, "history (1)") || !strings.Contains(screen, "info") {
+	if screen := ansi.Strip(m.View().Content); !strings.Contains(screen, "history (1)") || !strings.Contains(screen, "info") {
 		t.Fatalf("\n%s", screen)
 	}
 }
@@ -95,13 +95,13 @@ func TestSelectTextInTheHistory(t *testing.T) {
 	defer func() { toClipboard = was }()
 	msg := "push failed:\nremote: Permission to nerdr-dev/nerdr.git denied"
 	m.Notice(msg)
-	m.Update(tea.KeyMsg{Type: tea.KeyF5})
+	m.Update(tea.KeyPressMsg{Code: tea.KeyF5})
 
 	x, y := screenAt(t, m, "remote: Permission")
-	m.Update(tea.MouseMsg{X: x + 8, Y: y, Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
-	m.Update(tea.MouseMsg{X: x + 17, Y: y, Button: tea.MouseButtonLeft, Action: tea.MouseActionMotion})
+	m.Update(tea.MouseClickMsg{X: x + 8, Y: y, Button: tea.MouseLeft})
+	m.Update(tea.MouseMotionMsg{X: x + 17, Y: y, Button: tea.MouseLeft})
 	m.View()
-	m.Update(tea.MouseMsg{X: x + 17, Y: y, Button: tea.MouseButtonLeft, Action: tea.MouseActionRelease})
+	m.Update(tea.MouseReleaseMsg{X: x + 17, Y: y, Button: tea.MouseLeft})
 	if copied != "Permission" {
 		t.Fatalf("copied %q", copied)
 	}
@@ -113,8 +113,8 @@ func TestSelectTextInTheHistory(t *testing.T) {
 	// said so in the bar, kept as a row above: the text moved down.)
 	x, y = screenAt(t, m, "remote: Permission")
 	fx, fy := screenAt(t, m, "failed:")
-	m.Update(tea.MouseMsg{X: fx, Y: fy, Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
-	m.Update(tea.MouseMsg{X: x + 5, Y: y, Button: tea.MouseButtonLeft, Action: tea.MouseActionRelease})
+	m.Update(tea.MouseClickMsg{X: fx, Y: fy, Button: tea.MouseLeft})
+	m.Update(tea.MouseReleaseMsg{X: x + 5, Y: y, Button: tea.MouseLeft})
 	if copied != "failed:\nremote" {
 		t.Fatalf("copied %q", copied)
 	}

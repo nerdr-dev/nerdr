@@ -12,7 +12,7 @@ import (
 	"github.com/nerdr-dev/nerdr/internal/usage"
 	"github.com/nerdr-dev/nerdr/internal/workspace"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 )
 
@@ -35,7 +35,7 @@ func footModel(t *testing.T) *Model {
 
 // lastLine is the bottom row of the screen.
 func lastLine(m *Model) string {
-	lines := strings.Split(ansi.Strip(m.View()), "\n")
+	lines := strings.Split(ansi.Strip(m.View().Content), "\n")
 	return lines[len(lines)-1]
 }
 
@@ -47,18 +47,18 @@ func TestBottomBarShowsTheActiveTab(t *testing.T) {
 			t.Fatalf("the bottom bar lacks %q: %q", want, foot)
 		}
 	}
-	top := strings.Join(strings.Split(ansi.Strip(m.View()), "\n")[:m.barRows()], "\n")
+	top := strings.Join(strings.Split(ansi.Strip(m.View().Content), "\n")[:m.barRows()], "\n")
 	if strings.Contains(top, "+12−3") || strings.Contains(top, "#7") {
 		t.Fatalf("the active tab's details are the bottom bar's, not the top's too:\n%s", top)
 	}
 	if _, h := m.agentArea(); h != m.height-m.barRows()-1 {
 		t.Fatalf("the agent should give the bottom bar a row: height %d", h)
 	}
-	if len(strings.Split(m.View(), "\n")) != m.height {
+	if len(strings.Split(m.View().Content, "\n")) != m.height {
 		t.Fatalf("the screen should be %d rows", m.height)
 	}
 
-	m.handleKey(tea.KeyMsg{Type: tea.KeyCtrlQ})
+	m.handleKey(tea.KeyPressMsg{Code: 'q', Mod: tea.ModCtrl})
 	m.handleKey(keyMsg("l"))
 	m.handleKey(keyMsg("g"))
 	if m.footRows() != 0 || strings.Contains(lastLine(m), "★ prompts") {
@@ -67,32 +67,32 @@ func TestBottomBarShowsTheActiveTab(t *testing.T) {
 	if _, h := m.agentArea(); h != m.height-m.barRows() {
 		t.Fatalf("the agent should have the row back: height %d", h)
 	}
-	if !strings.Contains(ansi.Strip(m.View()), "+12−3") {
+	if !strings.Contains(ansi.Strip(m.View().Content), "+12−3") {
 		t.Fatal("with the bottom bar hidden, the details are back at the top")
 	}
 }
 
 func TestBottomBarButtons(t *testing.T) {
 	m := footModel(t)
-	clickOn(t, m, "✉ 1 task", tea.MouseButtonLeft)
+	clickOn(t, m, "✉ 1 task", tea.MouseLeft)
 	if !m.panelMessages() || m.saved.on || m.focus != core.FocusReview {
 		t.Fatal("a click on the tasks should open F3's tasks")
 	}
 
 	m = footModel(t)
-	clickOn(t, m, "★ prompts", tea.MouseButtonLeft)
+	clickOn(t, m, "★ prompts", tea.MouseLeft)
 	if !m.panelMessages() || !m.saved.on {
 		t.Fatal("a click on the prompts should open F3's saved prompts")
 	}
 
 	m = footModel(t)
-	clickOn(t, m, "●4", tea.MouseButtonLeft)
+	clickOn(t, m, "●4", tea.MouseLeft)
 	if _, ok := m.dialog.(*commitDialog); !ok {
 		t.Fatalf("a click on the files not committed: dialog %T, want the commit dialog", m.dialog)
 	}
 
 	m = footModel(t)
-	clickOn(t, m, "#7 open", tea.MouseButtonLeft)
+	clickOn(t, m, "#7 open", tea.MouseLeft)
 	if m.focus != core.FocusReview {
 		t.Fatal("a click on the pull request should open it in F2")
 	}
@@ -106,7 +106,7 @@ func TestBottomBarAllTabs(t *testing.T) {
 	if !strings.Contains(foot, "✗ 1 CI") || !strings.Contains(foot, "✓ 1 merged") {
 		t.Fatalf("the bottom bar should count the failing and the merged: %q", foot)
 	}
-	clickOn(t, m, "✗ 1 CI", tea.MouseButtonLeft)
+	clickOn(t, m, "✗ 1 CI", tea.MouseLeft)
 	mu, ok := m.dialog.(*menu)
 	if !ok || len(mu.items) != 1 || !strings.HasPrefix(mu.items[0].label, "logout") {
 		t.Fatalf("a click on the failing CI should list logout, under the title alone: %#v", m.dialog)
@@ -135,7 +135,7 @@ func TestBottomBarUnderADialog(t *testing.T) {
 	m.openCommit(m.Cur())
 	d := m.dialog.(*commitDialog)
 	d.input.SetValue("half a message")
-	clickOn(t, m, "●4", tea.MouseButtonLeft)
+	clickOn(t, m, "●4", tea.MouseLeft)
 	if m.dialog != d || d.input.Value() != "half a message" {
 		t.Fatalf("a click on the bottom bar under the commit dialog: dialog %T", m.dialog)
 	}

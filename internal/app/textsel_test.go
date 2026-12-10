@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 )
 
@@ -38,13 +38,13 @@ func TestTextSelKeepsWhatTheWrapTookOut(t *testing.T) {
 // dialog, the prompt picked.
 func screenAt(t *testing.T, m *Model, s string) (int, int) {
 	t.Helper()
-	lines := strings.Split(ansi.Strip(m.View()), "\n")
+	lines := strings.Split(ansi.Strip(m.View().Content), "\n")
 	for y := len(lines) - 1; y >= 0; y-- {
 		if i := strings.Index(lines[y], s); i >= 0 {
 			return ansi.StringWidth(lines[y][:i]), y
 		}
 	}
-	t.Fatalf("%q is not on the screen:\n%s", s, ansi.Strip(m.View()))
+	t.Fatalf("%q is not on the screen:\n%s", s, ansi.Strip(m.View().Content))
 	return 0, 0
 }
 
@@ -59,10 +59,10 @@ func TestSelectTextInTheSentDialog(t *testing.T) {
 	m.openSentOf(tb)
 
 	x, y := screenAt(t, m, "error: unknown")
-	m.Update(tea.MouseMsg{X: x + 7, Y: y, Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
-	m.Update(tea.MouseMsg{X: x + 19, Y: y, Button: tea.MouseButtonLeft, Action: tea.MouseActionMotion})
+	m.Update(tea.MouseClickMsg{X: x + 7, Y: y, Button: tea.MouseLeft})
+	m.Update(tea.MouseMotionMsg{X: x + 19, Y: y, Button: tea.MouseLeft})
 	m.View()
-	m.Update(tea.MouseMsg{X: x + 19, Y: y, Button: tea.MouseButtonLeft, Action: tea.MouseActionRelease})
+	m.Update(tea.MouseReleaseMsg{X: x + 19, Y: y, Button: tea.MouseLeft})
 	if copied != "unknown flag " {
 		t.Fatalf("copied %q", copied)
 	}
@@ -72,15 +72,15 @@ func TestSelectTextInTheSentDialog(t *testing.T) {
 
 	// From a row above, up: the rows between, and the newline.
 	fx, fy := screenAt(t, m, "to start:")
-	m.Update(tea.MouseMsg{X: x + 4, Y: y, Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
-	m.Update(tea.MouseMsg{X: fx, Y: fy, Button: tea.MouseButtonLeft, Action: tea.MouseActionRelease})
+	m.Update(tea.MouseClickMsg{X: x + 4, Y: y, Button: tea.MouseLeft})
+	m.Update(tea.MouseReleaseMsg{X: fx, Y: fy, Button: tea.MouseLeft})
 	if copied != "to start:\nerror" {
 		t.Fatalf("copied %q", copied)
 	}
 
 	copied = ""
-	m.Update(tea.MouseMsg{X: x, Y: y, Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
-	m.Update(tea.MouseMsg{X: x, Y: y, Button: tea.MouseButtonLeft, Action: tea.MouseActionRelease})
+	m.Update(tea.MouseClickMsg{X: x, Y: y, Button: tea.MouseLeft})
+	m.Update(tea.MouseReleaseMsg{X: x, Y: y, Button: tea.MouseLeft})
 	if copied != "" {
 		t.Fatalf("a click alone copies nothing, not %q", copied)
 	}
@@ -90,14 +90,14 @@ func TestSelectTextInTheSentDialog(t *testing.T) {
 	m.home().Core.SetLast(tb, "prefix\talpha beta")
 	m.openSentOf(tb)
 	x, y = screenAt(t, m, "alpha beta")
-	m.Update(tea.MouseMsg{X: x, Y: y, Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
-	m.Update(tea.MouseMsg{X: x + 4, Y: y, Button: tea.MouseButtonLeft, Action: tea.MouseActionRelease})
+	m.Update(tea.MouseClickMsg{X: x, Y: y, Button: tea.MouseLeft})
+	m.Update(tea.MouseReleaseMsg{X: x + 4, Y: y, Button: tea.MouseLeft})
 	if copied != "alpha" {
 		t.Fatalf("over a tab, copied %q", copied)
 	}
 	x, _ = screenAt(t, m, "prefix")
-	m.Update(tea.MouseMsg{X: x + 3, Y: y, Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
-	m.Update(tea.MouseMsg{X: x + 11, Y: y, Button: tea.MouseButtonLeft, Action: tea.MouseActionRelease})
+	m.Update(tea.MouseClickMsg{X: x + 3, Y: y, Button: tea.MouseLeft})
+	m.Update(tea.MouseReleaseMsg{X: x + 11, Y: y, Button: tea.MouseLeft})
 	if copied != "fix\tal" {
 		t.Fatalf("the tab itself, copied %q", copied)
 	}

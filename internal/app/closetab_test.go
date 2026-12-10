@@ -6,7 +6,7 @@ import (
 
 	"github.com/nerdr-dev/nerdr/internal/core"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 )
 
@@ -18,7 +18,7 @@ func TestCloseWaitsForTheCheck(t *testing.T) {
 	tb := m.Cur()
 	m.openCloseFor(tb) // the check itself, git and gh, is not run here
 	c := m.dialog.(*closeTab)
-	if v := ansi.Strip(m.View()); strings.Contains(v, "Close tab") {
+	if v := ansi.Strip(m.View().Content); strings.Contains(v, "Close tab") {
 		t.Fatalf("drawn before the check or closeWait:\n%s", v)
 	}
 	for _, k := range []string{"y", "n", "b"} {
@@ -28,7 +28,7 @@ func TestCloseWaitsForTheCheck(t *testing.T) {
 		}
 	}
 	m.Update(core.Reply{Ev: core.CloseInfoMsg{T: m.home().Core.Ref(tb)}})
-	v := ansi.Strip(m.View())
+	v := ansi.Strip(m.View().Content)
 	for _, want := range []string{"Close tab", "branch login", "y delete the worktree",
 		"k keep the worktree and the branch", "n cancel, the tab stays open"} {
 		if !strings.Contains(v, want) {
@@ -39,7 +39,7 @@ func TestCloseWaitsForTheCheck(t *testing.T) {
 		t.Fatalf("checked, and where the branch points not known:\n%s", v)
 	}
 	m.Update(closeShowMsg{c}) // closeWait passing after the answer changes nothing
-	clickOn(t, m, "keep the worktree", tea.MouseButtonLeft)
+	clickOn(t, m, "keep the worktree", tea.MouseLeft)
 	if m.dialog != nil || m.home().Core.TabIndex(tb) >= 0 {
 		t.Fatal("n should close the tab")
 	}
@@ -54,7 +54,7 @@ func TestCloseShowsTheCheckWhenSlow(t *testing.T) {
 	m.openCloseFor(tb)
 	c := m.dialog.(*closeTab)
 	m.Update(closeShowMsg{c})
-	v := ansi.Strip(m.View())
+	v := ansi.Strip(m.View().Content)
 	if !strings.Contains(v, "checking for unsaved work") || strings.Contains(v, "y delete") {
 		t.Fatalf("shown while checking:\n%s", v)
 	}
@@ -64,7 +64,7 @@ func TestCloseShowsTheCheckWhenSlow(t *testing.T) {
 	}
 	path := tb.Worktrees[0].Path
 	m.Update(core.Reply{Ev: core.CloseInfoMsg{T: m.home().Core.Ref(tb), MergedHeads: map[string]string{path: "abc"}, Heads: map[string]string{path: "abc"}}})
-	v = ansi.Strip(m.View())
+	v = ansi.Strip(m.View().Content)
 	if !strings.Contains(v, "y delete the worktree and the branch — merged") ||
 		!strings.Contains(v, "w delete the worktree, keep the branch") ||
 		strings.Index(v, "y delete") > strings.Index(v, "w delete") {
@@ -89,7 +89,7 @@ func TestCloseCancelsWhileWaiting(t *testing.T) {
 	if c := m.dialog.(*closeTab); c.shown {
 		t.Fatal("the first dialog's closeWait showed the second")
 	}
-	m.Update(tea.MouseMsg{X: 5, Y: 10, Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
+	m.Update(tea.MouseClickMsg{X: 5, Y: 10, Button: tea.MouseLeft})
 	if m.dialog != nil || m.home().Core.TabIndex(tb) < 0 {
 		t.Fatal("a click while waiting should cancel and keep the tab")
 	}
@@ -105,7 +105,7 @@ func TestCloseDeletesAnUnmergedBranch(t *testing.T) {
 	m.openCloseFor(tb)
 	c := m.dialog.(*closeTab)
 	m.Update(core.Reply{Ev: core.CloseInfoMsg{T: m.home().Core.Ref(tb), Unpushed: []string{"login"}, Heads: map[string]string{path: "abc"}}})
-	v := ansi.Strip(m.View())
+	v := ansi.Strip(m.View().Content)
 	if !strings.Contains(v, "y delete the worktree and the branch — not merged, commits not pushed") {
 		t.Fatalf("not merged:\n%s", v)
 	}
@@ -113,7 +113,7 @@ func TestCloseDeletesAnUnmergedBranch(t *testing.T) {
 		t.Fatalf("enter should keep a branch not merged:\n%s", v)
 	}
 	m.Update(keyMsg("y"))
-	v = ansi.Strip(m.View())
+	v = ansi.Strip(m.View().Content)
 	if m.dialog != c || !strings.Contains(v, "The commits not pushed will be lost") {
 		t.Fatalf("y with unpushed commits should ask first:\n%s", v)
 	}
@@ -147,7 +147,7 @@ func TestEnterInTheCloseDialog(t *testing.T) {
 		if merged {
 			want = "— merged (enter)"
 		}
-		if v := ansi.Strip(m.View()); !strings.Contains(v, want) {
+		if v := ansi.Strip(m.View().Content); !strings.Contains(v, want) {
 			t.Fatalf("merged %v: no %q:\n%s", merged, want, v)
 		}
 		// Uncommitted changes make it ask first, which says what enter
@@ -173,7 +173,7 @@ func TestCloseSaysWhatStillRuns(t *testing.T) {
 	bg := []string{"astro dev --port 20050", "a", "b", "c", "d", "e"}
 	m.Update(core.Reply{Ev: core.CloseInfoMsg{T: m.home().Core.Ref(tb),
 		Running: []string{"claude is working"}, Background: bg}})
-	v := ansi.Strip(m.View())
+	v := ansi.Strip(m.View().Content)
 	for _, want := range []string{"Still running; closing the tab stops it:", "claude is working",
 		"astro dev --port 20050 (in the background)", "and 2 more in the background"} {
 		if !strings.Contains(v, want) {
@@ -183,7 +183,7 @@ func TestCloseSaysWhatStillRuns(t *testing.T) {
 	m.dialog = nil
 	m.openCloseFor(tb)
 	m.Update(core.Reply{Ev: core.CloseInfoMsg{T: m.home().Core.Ref(tb)}})
-	if v := ansi.Strip(m.View()); strings.Contains(v, "Still running") {
+	if v := ansi.Strip(m.View().Content); strings.Contains(v, "Still running") {
 		t.Fatalf("nothing runs:\n%s", v)
 	}
 }
@@ -208,7 +208,7 @@ func TestCloseMergedWithAnUntouchedRepository(t *testing.T) {
 			info.Untouched[b] = "old"
 		}
 		m.Update(core.Reply{Ev: info})
-		v := ansi.Strip(m.View())
+		v := ansi.Strip(m.View().Content)
 		want := "y delete the worktrees and the branches — merged (enter)"
 		if moved {
 			want = "y delete the worktrees and the branches — not merged"

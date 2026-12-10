@@ -10,8 +10,8 @@ import (
 	"github.com/nerdr-dev/nerdr/internal/core"
 	"github.com/nerdr-dev/nerdr/internal/usage"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 )
 
 // The bottom bar is a row along the bottom of the screen (bottom_bar, the
@@ -141,7 +141,7 @@ func (m *Model) footTab() string {
 	if branch == "" && !in.Known() {
 		return ""
 	}
-	f1 := func(m *Model) tea.Cmd { return m.screenPressed(tea.KeyMsg{Type: tea.KeyF1}) }
+	f1 := func(m *Model) tea.Cmd { return m.screenPressed(tea.KeyPressMsg{Code: tea.KeyF1}) }
 	sp := footStyle("").Render(" ")
 	if branch == "" {
 		branch = "(detached)"
@@ -260,13 +260,13 @@ func (m *Model) footPR(t *core.Tab) string {
 		tip += " · and " + strconv.Itoa(n) + " more"
 	}
 	return m.tip(m.zone(s, func(m *Model, ev tea.MouseMsg) tea.Cmd {
-		if ev.Action != tea.MouseActionPress {
+		if !pressed(ev) {
 			return nil
 		}
-		switch ev.Button {
-		case tea.MouseButtonLeft:
+		switch ev.Mouse().Button {
+		case tea.MouseLeft:
 			return m.showBranchPR()
-		case tea.MouseButtonRight:
+		case tea.MouseRight:
 			m.openTabPRs()
 		}
 		return nil

@@ -12,7 +12,7 @@ import (
 	"github.com/nerdr-dev/nerdr/internal/core"
 	"github.com/nerdr-dev/nerdr/internal/hooks"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 )
 
@@ -162,11 +162,11 @@ func TestReviewPaneModelButton(t *testing.T) {
 	tb := reviewOn(t, m)
 	m.runCommand("t r")
 	m.home().Core.OnModels(core.ModelsMsg{Kind: agents.Codex, Own: "gpt-6-luna", Models: []agents.AgentModel{{ID: "gpt-6-luna"}, {ID: "gpt-6-astra"}}})
-	clickOn(t, m, "gpt-6-luna ▾", tea.MouseButtonLeft)
+	clickOn(t, m, "gpt-6-luna ▾", tea.MouseLeft)
 	if m.reviewPick == nil || m.reviewPick.kind != agents.Codex {
 		t.Fatal("the button picks codex's model")
 	}
-	settle(m, clickOn(t, m, "gpt-6-astra", tea.MouseButtonLeft))
+	settle(m, clickOn(t, m, "gpt-6-astra", tea.MouseLeft))
 	if m.reviewPick != nil || m.home().Core.Cfg.Review.Models[agents.Codex] != "gpt-6-astra" {
 		t.Fatalf("picked %q", m.home().Core.Cfg.Review.Models[agents.Codex])
 	}

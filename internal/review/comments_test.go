@@ -8,10 +8,10 @@ import (
 
 	"github.com/nerdr-dev/nerdr/internal/linecomments"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 )
 
-func keyRunes(s string) tea.KeyMsg { return tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(s)} }
+func keyRunes(s string) tea.KeyPressMsg { return tea.KeyPressMsg{Code: []rune(s)[0], Text: s} }
 
 // rowOf is the diff row whose text contains s, failing the test if none.
 func rowOf(t *testing.T, m Model, kind byte, s string) int {
@@ -45,7 +45,7 @@ func writeComment(t *testing.T, m Model, row int, text string) Model {
 		t.Fatalf("r should open the comment's input on row %d (%#v)", row, m.diffLines[row])
 	}
 	m = m.send(keyRunes(text))
-	return m.send(tea.KeyMsg{Type: tea.KeyEnter})
+	return m.send(tea.KeyPressMsg{Code: tea.KeyEnter})
 }
 
 func commentRepo(t *testing.T) (Model, string) {
@@ -123,12 +123,12 @@ func TestCommentsAreEditedAndDeletedOnTheirRow(t *testing.T) {
 	if h := m.diffHint(); !strings.HasPrefix(h, "enter edit · x delete") {
 		t.Errorf("on a comment's row the hint is its keys: %q", h)
 	}
-	m = m.send(tea.KeyMsg{Type: tea.KeyEnter})
+	m = m.send(tea.KeyPressMsg{Code: tea.KeyEnter})
 	if !m.commenting || m.commentInput.Value() != "first" {
 		t.Fatalf("enter should open the comment to change: %v %q", m.commenting, m.commentInput.Value())
 	}
 	m = m.send(keyRunes(", changed"))
-	m = m.send(tea.KeyMsg{Type: tea.KeyEnter})
+	m = m.send(tea.KeyPressMsg{Code: tea.KeyEnter})
 	if got := commentRows(m); got[0] != commentMark+" first, changed" {
 		t.Fatalf("after editing: %q", got)
 	}
@@ -137,7 +137,7 @@ func TestCommentsAreEditedAndDeletedOnTheirRow(t *testing.T) {
 	m.diffCursor = rowOf(t, m, 'w', "second")
 	m = m.send(keyRunes("r"))
 	m = m.send(keyRunes("zzz"))
-	m = m.send(tea.KeyMsg{Type: tea.KeyEsc})
+	m = m.send(tea.KeyPressMsg{Code: tea.KeyEscape})
 	if m.commenting || commentRows(m)[1] != commentMark+" second" {
 		t.Fatalf("esc should change nothing: %q", commentRows(m))
 	}
@@ -156,7 +156,7 @@ func TestCommentsAreEditedAndDeletedOnTheirRow(t *testing.T) {
 	m.diffCursor = rowOf(t, m, 'w', "first")
 	m = m.send(keyRunes("r"))
 	m.commentInput.SetValue("")
-	m = m.send(tea.KeyMsg{Type: tea.KeyEnter})
+	m = m.send(tea.KeyPressMsg{Code: tea.KeyEnter})
 	if got := commentRows(m); len(got) != 0 {
 		t.Fatalf("an emptied comment should be deleted: %q", got)
 	}
@@ -167,15 +167,15 @@ func TestCommentsAreEditedAndDeletedOnTheirRow(t *testing.T) {
 func TestCommentOnLinesChosen(t *testing.T) {
 	m, _ := commentRepo(t)
 	m.diffCursor = rowOf(t, m, ' ', "func one()")
-	m = m.send(tea.KeyMsg{Type: tea.KeyShiftDown})
-	m = m.send(tea.KeyMsg{Type: tea.KeyShiftDown})
-	m = m.send(tea.KeyMsg{Type: tea.KeyShiftDown})
+	m = m.send(tea.KeyPressMsg{Code: tea.KeyDown, Mod: tea.ModShift})
+	m = m.send(tea.KeyPressMsg{Code: tea.KeyDown, Mod: tea.ModShift})
+	m = m.send(tea.KeyPressMsg{Code: tea.KeyDown, Mod: tea.ModShift})
 	if !m.diffSel.on {
 		t.Fatal("shift+↓ should choose lines")
 	}
 	m = m.send(keyRunes("r"))
 	m = m.send(keyRunes("fold"))
-	m = m.send(tea.KeyMsg{Type: tea.KeyEnter})
+	m = m.send(tea.KeyPressMsg{Code: tea.KeyEnter})
 	cs := m.pendingComments()
 	if len(cs) != 1 || cs[0].Removed || cs[0].Line != 3 ||
 		strings.Join(cs[0].Code, "|") != "func one() int {|\treturn 10|}" {
@@ -318,7 +318,7 @@ func TestCommentStaysWithinOneHunk(t *testing.T) {
 	m := twoHunksRepo(t)
 	m.diffCursor = rowOf(t, m, '+', "return err")
 	for range 12 {
-		m = m.send(tea.KeyMsg{Type: tea.KeyShiftDown})
+		m = m.send(tea.KeyPressMsg{Code: tea.KeyDown, Mod: tea.ModShift})
 	}
 	if !m.diffSel.has(len(m.diffLines) - 3) {
 		t.Fatalf("the choice should reach the second hunk: %#v", m.diffSel)
@@ -425,10 +425,10 @@ func TestARangeOfRemovedLinesSaysWhereItIs(t *testing.T) {
 	m := pinned(t, repo).SetComments(linecomments.Open(filepath.Join(t.TempDir(), linecomments.FileName)))
 	m = openFileDiff(t, m, "a.go")
 	m.diffCursor = rowOf(t, m, '-', "var x")
-	m = m.send(tea.KeyMsg{Type: tea.KeyShiftDown})
+	m = m.send(tea.KeyPressMsg{Code: tea.KeyDown, Mod: tea.ModShift})
 	m = m.send(keyRunes("r"))
 	m = m.send(keyRunes("why go"))
-	m = m.send(tea.KeyMsg{Type: tea.KeyEnter})
+	m = m.send(tea.KeyPressMsg{Code: tea.KeyEnter})
 	if got := commentRows(m); len(got) != 1 || got[0] != commentMark+" removed lines 3-4: why go" {
 		t.Fatalf("rows: %q", got)
 	}
@@ -501,11 +501,11 @@ func TestARangeToTheDiffsEndIsOfItsLinesOnly(t *testing.T) {
 		t.Fatalf("the diff's last row is nothing of the file: %#v", dl)
 	}
 	m.diffCursor = rowOf(t, m, ' ', "func two")
-	m = m.send(tea.KeyMsg{Type: tea.KeyShiftDown})
-	m = m.send(tea.KeyMsg{Type: tea.KeyShiftDown})
+	m = m.send(tea.KeyPressMsg{Code: tea.KeyDown, Mod: tea.ModShift})
+	m = m.send(tea.KeyPressMsg{Code: tea.KeyDown, Mod: tea.ModShift})
 	m = m.send(keyRunes("r"))
 	m = m.send(keyRunes("to the end"))
-	m = m.send(tea.KeyMsg{Type: tea.KeyEnter})
+	m = m.send(tea.KeyPressMsg{Code: tea.KeyEnter})
 	cs := m.pendingComments()
 	if len(cs) != 1 || strings.Join(cs[0].Code, "|") != "func two() int {" {
 		t.Fatalf("kept as %#v", cs)
@@ -527,11 +527,11 @@ func TestAFileNameIsSafeWhereItIsShown(t *testing.T) {
 	m = openFileDiff(t, m, name)
 	m.diffCursor = rowOf(t, m, '+', "package a")
 	m = m.send(keyRunes("r"))
-	if strings.ContainsRune(m.commentInput.Prompt, 0x1b) || strings.Contains(m.View(), "\x1b[2J") {
+	if strings.ContainsRune(m.commentInput.Prompt, 0x1b) || strings.Contains(m.View().Content, "\x1b[2J") {
 		t.Fatalf("the prompt draws the name's escape: %q", m.commentInput.Prompt)
 	}
 	m = m.send(keyRunes("odd name"))
-	m = m.send(tea.KeyMsg{Type: tea.KeyEnter})
+	m = m.send(tea.KeyPressMsg{Code: tea.KeyEnter})
 	cs := m.pendingComments()
 	if len(cs) != 1 || cs[0].File != name {
 		t.Fatalf("kept as %#v", cs)
@@ -559,5 +559,16 @@ func TestClickingRSendsTheComments(t *testing.T) {
 	}
 	if !ready {
 		t.Fatal("clicking R should send the comments")
+	}
+}
+
+// A paste into a comment is its text: pasting enter does not save it.
+func TestPasteIntoACommentIsText(t *testing.T) {
+	m, _ := commentRepo(t)
+	m.diffCursor = rowOf(t, m, '+', "return 10")
+	m = m.send(keyRunes("r"))
+	m = m.send(tea.PasteMsg{Content: "enter"})
+	if !m.commenting || m.commentInput.Value() != "enter" {
+		t.Fatalf("the paste should be the comment's text: %v %q", m.commenting, m.commentInput.Value())
 	}
 }

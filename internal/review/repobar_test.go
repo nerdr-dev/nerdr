@@ -6,7 +6,7 @@ import (
 
 	"github.com/nerdr-dev/nerdr/internal/git"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 )
 
 // A tab on several repositories has a bar of them at the top of F1's file
@@ -44,16 +44,16 @@ func TestRepoBarArrows(t *testing.T) {
 	m.pins = []Pin{{Repo: "/r/front", Path: "/w/front"}, {Repo: "/r/back", Path: "/w/back"}}
 	m.repos = []git.Repo{{Name: "front"}, {Name: "back"}}
 	key := func(k string) {
-		var msg tea.KeyMsg
+		var msg tea.KeyPressMsg
 		switch k {
 		case "up":
-			msg = tea.KeyMsg{Type: tea.KeyUp}
+			msg = tea.KeyPressMsg{Code: tea.KeyUp}
 		case "down":
-			msg = tea.KeyMsg{Type: tea.KeyDown}
+			msg = tea.KeyPressMsg{Code: tea.KeyDown}
 		case "right":
-			msg = tea.KeyMsg{Type: tea.KeyRight}
+			msg = tea.KeyPressMsg{Code: tea.KeyRight}
 		case "left":
-			msg = tea.KeyMsg{Type: tea.KeyLeft}
+			msg = tea.KeyPressMsg{Code: tea.KeyLeft}
 		}
 		rm, _ := m.Update(msg)
 		m = rm.(Model)

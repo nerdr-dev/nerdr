@@ -7,7 +7,7 @@ import (
 	"github.com/nerdr-dev/nerdr/internal/core"
 	"github.com/nerdr-dev/nerdr/internal/review"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 )
 
 // F2's third view is the issues, where ctrl+q i o goes: drawn by nerdr
@@ -75,7 +75,7 @@ func (m *Model) showIssues() tea.Cmd {
 }
 
 // issuesKey handles a key while the issues have the keyboard.
-func (m *Model) issuesKey(msg tea.KeyMsg) tea.Cmd {
+func (m *Model) issuesKey(msg tea.KeyPressMsg) tea.Cmd {
 	d := m.issuePanel
 	switch msg.String() {
 	case "esc", "q":

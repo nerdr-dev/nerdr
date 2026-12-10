@@ -9,8 +9,8 @@ import (
 	"github.com/nerdr-dev/nerdr/internal/agents"
 	"github.com/nerdr-dev/nerdr/internal/core"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 )
 
 // The tab's tester (see core's tester.go): an agent beside the tab's own
@@ -77,7 +77,7 @@ func (m *Model) testerKinds(t *core.Tab) []agents.Kind {
 
 // testerPickKey handles a key in pane p of t's while it lists the agents
 // to test with.
-func (m *Model) testerPickKey(t *core.Tab, p *core.PaneTab, msg tea.KeyMsg) tea.Cmd {
+func (m *Model) testerPickKey(t *core.Tab, p *core.PaneTab, msg tea.KeyPressMsg) tea.Cmd {
 	k := msg.String()
 	if k == "esc" || k == "q" {
 		return tea.Batch(m.do(core.DropPane{P: m.fleet.PaneRef(p)}), m.resize())

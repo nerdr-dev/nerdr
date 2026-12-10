@@ -21,7 +21,8 @@ func TestPrefixByte(t *testing.T) {
 	}{
 		{"ctrl+q", 0x11, true, "ctrl+q"},
 		{"Ctrl+A", 0x01, true, "ctrl+a"},
-		{"ctrl+space", 0x00, true, "ctrl+@"},
+		{"ctrl+space", 0x00, true, "ctrl+space"},
+		{"ctrl+@", 0x00, true, "ctrl+space"},
 		{"ctrl+]", 0x1d, true, "ctrl+]"},
 		{`ctrl+\`, 0x1c, true, `ctrl+\`},
 		{"ctrl+i", 0, false, ""}, // tab

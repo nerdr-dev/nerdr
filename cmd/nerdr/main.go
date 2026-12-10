@@ -28,8 +28,7 @@ import (
 	"github.com/nerdr-dev/nerdr/internal/state"
 	"github.com/nerdr-dev/nerdr/internal/store"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/x/ansi"
+	tea "charm.land/bubbletea/v2"
 	"golang.org/x/term"
 )
 
@@ -437,14 +436,12 @@ func run() error {
 		model.Notice("could not read the saved session, started fresh: " + loadErr.Error() +
 			" — earlier copies are in " + state.SnapshotDir())
 	}
+	// The alternate screen, focus reports and the mouse are the model's
+	// View's.
 	opts := []tea.ProgramOption{
-		tea.WithAltScreen(),
 		tea.WithInput(router.Reader()),
-		tea.WithReportFocus(),
+		tea.WithOutput(input.Output{File: os.Stdout}),
 		tea.WithFPS(cfg.FPS), // only here: changing it takes a restart
-	}
-	if *cfg.Mouse {
-		opts = append(opts, tea.WithMouseCellMotion())
 	}
 	p := tea.NewProgram(model, opts...)
 	router.SetSend(func(m any) { p.Send(m) })
@@ -465,13 +462,11 @@ func run() error {
 		p.Kill()
 	}()
 
-	// Autowrap off while nerdr draws: a line the terminal measures wider
-	// than nerdr did — an emoji it draws wider, say — is cut at the edge,
-	// rather than wrapped onto the next row, scrolling the whole screen
-	// a row up and leaving rows bubbletea thinks it drew on the wrong ones.
-	_, _ = os.Stdout.WriteString(ansi.ResetModeAutoWrap)
+	// Autowrap stays on: bubbletea's renderer counts on it, and itself
+	// draws a line the terminal may measure wider than it did — an emoji
+	// it draws wider, say — with autowrap off, cut at the edge.
 	_, err = p.Run()
-	_, _ = os.Stdout.WriteString(ansi.SetModeAutoWrap + app.PointerReset)
+	_, _ = os.Stdout.WriteString(app.PointerReset)
 	model.Shutdown()
 	if err != nil && (!errors.Is(err, tea.ErrProgramKilled) || errors.Is(err, tea.ErrProgramPanic)) {
 		return err

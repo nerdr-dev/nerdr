@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/nerdr-dev/nerdr/internal/term"
 )
@@ -21,7 +21,7 @@ func pointerLog(t *testing.T) *[]string {
 // at is where the screen first shows s.
 func at(t *testing.T, m *Model, s string) (x, y int) {
 	t.Helper()
-	for y, line := range strings.Split(ansi.Strip(m.View()), "\n") {
+	for y, line := range strings.Split(ansi.Strip(m.View().Content), "\n") {
 		if i := strings.Index(line, s); i >= 0 {
 			return ansi.StringWidth(line[:i]), y
 		}
@@ -42,18 +42,18 @@ func lastShape(sent []string) string {
 func TestPointerFollowsTheScreen(t *testing.T) {
 	sent := pointerLog(t)
 	m := testModel(t)
-	clickOn(t, m, "logout", tea.MouseButtonRight)
+	clickOn(t, m, "logout", tea.MouseRight)
 	mu, ok := m.dialog.(*menu)
 	if !ok {
 		t.Fatalf("dialog %T after a right-click on a tab", m.dialog)
 	}
 	x, y := at(t, m, mu.items[1].label)
-	m.Update(tea.MouseMsg{X: x, Y: y, Action: tea.MouseActionMotion})
+	m.Update(tea.MouseMotionMsg{X: x, Y: y})
 	m.View()
 	if lastShape(*sent) != pointerHand {
 		t.Fatalf("no hand over a menu item: %q", *sent)
 	}
-	m.Update(tea.KeyMsg{Type: tea.KeyEsc})
+	m.Update(tea.KeyPressMsg{Code: tea.KeyEscape})
 	m.View()
 	if m.dialog != nil {
 		t.Fatalf("still open: %T", m.dialog)
@@ -70,20 +70,20 @@ func TestPointerAfterADrag(t *testing.T) {
 	m := testModel(t)
 	m.runCommand("l v") // two tabs, the rule between them
 	x, y := at(t, m, "logout")
-	m.Update(tea.MouseMsg{X: x, Y: y, Action: tea.MouseActionMotion})
+	m.Update(tea.MouseMotionMsg{X: x, Y: y})
 	m.View()
 	if lastShape(*sent) != pointerHand {
 		t.Fatalf("no hand over a tab: %q", *sent)
 	}
 	aw := m.agentWidth()
-	m.Update(tea.MouseMsg{X: aw, Y: 10, Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
+	m.Update(tea.MouseClickMsg{X: aw, Y: 10, Button: tea.MouseLeft})
 	m.View()
-	m.Update(tea.MouseMsg{X: 60, Y: 10, Button: tea.MouseButtonLeft, Action: tea.MouseActionMotion})
+	m.Update(tea.MouseMotionMsg{X: 60, Y: 10, Button: tea.MouseLeft})
 	m.View()
 	if n := len(*sent); n != 1 {
 		t.Fatalf("shape changed during the drag: %q", *sent)
 	}
-	m.Update(tea.MouseMsg{X: 60, Y: 10, Button: tea.MouseButtonLeft, Action: tea.MouseActionRelease})
+	m.Update(tea.MouseReleaseMsg{X: 60, Y: 10, Button: tea.MouseLeft})
 	m.View()
 	if lastShape(*sent) != pointerDefault {
 		t.Fatalf("hand kept after a drag ending in a pane: %q", *sent)
@@ -132,7 +132,7 @@ func TestPointerEditorDuringADrag(t *testing.T) {
 	sent := pointerLog(t)
 	m := testModel(t)
 	x, y := at(t, m, "logout")
-	m.Update(tea.MouseMsg{X: x, Y: y, Action: tea.MouseActionMotion})
+	m.Update(tea.MouseMotionMsg{X: x, Y: y})
 	m.View()
 	if lastShape(*sent) != pointerHand {
 		t.Fatalf("no hand over a tab: %q", *sent)

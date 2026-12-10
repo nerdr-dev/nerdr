@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 
 	"github.com/nerdr-dev/nerdr/internal/git"
 	"github.com/nerdr-dev/nerdr/internal/order"
@@ -76,7 +76,7 @@ func TestTCyclesTheFileList(t *testing.T) {
 	m.focus = focusFiles
 
 	press := func() {
-		m = m.send(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("t")})
+		m = m.send(tea.KeyPressMsg{Code: 't', Text: "t"})
 	}
 	press()
 	if m.showOrder || m.folderTree {

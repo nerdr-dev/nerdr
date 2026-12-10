@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 
 	"github.com/nerdr-dev/nerdr/internal/attach"
 	"github.com/nerdr-dev/nerdr/internal/config"
@@ -313,7 +313,8 @@ func (m *Model) initRemote() tea.Cmd {
 	if mc.Host != "" {
 		title += " — " + mc.Host
 	}
-	cmds := []tea.Cmd{tea.SetWindowTitle(title), m.review.Init(), m.told(mc, mc.Pending)}
+	m.title = title
+	cmds := []tea.Cmd{m.review.Init(), m.told(mc, mc.Pending)}
 	mc.Pending = nil
 	switch {
 	case m.home().Core.Cfg.Install == "":
@@ -487,7 +488,7 @@ func (m *Model) Close() {
 // in the TUI's own ends with it.
 type closeOrQuit struct{}
 
-func (closeOrQuit) key(m *Model, msg tea.KeyMsg) tea.Cmd {
+func (closeOrQuit) key(m *Model, msg tea.KeyPressMsg) tea.Cmd {
 	remote := m.Remote()
 	switch msg.String() {
 	case "c", "C":

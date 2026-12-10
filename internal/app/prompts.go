@@ -9,9 +9,9 @@ import (
 	"github.com/nerdr-dev/nerdr/internal/core"
 	"github.com/nerdr-dev/nerdr/internal/prompts"
 
-	"github.com/charmbracelet/bubbles/textinput"
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	"charm.land/bubbles/v2/textinput"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 )
 
@@ -126,7 +126,7 @@ type promptPicker struct {
 
 func (m *Model) openPromptPicker() tea.Cmd {
 	m.loadPrompts()
-	in := textinput.New()
+	in := newInput()
 	in.Prompt = "prompt: "
 	in.Placeholder = "type to filter…"
 	in.Focus()
@@ -153,7 +153,7 @@ func (d *promptPicker) matches(m *Model) []int {
 	return out
 }
 
-func (d *promptPicker) key(m *Model, msg tea.KeyMsg) tea.Cmd {
+func (d *promptPicker) key(m *Model, msg tea.KeyPressMsg) tea.Cmd {
 	hits := d.matches(m)
 	k := msg.String()
 	switch k {
@@ -190,7 +190,7 @@ func (d *promptPicker) key(m *Model, msg tea.KeyMsg) tea.Cmd {
 		return nil
 	}
 	var cmd tea.Cmd
-	d.input, cmd = d.input.Update(msg)
+	d.input, cmd = d.input.Update(m.typed(msg))
 	d.cursor = 0
 	return cmd
 }
@@ -290,7 +290,7 @@ func (m *Model) openPromptEdit(i int, back func(*Model) tea.Cmd) tea.Cmd {
 	return nil
 }
 
-func (d *promptDialog) key(m *Model, msg tea.KeyMsg) tea.Cmd {
+func (d *promptDialog) key(m *Model, msg tea.KeyPressMsg) tea.Cmd {
 	switch msg.String() {
 	case "esc", "ctrl+c":
 		m.dialog = nil
@@ -331,7 +331,7 @@ func (d *promptDialog) key(m *Model, msg tea.KeyMsg) tea.Cmd {
 		return d.back(m)
 	}
 	var cmd tea.Cmd
-	d.text.input, cmd = d.text.input.Update(msg)
+	d.text.input, cmd = d.text.input.Update(m.typed(msg))
 	d.text.fit(m)
 	return cmd
 }
@@ -358,7 +358,7 @@ func (d *promptDialog) view(m *Model, w, h int) string {
 }
 
 // savedKey handles a key while F3 shows the saved prompts.
-func (m *Model) savedKey(msg tea.KeyMsg) tea.Cmd {
+func (m *Model) savedKey(msg tea.KeyPressMsg) tea.Cmd {
 	s := &m.saved
 	k := msg.String()
 	switch k {
@@ -393,7 +393,7 @@ func (m *Model) savedKey(msg tea.KeyMsg) tea.Cmd {
 				m.savePrompts()
 			}
 		}
-	case " ", "x":
+	case "space", "x":
 		if has {
 			if i = m.findPrompt(i, s.list[i]); i >= 0 {
 				s.list[i].Enter = !s.list[i].Enter

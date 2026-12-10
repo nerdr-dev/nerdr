@@ -11,9 +11,8 @@ import (
 	"github.com/nerdr-dev/nerdr/internal/review"
 	"github.com/nerdr-dev/nerdr/internal/term"
 
+	tea "charm.land/bubbletea/v2"
 	"github.com/atotto/clipboard"
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/x/ansi"
 )
 
 // The mouse: click a group or a tab to go to it, right-
@@ -81,27 +80,27 @@ func (m *Model) needAllMotion() bool {
 
 func (m *Model) mouseOn() bool { return m.cfg().Mouse != nil && *m.cfg().Mouse }
 
-// syncMouse asks the terminal for the reports wantMouse says, if that has
-// changed.
-func (m *Model) syncMouse() tea.Cmd {
-	want := m.wantMouse()
-	if want == m.mouse {
-		return nil
-	}
-	m.mouse = want
-	switch want {
+// syncMouse notes the reports wantMouse says, for View to ask the
+// terminal for.
+func (m *Model) syncMouse() {
+	m.mouse = m.wantMouse()
+}
+
+// teaMouse is the bubbletea mouse mode for mode.
+func teaMouse(mode mouseMode) tea.MouseMode {
+	switch mode {
 	case mouseAll:
-		return tea.Sequence(tea.DisableMouse, tea.EnableMouseAllMotion)
+		return tea.MouseModeAllMotion
 	case mouseCells:
-		return tea.Sequence(tea.DisableMouse, tea.EnableMouseCellMotion)
+		return tea.MouseModeCellMotion
 	}
-	return tea.DisableMouse
+	return tea.MouseModeNone
 }
 
 func (m *Model) handleMouse(ev tea.MouseMsg) tea.Cmd {
 	// Where the pointer is, for the tips and its shape: an event of any
 	// kind says, a drag's too.
-	m.hover.x, m.hover.y, m.hover.seen = ev.X, ev.Y, true
+	m.hover.x, m.hover.y, m.hover.seen = ev.Mouse().X, ev.Mouse().Y, true
 	if m.editor != nil {
 		m.sendMouse(m.editor, ev, 0, 0)
 		return nil
@@ -137,11 +136,11 @@ func (m *Model) handleMouse(ev tea.MouseMsg) tea.Cmd {
 
 // routeMouse passes a mouse event on to what is under it.
 func (m *Model) routeMouse(ev tea.MouseMsg) tea.Cmd {
-	press := ev.Action == tea.MouseActionPress && !isWheel(ev)
+	press := clicked(ev)
 	if press && m.prefix {
 		// A click puts the prefix hint away, unless it is on one of its
 		// commands.
-		if id := m.zoneAt(ev.X, ev.Y); id < 0 || id < m.hintZones {
+		if id := m.zoneAt(ev.Mouse().X, ev.Mouse().Y); id < 0 || id < m.hintZones {
 			m.prefix, m.nav = false, false
 		}
 	}
@@ -151,19 +150,19 @@ func (m *Model) routeMouse(ev tea.MouseMsg) tea.Cmd {
 	}
 	// The wheel over the bars steps through the groups and the tabs,
 	// wherever on them it is.
-	if isWheel(ev) && ev.Y < m.tabRow() {
+	if isWheel(ev) && ev.Mouse().Y < m.tabRow() {
 		if !m.wheelStep() {
 			return nil
 		}
 		return m.stepGroup(wheelDir(ev))
 	}
-	if isWheel(ev) && ev.Y < m.barRows() {
+	if isWheel(ev) && ev.Mouse().Y < m.barRows() {
 		if !m.wheelStep() {
 			return nil
 		}
 		return m.stepTab(wheelDir(ev))
 	}
-	if isWheel(ev) && m.panelSkills() && ev.X >= m.sideW() {
+	if isWheel(ev) && m.panelSkills() && ev.Mouse().X >= m.sideW() {
 		// Anywhere on F4, the list's rows included, the wheel scrolls the
 		// skill's text, as pgup and pgdown do.
 		if m.panelDlg {
@@ -171,11 +170,11 @@ func (m *Model) routeMouse(ev tea.MouseMsg) tea.Cmd {
 			return nil
 		}
 	}
-	if press && ev.Y >= m.barRows() && m.onSideEdge(ev.X) {
-		switch ev.Button {
-		case tea.MouseButtonLeft:
+	if press && ev.Mouse().Y >= m.barRows() && m.onSideEdge(ev.Mouse().X) {
+		switch ev.Mouse().Button {
+		case tea.MouseLeft:
 			m.drag = dragSide
-		case tea.MouseButtonRight:
+		case tea.MouseRight:
 			// Back to as wide as the names need.
 			m.sideWidth = 0
 			m.saveLayout()
@@ -183,27 +182,27 @@ func (m *Model) routeMouse(ev tea.MouseMsg) tea.Cmd {
 		}
 		return nil
 	}
-	if id := m.zoneAt(ev.X, ev.Y); id >= 0 {
+	if id := m.zoneAt(ev.Mouse().X, ev.Mouse().Y); id >= 0 {
 		return m.zoneFns[id](m, ev)
 	}
-	if ev.Y < m.barRows() {
+	if ev.Mouse().Y < m.barRows() {
 		return nil
 	}
-	if ev.X < m.sideW() {
+	if ev.Mouse().X < m.sideW() {
 		return m.sideWheel(ev)
 	}
 
-	if m.global.shown && ev.Y >= m.barRows() && ev.X >= m.sideW() && ev.X < m.sideW()+m.mainW() {
+	if m.global.shown && ev.Mouse().Y >= m.barRows() && ev.Mouse().X >= m.sideW() && ev.Mouse().X < m.sideW()+m.mainW() {
 		return m.globalMouse(ev)
 	}
-	if m.panelDlg && ev.Y >= m.barRows() && ev.X >= m.sideW() && ev.X < m.sideW()+m.mainW() {
+	if m.panelDlg && ev.Mouse().Y >= m.barRows() && ev.Mouse().X >= m.sideW() && ev.Mouse().X < m.sideW()+m.mainW() {
 		return m.dialogPanelMouse(ev)
 	}
-	area, x := m.areaAt(ev.X)
-	y := ev.Y - m.barRows()
+	area, x := m.areaAt(ev.Mouse().X)
+	y := ev.Mouse().Y - m.barRows()
 	switch area {
 	case areaRule:
-		if press && ev.Button == tea.MouseButtonLeft {
+		if press && ev.Mouse().Button == tea.MouseLeft {
 			m.drag = dragRule
 		}
 		return nil
@@ -229,11 +228,11 @@ func (m *Model) sideMouse(t *core.Tab, ev tea.MouseMsg, x, y int) tea.Cmd {
 	if t == nil {
 		return nil
 	}
-	if i := m.dividerAt(t, x, y); i >= 0 && ev.Action == tea.MouseActionPress {
-		switch ev.Button {
-		case tea.MouseButtonLeft:
+	if i := m.dividerAt(t, x, y); i >= 0 && pressed(ev) {
+		switch ev.Mouse().Button {
+		case tea.MouseLeft:
 			m.drag, m.dragTab, m.dragDiv = dragPanes, t, i
-		case tea.MouseButtonRight:
+		case tea.MouseRight:
 			// Back to sharing the room evenly.
 			for _, p := range t.Panes() {
 				m.pl(p).weight = 0
@@ -250,7 +249,7 @@ func (m *Model) sideMouse(t *core.Tab, ev tea.MouseMsg, x, y int) tea.Cmd {
 	if p.Kind == core.PaneView {
 		// The panel's, frame and all, from the first click on.
 		if t != m.Cur() || p != m.focused(t) || m.focus != core.FocusAgent {
-			if ev.Action != tea.MouseActionPress {
+			if !pressed(ev) {
 				return nil
 			}
 			if t != m.Cur() {
@@ -261,7 +260,7 @@ func (m *Model) sideMouse(t *core.Tab, ev tea.MouseMsg, x, y int) tea.Cmd {
 		return tea.Batch(cmd, m.viewMouse(t, p, ev, px+1, py+1))
 	}
 	if t != m.Cur() || p != m.focused(t) || m.focus != core.FocusAgent {
-		if ev.Action != tea.MouseActionPress {
+		if !pressed(ev) {
 			return nil
 		}
 		if t != m.Cur() {
@@ -282,7 +281,7 @@ func (m *Model) sideMouse(t *core.Tab, ev tea.MouseMsg, x, y int) tea.Cmd {
 // wheel moves its cursor, and a click outside closes it when that loses
 // nothing.
 func (m *Model) dialogMouse(ev tea.MouseMsg) tea.Cmd {
-	press := ev.Action == tea.MouseActionPress && !isWheel(ev)
+	press := clicked(ev)
 	switch d := m.dialog.(type) {
 	case *summaryDialog:
 		if press {
@@ -298,11 +297,11 @@ func (m *Model) dialogMouse(ev tea.MouseMsg) tea.Cmd {
 			return nil
 		}
 	}
-	id := m.zoneAt(ev.X, ev.Y)
+	id := m.zoneAt(ev.Mouse().X, ev.Mouse().Y)
 	switch {
-	case ev.Button == tea.MouseButtonWheelUp:
+	case ev.Mouse().Button == tea.MouseWheelUp:
 		return m.dialog.key(m, keyMsg("up"))
-	case ev.Button == tea.MouseButtonWheelDown:
+	case ev.Mouse().Button == tea.MouseWheelDown:
 		return m.dialog.key(m, keyMsg("down"))
 	case id >= m.dialogZones:
 		return m.zoneFns[id](m, ev)
@@ -321,7 +320,7 @@ func (m *Model) dialogMouse(ev tea.MouseMsg) tea.Cmd {
 
 // dragMouse carries on what a press started, until the button is let go.
 func (m *Model) dragMouse(ev tea.MouseMsg) tea.Cmd {
-	release := ev.Action == tea.MouseActionRelease
+	release := released(ev)
 	switch m.drag {
 	case dragRule:
 		if release {
@@ -329,7 +328,7 @@ func (m *Model) dragMouse(ev tea.MouseMsg) tea.Cmd {
 			return nil
 		}
 		bw := m.mainW()
-		pct := ((m.sideW()+bw-ev.X-1)*100 + bw/2) / max(bw, 1)
+		pct := ((m.sideW()+bw-ev.Mouse().X-1)*100 + bw/2) / max(bw, 1)
 		pct = min(max(pct, 20), 80)
 		width := &m.splitWidth
 		if pct == *width {
@@ -344,7 +343,7 @@ func (m *Model) dragMouse(ev tea.MouseMsg) tea.Cmd {
 			m.saveLayout()
 			return nil
 		}
-		return m.dragSideTo(ev.X)
+		return m.dragSideTo(ev.Mouse().X)
 
 	case dragPanes:
 		if release {
@@ -352,7 +351,7 @@ func (m *Model) dragMouse(ev tea.MouseMsg) tea.Cmd {
 			return nil
 		}
 		ax, _, _ := m.tabArea(m.dragTab)
-		return m.dragDivider(m.dragTab, m.dragDiv, ev.X-ax)
+		return m.dragDivider(m.dragTab, m.dragDiv, ev.Mouse().X-ax)
 
 	case dragAgent:
 		if release {
@@ -360,8 +359,8 @@ func (m *Model) dragMouse(ev tea.MouseMsg) tea.Cmd {
 		}
 		if t := m.Cur(); t != nil && m.screen(t) != nil {
 			rx, ry, rw, rh := m.paneRect(t, m.focused(t))
-			x := min(max(ev.X-rx, 0), rw-1)
-			y := min(max(ev.Y-ry, 0), rh-1)
+			x := min(max(ev.Mouse().X-rx, 0), rw-1)
+			y := min(max(ev.Mouse().Y-ry, 0), rh-1)
 			m.sendMouse(m.screen(t), ev, x, y)
 		}
 		return nil
@@ -370,7 +369,8 @@ func (m *Model) dragMouse(ev tea.MouseMsg) tea.Cmd {
 		if release {
 			m.drag = dragNone
 		}
-		ev.X, ev.Y = m.reviewXY(ev.X, ev.Y)
+		rx, ry := m.reviewXY(ev.Mouse().X, ev.Mouse().Y)
+		ev = mouseAt(ev, rx, ry)
 		rm, cmd := m.review.Update(ev)
 		m.review = rm.(review.Model)
 		return cmd
@@ -385,8 +385,8 @@ func (m *Model) dragMouse(ev tea.MouseMsg) tea.Cmd {
 			m.drag = dragNone
 			return nil
 		}
-		x, y := m.viewXY(t, p, ev.X, ev.Y)
-		ev.X, ev.Y = max(x, 0), y
+		x, y := m.viewXY(t, p, ev.Mouse().X, ev.Mouse().Y)
+		ev = mouseAt(ev, max(x, 0), y)
 		return m.inView(t, p, func() tea.Cmd {
 			rm, cmd := m.review.Update(ev)
 			m.review = rm.(review.Model)
@@ -405,8 +405,8 @@ func (m *Model) dragMouse(ev tea.MouseMsg) tea.Cmd {
 		}
 		p := m.screen(t)
 		rx, ry, aw, ah := m.paneRect(t, m.focused(t))
-		x := min(max(ev.X-rx, 0), aw-1)
-		y := ev.Y - ry
+		x := min(max(ev.Mouse().X-rx, 0), aw-1)
+		y := ev.Mouse().Y - ry
 		// Dragging past the top or bottom scrolls on.
 		if y < 0 && m.scrolling {
 			m.tl(t).scroll = min(m.tl(t).scroll+1, p.ScrollbackLen())
@@ -430,7 +430,7 @@ func (m *Model) dragMouse(ev tea.MouseMsg) tea.Cmd {
 // in the pane.
 func (m *Model) agentMouse(ev tea.MouseMsg, x, y int) tea.Cmd {
 	t := m.Cur()
-	press := ev.Action == tea.MouseActionPress && !isWheel(ev)
+	press := clicked(ev)
 	var cmd tea.Cmd
 	if press && m.focus != core.FocusAgent {
 		m.setFocus(core.FocusAgent)
@@ -445,7 +445,7 @@ func (m *Model) agentMouse(ev tea.MouseMsg, x, y int) tea.Cmd {
 	}
 	// With shift held, a program that has the mouse still lets nerdr
 	// select: that is how terminals do it.
-	if !m.scrolling && !ev.Shift && m.sendMouse(p, ev, x, y) {
+	if !m.scrolling && !ev.Mouse().Mod.Contains(tea.ModShift) && m.sendMouse(p, ev, x, y) {
 		if press {
 			m.drag = dragAgent
 		}
@@ -453,16 +453,16 @@ func (m *Model) agentMouse(ev tea.MouseMsg, x, y int) tea.Cmd {
 	}
 
 	switch {
-	case ev.Button == tea.MouseButtonWheelUp:
+	case ev.Mouse().Button == tea.MouseWheelUp:
 		m.wheelScroll(t, 3)
-	case ev.Button == tea.MouseButtonWheelDown:
+	case ev.Mouse().Button == tea.MouseWheelDown:
 		m.wheelScroll(t, -3)
-	case press && ev.Button == tea.MouseButtonLeft:
+	case press && ev.Mouse().Button == tea.MouseLeft:
 		pt := term.Point{Line: p.TopAt(m.shownScroll(t)) + y, Col: x}
 		m.sel = term.Selection{From: pt, To: pt}
 		m.selPane = p
 		m.drag = dragSelect
-	case press && ev.Button == tea.MouseButtonRight:
+	case press && ev.Mouse().Button == tea.MouseRight:
 		cmd = tea.Batch(cmd, m.openPalette())
 	}
 	return cmd
@@ -748,10 +748,58 @@ func (m *Model) wheelHeard() bool {
 	return true
 }
 
-func isWheel(ev tea.MouseMsg) bool { return tea.MouseEvent(ev).IsWheel() }
+func isWheel(ev tea.MouseMsg) bool {
+	_, ok := ev.(tea.MouseWheelMsg)
+	return ok
+}
+
+// clicked reports whether ev is a button pressed.
+func clicked(ev tea.MouseMsg) bool {
+	_, ok := ev.(tea.MouseClickMsg)
+	return ok
+}
+
+// leftClick reports whether ev is the left button pressed.
+func leftClick(ev tea.MouseMsg) bool {
+	return clicked(ev) && ev.Mouse().Button == tea.MouseLeft
+}
+
+// pressed reports whether ev is a button pressed or the wheel turned.
+func pressed(ev tea.MouseMsg) bool { return clicked(ev) || isWheel(ev) }
+
+// released reports whether ev is a button let go.
+func released(ev tea.MouseMsg) bool {
+	_, ok := ev.(tea.MouseReleaseMsg)
+	return ok
+}
+
+// moved reports whether ev is the pointer moving, a button held or not.
+func moved(ev tea.MouseMsg) bool {
+	_, ok := ev.(tea.MouseMotionMsg)
+	return ok
+}
+
+// mouseAt is ev at (x, y).
+func mouseAt(ev tea.MouseMsg, x, y int) tea.MouseMsg {
+	switch e := ev.(type) {
+	case tea.MouseClickMsg:
+		e.X, e.Y = x, y
+		return e
+	case tea.MouseReleaseMsg:
+		e.X, e.Y = x, y
+		return e
+	case tea.MouseWheelMsg:
+		e.X, e.Y = x, y
+		return e
+	case tea.MouseMotionMsg:
+		e.X, e.Y = x, y
+		return e
+	}
+	return ev
+}
 
 func wheelDir(ev tea.MouseMsg) int {
-	if ev.Button == tea.MouseButtonWheelUp || ev.Button == tea.MouseButtonWheelLeft {
+	if ev.Mouse().Button == tea.MouseWheelUp || ev.Mouse().Button == tea.MouseWheelLeft {
 		return -1
 	}
 	return 1
@@ -759,15 +807,16 @@ func wheelDir(ev tea.MouseMsg) int {
 
 // paneMouse is ev for a pane, at (x, y) in it.
 func paneMouse(ev tea.MouseMsg, x, y int) term.MouseEvent {
+	mouse := ev.Mouse()
 	out := term.MouseEvent{
-		Button: ansi.MouseButton(ev.Button),
+		Button: mouse.Button,
 		X:      x, Y: y,
-		Shift: ev.Shift, Alt: ev.Alt, Ctrl: ev.Ctrl,
+		Shift: mouse.Mod.Contains(tea.ModShift), Alt: mouse.Mod.Contains(tea.ModAlt), Ctrl: mouse.Mod.Contains(tea.ModCtrl),
 	}
-	switch ev.Action {
-	case tea.MouseActionRelease:
+	switch {
+	case released(ev):
 		out.Kind = term.MouseRelease
-	case tea.MouseActionMotion:
+	case moved(ev):
 		out.Kind = term.MouseMotion
 	}
 	return out
@@ -778,7 +827,7 @@ func paneMouse(ev tea.MouseMsg, x, y int) term.MouseEvent {
 // onClick is a zone that runs fn when clicked with the left button.
 func (m *Model) onClick(s string, fn func(m *Model) tea.Cmd) string {
 	return m.zone(s, func(m *Model, ev tea.MouseMsg) tea.Cmd {
-		if ev.Action == tea.MouseActionPress && ev.Button == tea.MouseButtonLeft {
+		if leftClick(ev) {
 			return fn(m)
 		}
 		return nil

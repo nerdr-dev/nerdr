@@ -20,7 +20,7 @@ import (
 	"github.com/nerdr-dev/nerdr/internal/term"
 	"github.com/nerdr-dev/nerdr/internal/workspace"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 )
 
@@ -53,7 +53,7 @@ func TestScanZones(t *testing.T) {
 	} {
 		hit = nil
 		if id := m.zoneAt(c.x, c.y); id >= 0 {
-			m.zoneFns[id](m, tea.MouseMsg{})
+			m.zoneFns[id](m, tea.MouseClickMsg{})
 		}
 		if got := strings.Join(hit, ","); got != c.want {
 			t.Errorf("(%d,%d) hit %q, want %q", c.x, c.y, got, c.want)
@@ -89,32 +89,32 @@ func testModel(t *testing.T) *Model {
 // clickOn clicks the first place the screen shows s, with button b.
 func clickOn(t *testing.T, m *Model, s string, b tea.MouseButton) tea.Cmd {
 	t.Helper()
-	for y, line := range strings.Split(ansi.Strip(m.View()), "\n") {
+	for y, line := range strings.Split(ansi.Strip(m.View().Content), "\n") {
 		if i := strings.Index(line, s); i >= 0 {
 			x := ansi.StringWidth(line[:i])
-			_, press := m.Update(tea.MouseMsg{X: x, Y: y, Button: b, Action: tea.MouseActionPress})
-			_, release := m.Update(tea.MouseMsg{X: x, Y: y, Button: b, Action: tea.MouseActionRelease})
+			_, press := m.Update(tea.MouseClickMsg{X: x, Y: y, Button: b})
+			_, release := m.Update(tea.MouseReleaseMsg{X: x, Y: y, Button: b})
 			m.View()
 			return tea.Batch(press, release)
 		}
 	}
-	t.Fatalf("%q is not on the screen:\n%s", s, ansi.Strip(m.View()))
+	t.Fatalf("%q is not on the screen:\n%s", s, ansi.Strip(m.View().Content))
 	return nil
 }
 
 func TestClickTabsAndGroups(t *testing.T) {
 	m := testModel(t)
-	clickOn(t, m, "logout", tea.MouseButtonLeft)
+	clickOn(t, m, "logout", tea.MouseLeft)
 	if m.Cur().Name != "logout" {
 		t.Fatalf("active %q after clicking logout", m.Cur().Name)
 	}
-	clickOn(t, m, "lib (1)", tea.MouseButtonLeft)
+	clickOn(t, m, "lib (1)", tea.MouseLeft)
 	if m.Cur().Name != "parse" {
 		t.Fatalf("active %q after clicking group lib", m.Cur().Name)
 	}
 	// The wheel over the group row steps through the groups.
 	m.View()
-	m.Update(tea.MouseMsg{X: 100, Y: 0, Button: tea.MouseButtonWheelDown, Action: tea.MouseActionPress})
+	m.Update(tea.MouseWheelMsg{X: 100, Y: 0, Button: tea.MouseWheelDown})
 	if m.Cur().GroupName() != "app" {
 		t.Fatalf("group %q after the wheel", m.Cur().GroupName())
 	}
@@ -128,19 +128,19 @@ func TestWheelBurst(t *testing.T) {
 	y := m.tabRow()
 	before := m.Cur().Name
 	for range 30 {
-		m.Update(tea.MouseMsg{X: 5, Y: y, Button: tea.MouseButtonWheelDown, Action: tea.MouseActionPress})
+		m.Update(tea.MouseWheelMsg{X: 5, Y: y, Button: tea.MouseWheelDown})
 	}
 	after := m.Cur().Name
 	if after == before {
 		t.Fatal("the wheel over the tabs did not step")
 	}
-	m.Update(tea.MouseMsg{X: 5, Y: y, Button: tea.MouseButtonWheelDown, Action: tea.MouseActionPress})
+	m.Update(tea.MouseWheelMsg{X: 5, Y: y, Button: tea.MouseWheelDown})
 	if m.Cur().Name != after {
 		t.Fatalf("stepped on to %s straight after", m.Cur().Name)
 	}
 	// Once the gap has passed, the next notch steps again.
 	m.lastWheelStep = m.lastWheelStep.Add(-wheelGap)
-	m.Update(tea.MouseMsg{X: 5, Y: y, Button: tea.MouseButtonWheelDown, Action: tea.MouseActionPress})
+	m.Update(tea.MouseWheelMsg{X: 5, Y: y, Button: tea.MouseWheelDown})
 	if m.Cur().Name == after {
 		t.Fatal("the wheel did not step after the gap")
 	}
@@ -153,12 +153,12 @@ func TestWheelSlowStep(t *testing.T) {
 	m := testModel(t)
 	m.View()
 	y := m.tabRow()
-	m.Update(tea.MouseMsg{X: 5, Y: y, Button: tea.MouseButtonWheelDown, Action: tea.MouseActionPress})
+	m.Update(tea.MouseWheelMsg{X: 5, Y: y, Button: tea.MouseWheelDown})
 	after := m.Cur().Name
 	// The step took a long while to handle, and is drawn only now.
 	m.lastWheelStep = m.lastWheelStep.Add(-2 * wheelGap)
 	m.View()
-	m.Update(tea.MouseMsg{X: 5, Y: y, Button: tea.MouseButtonWheelDown, Action: tea.MouseActionPress})
+	m.Update(tea.MouseWheelMsg{X: 5, Y: y, Button: tea.MouseWheelDown})
 	if m.Cur().Name != after {
 		t.Fatalf("a queued turn stepped on to %s", m.Cur().Name)
 	}
@@ -181,16 +181,16 @@ func TestDragTheSideEdge(t *testing.T) {
 		t.Fatal("no sidebar")
 	}
 	y := m.barRows() + 3
-	m.Update(tea.MouseMsg{X: auto - 1, Y: y, Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
-	m.Update(tea.MouseMsg{X: auto + 9, Y: y, Button: tea.MouseButtonLeft, Action: tea.MouseActionMotion})
-	m.Update(tea.MouseMsg{X: auto + 9, Y: y, Button: tea.MouseButtonLeft, Action: tea.MouseActionRelease})
+	m.Update(tea.MouseClickMsg{X: auto - 1, Y: y, Button: tea.MouseLeft})
+	m.Update(tea.MouseMotionMsg{X: auto + 9, Y: y, Button: tea.MouseLeft})
+	m.Update(tea.MouseReleaseMsg{X: auto + 9, Y: y, Button: tea.MouseLeft})
 	if w := m.sideW(); w != auto+10 {
 		t.Fatalf("sidebar %d columns after the drag, want %d", w, auto+10)
 	}
 	if s, _ := state.Load(m.home().Core.Root); s.SideWidth != auto+9 {
 		t.Fatalf("saved width %d, want %d", s.SideWidth, auto+9)
 	}
-	m.Update(tea.MouseMsg{X: m.sideW() - 1, Y: y, Button: tea.MouseButtonRight, Action: tea.MouseActionPress})
+	m.Update(tea.MouseClickMsg{X: m.sideW() - 1, Y: y, Button: tea.MouseRight})
 	if m.sideWidth != 0 || m.sideW() != auto {
 		t.Fatalf("sidebar %d columns after the right-click, want %d", m.sideW(), auto)
 	}
@@ -204,14 +204,14 @@ func TestTooltip(t *testing.T) {
 		t.Fatal("the pointer is not followed for the tips")
 	}
 	var x, y int
-	for row, line := range strings.Split(ansi.Strip(m.View()), "\n") {
+	for row, line := range strings.Split(ansi.Strip(m.View().Content), "\n") {
 		if i := strings.Index(line, "logout"); i >= 0 {
 			x, y = ansi.StringWidth(line[:i])-4, row // its light: "○ 2:logout"
 			break
 		}
 	}
 	move := func(x, y int) tea.Cmd {
-		_, cmd := m.Update(tea.MouseMsg{X: x, Y: y, Action: tea.MouseActionMotion})
+		_, cmd := m.Update(tea.MouseMotionMsg{X: x, Y: y})
 		m.View()
 		return cmd
 	}
@@ -219,7 +219,7 @@ func TestTooltip(t *testing.T) {
 		t.Fatal("no wait for the tip")
 	}
 	under := func() string {
-		lines := strings.Split(ansi.Strip(m.View()), "\n")
+		lines := strings.Split(ansi.Strip(m.View().Content), "\n")
 		return string([]rune(lines[y+1])[x:])
 	}
 	if strings.HasPrefix(under(), " Starting ") {
@@ -234,7 +234,7 @@ func TestTooltip(t *testing.T) {
 		t.Fatalf("tip on the name %q", m.hover.tip)
 	}
 	m.Update(tipMsg{m.hover.seq})
-	m.Update(tea.MouseMsg{X: x + 4, Y: y, Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
+	m.Update(tea.MouseClickMsg{X: x + 4, Y: y, Button: tea.MouseLeft})
 	if m.hover.shown || m.Cur().Name != "logout" {
 		t.Fatalf("after a click: tip shown %v, tab %q", m.hover.shown, m.Cur().Name)
 	}
@@ -252,19 +252,19 @@ func TestClickPRViews(t *testing.T) {
 	m.home().Core.PRWatch.At = time.Now() // known already: GitHub is not asked
 	m.handleKey(keyMsg("f2"))
 	// As my PRs has it: the title in the border, the views right below.
-	lines := strings.Split(ansi.Strip(m.View()), "\n")
+	lines := strings.Split(ansi.Strip(m.View().Content), "\n")
 	for i, l := range lines {
 		if strings.Contains(l, "this branch") && (i == 0 || !strings.Contains(lines[i-1], "─ pull request")) {
 			t.Fatalf("the views are not right below the titled border:\n%s", strings.Join(lines, "\n"))
 		}
 	}
-	clickOn(t, m, "my PRs", tea.MouseButtonLeft)
+	clickOn(t, m, "my PRs", tea.MouseLeft)
 	if !m.review.AllPRs() {
-		t.Fatalf("a click on my PRs should show all PRs:\n%s", ansi.Strip(m.View()))
+		t.Fatalf("a click on my PRs should show all PRs:\n%s", ansi.Strip(m.View().Content))
 	}
-	clickOn(t, m, "this branch", tea.MouseButtonLeft)
+	clickOn(t, m, "this branch", tea.MouseLeft)
 	if m.review.AllPRs() {
-		t.Fatalf("a click on this branch should go back to the branch's PR:\n%s", ansi.Strip(m.View()))
+		t.Fatalf("a click on this branch should go back to the branch's PR:\n%s", ansi.Strip(m.View().Content))
 	}
 }
 
@@ -288,12 +288,12 @@ func TestDragCopiesFromATerminalPane(t *testing.T) {
 
 	deadline := time.Now().Add(3 * time.Second)
 	for {
-		for y, line := range strings.Split(ansi.Strip(m.View()), "\n") {
+		for y, line := range strings.Split(ansi.Strip(m.View().Content), "\n") {
 			if i := strings.Index(line, "hello-panel"); i >= 0 {
 				x := ansi.StringWidth(line[:i])
-				m.Update(tea.MouseMsg{X: x, Y: y, Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
-				m.Update(tea.MouseMsg{X: x + 4, Y: y, Button: tea.MouseButtonLeft, Action: tea.MouseActionMotion})
-				m.Update(tea.MouseMsg{X: x + 4, Y: y, Button: tea.MouseButtonLeft, Action: tea.MouseActionRelease})
+				m.Update(tea.MouseClickMsg{X: x, Y: y, Button: tea.MouseLeft})
+				m.Update(tea.MouseMotionMsg{X: x + 4, Y: y, Button: tea.MouseLeft})
+				m.Update(tea.MouseReleaseMsg{X: x + 4, Y: y, Button: tea.MouseLeft})
 				if copied != "hello" {
 					t.Fatalf("copied %q", copied)
 				}
@@ -301,7 +301,7 @@ func TestDragCopiesFromATerminalPane(t *testing.T) {
 			}
 		}
 		if time.Now().After(deadline) {
-			t.Fatalf("the shell is not on the screen:\n%s", ansi.Strip(m.View()))
+			t.Fatalf("the shell is not on the screen:\n%s", ansi.Strip(m.View().Content))
 		}
 		time.Sleep(20 * time.Millisecond)
 	}
@@ -335,38 +335,38 @@ func TestTerminalBesideTheAgentScrollsAndCopies(t *testing.T) {
 	var x, y int
 	deadline := time.Now().Add(3 * time.Second)
 	for x == 0 {
-		for i, line := range strings.Split(ansi.Strip(m.View()), "\n") {
+		for i, line := range strings.Split(ansi.Strip(m.View().Content), "\n") {
 			if j := strings.Index(line, "last-line"); j >= 0 {
 				x, y = ansi.StringWidth(line[:j]), i
 			}
 		}
 		if time.Now().After(deadline) {
-			t.Fatalf("the shell is not on the screen:\n%s", ansi.Strip(m.View()))
+			t.Fatalf("the shell is not on the screen:\n%s", ansi.Strip(m.View().Content))
 		}
 		time.Sleep(20 * time.Millisecond)
 	}
-	if v := ansi.Strip(m.View()); !strings.Contains(v, "agent-here") {
+	if v := ansi.Strip(m.View().Content); !strings.Contains(v, "agent-here") {
 		t.Fatalf("the agent should stay on screen beside the terminal:\n%s", v)
 	}
-	m.Update(tea.MouseMsg{X: x, Y: y, Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
-	m.Update(tea.MouseMsg{X: x + 3, Y: y, Button: tea.MouseButtonLeft, Action: tea.MouseActionMotion})
-	m.Update(tea.MouseMsg{X: x + 3, Y: y, Button: tea.MouseButtonLeft, Action: tea.MouseActionRelease})
+	m.Update(tea.MouseClickMsg{X: x, Y: y, Button: tea.MouseLeft})
+	m.Update(tea.MouseMotionMsg{X: x + 3, Y: y, Button: tea.MouseLeft})
+	m.Update(tea.MouseReleaseMsg{X: x + 3, Y: y, Button: tea.MouseLeft})
 	if copied != "last" {
 		t.Fatalf("copied %q", copied)
 	}
 	for range 3 {
-		m.Update(tea.MouseMsg{X: x, Y: y, Button: tea.MouseButtonWheelUp, Action: tea.MouseActionPress})
+		m.Update(tea.MouseWheelMsg{X: x, Y: y, Button: tea.MouseWheelUp})
 	}
-	if v := ansi.Strip(m.View()); strings.Contains(v, "last-line") || !strings.Contains(v, "scrollback 9/") {
+	if v := ansi.Strip(m.View().Content); strings.Contains(v, "last-line") || !strings.Contains(v, "scrollback 9/") {
 		t.Fatalf("not scrolled back:\n%s", v)
 	}
 	for range 3 {
-		m.Update(tea.MouseMsg{X: x, Y: y, Button: tea.MouseButtonWheelDown, Action: tea.MouseActionPress})
+		m.Update(tea.MouseWheelMsg{X: x, Y: y, Button: tea.MouseWheelDown})
 	}
-	if v := ansi.Strip(m.View()); !strings.Contains(v, "last-line") || strings.Contains(v, "scrollback") {
+	if v := ansi.Strip(m.View().Content); !strings.Contains(v, "last-line") || strings.Contains(v, "scrollback") {
 		t.Fatalf("not back at the bottom:\n%s", v)
 	}
-	clickOn(t, m, "agent-here", tea.MouseButtonLeft)
+	clickOn(t, m, "agent-here", tea.MouseLeft)
 	if m.keyPane() != agent {
 		t.Fatal("a click on the agent should give it the keyboard")
 	}
@@ -411,7 +411,7 @@ func TestOSC52OnlyWhenAsked(t *testing.T) {
 		}
 	}
 	osc := func(text string) { feed(text); check() }
-	release := tea.MouseMsg{Button: tea.MouseButtonLeft, Action: tea.MouseActionRelease}
+	release := tea.MouseReleaseMsg{Button: tea.MouseLeft}
 	want := func(what string, w ...string) {
 		t.Helper()
 		if !slices.Equal(copied, w) {
@@ -430,8 +430,8 @@ func TestOSC52OnlyWhenAsked(t *testing.T) {
 	}
 	osc("unasked")
 	// Nor is the mouse moving over it, or the wheel.
-	m.sendMouse(panes[0], tea.MouseMsg{Action: tea.MouseActionMotion}, 1, 1)
-	m.sendMouse(panes[0], tea.MouseMsg{Button: tea.MouseButtonWheelUp, Action: tea.MouseActionPress}, 1, 1)
+	m.sendMouse(panes[0], tea.MouseMotionMsg{}, 1, 1)
+	m.sendMouse(panes[0], tea.MouseWheelMsg{Button: tea.MouseWheelUp}, 1, 1)
 	osc("moved")
 	want("unasked")
 
@@ -513,13 +513,13 @@ func TestOSC52OnlyWhenAsked(t *testing.T) {
 	ed := &term.Pane{Screen: term.NewScreen(40, 5)}
 	m.editor = ed
 	all = append(all, ed)
-	m.handleMouse(tea.MouseMsg{X: 1, Y: 1, Button: tea.MouseButtonLeft, Action: tea.MouseActionRelease})
+	m.handleMouse(tea.MouseReleaseMsg{X: 1, Y: 1, Button: tea.MouseLeft})
 	ed.Feed([]byte("\x1b]52;c;" + base64.StdEncoding.EncodeToString([]byte("editor")) + "\x07"))
 	check()
 	want("editor unasked", "selected", "typed", "typed on")
 	// One that asked for the mouse: the click is its, and so its copy.
 	ed.Feed([]byte("\x1b[?1000h\x1b[?1006h"))
-	m.handleMouse(tea.MouseMsg{X: 1, Y: 1, Button: tea.MouseButtonLeft, Action: tea.MouseActionRelease})
+	m.handleMouse(tea.MouseReleaseMsg{X: 1, Y: 1, Button: tea.MouseLeft})
 	ed.Feed([]byte("\x1b]52;c;" + base64.StdEncoding.EncodeToString([]byte("editor")) + "\x07"))
 	check()
 	want("editor asked", "selected", "typed", "typed on", "editor")
@@ -544,7 +544,7 @@ func TestClickTimedBeforeSent(t *testing.T) {
 	m := testModel(t)
 	p := &sendingProgram{Pane: &term.Pane{Screen: term.NewScreen(40, 5)}}
 	p.Feed([]byte("\x1b[?1000h\x1b[?1006h"))
-	m.sendMouse(p, tea.MouseMsg{Button: tea.MouseButtonLeft, Action: tea.MouseActionRelease}, 1, 1)
+	m.sendMouse(p, tea.MouseReleaseMsg{Button: tea.MouseLeft}, 1, 1)
 	if !m.clicks.To(p, p.sent, copyWindow) {
 		t.Fatal("the click was timed after it was sent")
 	}
@@ -573,33 +573,33 @@ func TestClickPRNumber(t *testing.T) {
 	m.selectTab(0)
 	m.View()
 
-	for y, line := range strings.Split(ansi.Strip(m.View()), "\n") {
+	for y, line := range strings.Split(ansi.Strip(m.View().Content), "\n") {
 		if i := strings.Index(line, "#7"); i >= 0 {
-			m.Update(tea.MouseMsg{X: ansi.StringWidth(line[:i]), Y: y, Action: tea.MouseActionMotion})
+			m.Update(tea.MouseMotionMsg{X: ansi.StringWidth(line[:i]), Y: y})
 			break
 		}
 	}
 	if !strings.Contains(m.hover.tip, "open it in the browser") {
 		t.Fatalf("tip over the PR number %q", m.hover.tip)
 	}
-	clickOn(t, m, "#7", tea.MouseButtonRight)
+	clickOn(t, m, "#7", tea.MouseRight)
 	if _, ok := m.dialog.(*menu); !ok {
 		t.Fatalf("right click on the PR number: dialog %T, want the tab's menu", m.dialog)
 	}
 	m.dialog = nil
-	clickOn(t, m, "#7", tea.MouseButtonMiddle)
+	clickOn(t, m, "#7", tea.MouseMiddle)
 	if m.dialog == nil {
 		t.Fatal("middle click on the PR number did not ask to close the tab")
 	}
 	m.dialog = nil
-	clickOn(t, m, "#8", tea.MouseButtonLeft)
+	clickOn(t, m, "#8", tea.MouseLeft)
 	if m.Cur().Name != "logout" {
 		t.Fatalf("a click on another tab's PR number should go to it, active %q", m.Cur().Name)
 	}
 	if _, err := os.Stat(opened); err == nil {
 		t.Fatal("a click on another tab's PR number opened the browser")
 	}
-	clickOn(t, m, "#8", tea.MouseButtonLeft)
+	clickOn(t, m, "#8", tea.MouseLeft)
 	var got []byte
 	for deadline := time.Now().Add(5 * time.Second); time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
 		if got, _ = os.ReadFile(opened); len(got) > 0 {

@@ -4,8 +4,8 @@ import (
 	"strings"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 )
 
@@ -102,8 +102,7 @@ func TestClickOnAWrappedRowSelectsItsLine(t *testing.T) {
 	rows := m.diffView().rows(0)
 
 	click := func(row int) int {
-		nm, _ := m.Update(tea.MouseMsg{X: lay.diff.x + 5, Y: lay.diff.y + 2 + m.diffHeader() + row,
-			Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
+		nm, _ := m.Update(tea.MouseClickMsg{X: lay.diff.x + 5, Y: lay.diff.y + 2 + m.diffHeader() + row, Button: tea.MouseLeft})
 		return nm.(Model).diffCursor
 	}
 	if got := click(rows - 1); got != 0 {
@@ -134,14 +133,12 @@ func TestScrollWithinTallDiffLine(t *testing.T) {
 	}
 
 	lay := m.layout(m.width, m.height)
-	m = m.send(tea.MouseMsg{X: lay.diff.x + 5, Y: lay.diff.y + 3,
-		Button: tea.MouseButtonWheelDown, Action: tea.MouseActionPress})
+	m = m.send(tea.MouseWheelMsg{X: lay.diff.x + 5, Y: lay.diff.y + 3, Button: tea.MouseWheelDown})
 	if m.diffViewTop != wheelRows {
 		t.Fatalf("wheel top %d", m.diffViewTop)
 	}
 	// Clicking a continuation row must not jump back to the line's start.
-	m = m.send(tea.MouseMsg{X: lay.diff.x + 5, Y: lay.diff.y + 2 + m.diffHeader(),
-		Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
+	m = m.send(tea.MouseClickMsg{X: lay.diff.x + 5, Y: lay.diff.y + 2 + m.diffHeader(), Button: tea.MouseLeft})
 	if m.diffViewTop != wheelRows || m.diffCursor != 0 {
 		t.Fatalf("click: top %d, cursor %d", m.diffViewTop, m.diffCursor)
 	}

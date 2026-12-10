@@ -6,8 +6,8 @@ import (
 	"github.com/nerdr-dev/nerdr/internal/core"
 	"github.com/nerdr-dev/nerdr/internal/review"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 )
 
@@ -46,7 +46,7 @@ func (m *Model) closePanelDialog() tea.Cmd {
 // without a pane, come up as the dialog with the keyboard; pressed again
 // where it already has it, it goes away (F2 excepted, which goes on to its
 // next view).
-func (m *Model) screenPressed(msg tea.KeyMsg) tea.Cmd {
+func (m *Model) screenPressed(msg tea.KeyPressMsg) tea.Cmd {
 	i, ok := review.ScreenOfFKey(msg.String())
 	if !ok {
 		return nil
@@ -188,14 +188,14 @@ func (m *Model) reviewXY(sx, sy int) (int, int) {
 // is open: in the dialog it is the panel's; a click outside closes it.
 func (m *Model) dialogPanelMouse(ev tea.MouseMsg) tea.Cmd {
 	x, y, w, h := m.dlgRect()
-	if ev.X < x || ev.X >= x+w || ev.Y < y || ev.Y >= y+h {
-		if ev.Action == tea.MouseActionPress && ev.Button == tea.MouseButtonLeft {
+	if ev.Mouse().X < x || ev.Mouse().X >= x+w || ev.Mouse().Y < y || ev.Mouse().Y >= y+h {
+		if leftClick(ev) {
 			return m.closePanel()
 		}
 		return nil
 	}
-	ev.X, ev.Y = ev.X-x, ev.Y-y
-	if ev.Action == tea.MouseActionPress && ev.Button == tea.MouseButtonLeft {
+	ev = mouseAt(ev, ev.Mouse().X-x, ev.Mouse().Y-y)
+	if leftClick(ev) {
 		m.drag = dragReview
 	}
 	rm, cmd := m.review.Update(ev)

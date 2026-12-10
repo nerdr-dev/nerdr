@@ -9,7 +9,7 @@ import (
 
 	"github.com/nerdr-dev/nerdr/internal/agents"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 )
 
@@ -41,7 +41,7 @@ func TestWizardMakesARepository(t *testing.T) {
 		t.Fatalf("n: step %d", w.step)
 	}
 	for _, r := range "fresh" {
-		w.key(m, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{r}})
+		w.key(m, tea.KeyPressMsg{Code: r, Text: string(r)})
 	}
 	cmd := w.key(m, keyMsg("enter"))
 	if cmd == nil {
@@ -62,7 +62,7 @@ func TestWizardMakesARepository(t *testing.T) {
 	// The name is taken now.
 	w.key(m, keyMsg("n"))
 	for _, r := range "fresh" {
-		w.key(m, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{r}})
+		w.key(m, tea.KeyPressMsg{Code: r, Text: string(r)})
 	}
 	m.Update(w.key(m, keyMsg("enter"))())
 	if w.step != stepNewRepo || !strings.Contains(w.err, "already exists") {

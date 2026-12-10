@@ -12,9 +12,9 @@ import (
 	"github.com/nerdr-dev/nerdr/internal/hooks"
 	"github.com/nerdr-dev/nerdr/skills"
 
-	"github.com/charmbracelet/bubbles/textinput"
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	"charm.land/bubbles/v2/textinput"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 )
 
 // Asked to, the agents explain a change for the review panel (the
@@ -60,12 +60,12 @@ func (d *setupDialog) reopen(m *Model) tea.Cmd { return m.openSetup(d.then) }
 func (m *Model) openSetup(then func(m *Model) tea.Cmd) tea.Cmd {
 	mc := m.dialogOn()
 	d := &setupDialog{mc: mc, then: then, notesSet: mc.Core.Cfg.DataDirSet(), worktreesSet: mc.Core.Cfg.WorktreesDirSet()}
-	d.worktrees = textinput.New()
+	d.worktrees = newInput()
 	d.worktrees.Prompt = "worktrees folder: "
 	d.worktrees.Placeholder = config.DefaultWorktreesDir
 	d.worktrees.SetValue(config.DefaultWorktreesDir)
 	d.worktrees.CharLimit = 300
-	d.notes = textinput.New()
+	d.notes = newInput()
 	d.notes.Prompt = "data folder: "
 	d.notes.Placeholder = "(empty: the repository's .git folder)"
 	d.notes.SetValue(m.dialogOn().Core.Cfg.DataDir)
@@ -82,7 +82,7 @@ func (m *Model) openSetup(then func(m *Model) tea.Cmd) tea.Cmd {
 	return d.focus(core.SetupWorktrees)
 }
 
-func (d *setupDialog) key(m *Model, msg tea.KeyMsg) tea.Cmd {
+func (d *setupDialog) key(m *Model, msg tea.KeyPressMsg) tea.Cmd {
 	k := msg.String()
 	if d.saving != "" && k != "esc" && k != "ctrl+c" {
 		return nil // the answers are being saved
@@ -110,7 +110,7 @@ func (d *setupDialog) key(m *Model, msg tea.KeyMsg) tea.Cmd {
 	}
 	if in := d.input(d.field); in != nil {
 		var cmd tea.Cmd
-		*in, cmd = in.Update(msg)
+		*in, cmd = in.Update(m.typed(msg))
 		return cmd
 	}
 	switch k := msg.String(); k {

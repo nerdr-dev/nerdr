@@ -1,8 +1,8 @@
 package app
 
 import (
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 
 	"github.com/nerdr-dev/nerdr/internal/attach"
 	"github.com/nerdr-dev/nerdr/internal/core"
@@ -123,7 +123,7 @@ func (m *Model) connectAgain(mc *fleet.Machine) tea.Cmd {
 // nerdr that took it over: the other then shows it grey.
 type takeBack struct{ mc *fleet.Machine }
 
-func (d takeBack) key(m *Model, msg tea.KeyMsg) tea.Cmd {
+func (d takeBack) key(m *Model, msg tea.KeyPressMsg) tea.Cmd {
 	switch msg.String() {
 	case "y", "Y", "enter":
 		m.dialog = nil
@@ -224,7 +224,7 @@ func (m *Model) emptyMachines() string {
 
 // machineUpBg is the background of a machine connected, in its badge and
 // at the foot of the sidebar: a dark green.
-const machineUpBg = lipgloss.Color("#1f4a2a")
+var machineUpBg = lipgloss.Color("#1f4a2a")
 
 // badgeOf is machine mc's badge, "" for this one.
 func (m *Model) badgeOf(mc *fleet.Machine) string {

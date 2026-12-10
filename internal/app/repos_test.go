@@ -27,15 +27,15 @@ func TestReposDialog(t *testing.T) {
 		t.Fatalf("repos = %+v, picked %v", d.repos, d.picked)
 	}
 	m.Update(keyMsg(" "))
-	if !d.picked["/r/app"] || !strings.Contains(ansi.Strip(m.View()), "at least one repository") {
-		t.Fatalf("the last repository was let go of:\n%s", ansi.Strip(m.View()))
+	if !d.picked["/r/app"] || !strings.Contains(ansi.Strip(m.View().Content), "at least one repository") {
+		t.Fatalf("the last repository was let go of:\n%s", ansi.Strip(m.View().Content))
 	}
 
 	d.repos = append(d.repos, workspace.Repo{Name: "lib", Path: "/r/lib"})
 	m.Update(keyMsg("down"))
 	m.Update(keyMsg(" "))
-	if !d.picked["/r/lib"] || !strings.Contains(ansi.Strip(m.View()), "lib  added") {
-		t.Fatalf("lib not ticked:\n%s", ansi.Strip(m.View()))
+	if !d.picked["/r/lib"] || !strings.Contains(ansi.Strip(m.View().Content), "lib  added") {
+		t.Fatalf("lib not ticked:\n%s", ansi.Strip(m.View().Content))
 	}
 	m.Update(keyMsg("enter"))
 	if d.busy == "" {
@@ -44,7 +44,7 @@ func TestReposDialog(t *testing.T) {
 	lib := workspace.Repo{Name: "lib", Path: "/r/lib"}
 	m.Update(core.Reply{Ev: core.RepoCheckedMsg{Job: d.job, Change: &core.RepoChange{Nest: true, Add: workspace.Plan{Branch: "login", Dir: tb.Dir,
 		Items: []workspace.PlanItem{{Repo: lib, Path: "/w/login/lib", Mode: "new", Base: "main"}}}}}})
-	v := ansi.Strip(m.View())
+	v := ansi.Strip(m.View().Content)
 	for _, want := range []string{"moves into", "lib: new branch from main", "y go ahead"} {
 		if !strings.Contains(v, want) {
 			t.Fatalf("%q missing:\n%s", want, v)
@@ -63,7 +63,7 @@ func TestReposDirtyAsksAgain(t *testing.T) {
 	tb := m.Cur()
 	d := &repoDialog{t: tb, picked: map[string]bool{}, change: &core.RepoChange{Remove: tb.Worktrees, Dirty: []string{"login"}}}
 	m.dialog = d
-	if v := ansi.Strip(m.View()); !strings.Contains(v, "will be lost") || !strings.Contains(v, "Y go ahead anyway") {
+	if v := ansi.Strip(m.View().Content); !strings.Contains(v, "will be lost") || !strings.Contains(v, "Y go ahead anyway") {
 		t.Fatalf("not warned:\n%s", v)
 	}
 	m.Update(keyMsg("y"))

@@ -11,8 +11,8 @@ import (
 	"github.com/nerdr-dev/nerdr/internal/fleet"
 	"github.com/nerdr-dev/nerdr/internal/plugin"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 )
 
@@ -164,10 +164,10 @@ func (m *Model) pluginUIPane() core.Program {
 
 // pluginsKey handles a key while the plugins have the keyboard, and their
 // screen does not.
-func (m *Model) pluginsKey(msg tea.KeyMsg) tea.Cmd {
+func (m *Model) pluginsKey(msg tea.KeyPressMsg) tea.Cmd {
 	if p := m.pluginUIPane(); p != nil {
 		// Keys reach here while the router is switching over.
-		if b := keyBytes(msg); len(b) > 0 {
+		if b := m.inputBytes(msg); len(b) > 0 {
 			p.Input(b)
 		}
 		return nil

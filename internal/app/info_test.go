@@ -118,7 +118,7 @@ func TestLineCountsOnTheActiveTabOnly(t *testing.T) {
 		x.Info = core.TabInfo{At: time.Now(), Wts: []core.WtInfo{{Repo: "/r/app", Add: 12, Del: 3}}}
 		x.Messages = []state.Message{{Text: "later"}}
 	}
-	bar := ansi.Strip(m.View())
+	bar := ansi.Strip(m.View().Content)
 	if strings.Count(bar, "+12−3") != 1 || strings.Count(bar, "✉1") != 2 {
 		t.Fatalf("+12−3 once, on login; ✉1 on both:\n%s", strings.Join(strings.Split(bar, "\n")[:4], "\n"))
 	}

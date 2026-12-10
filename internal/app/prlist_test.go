@@ -16,7 +16,7 @@ import (
 	"github.com/nerdr-dev/nerdr/internal/state"
 	"github.com/nerdr-dev/nerdr/internal/workspace"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 )
 
 func tabsModel(t *testing.T, tabs ...state.Tab) *Model {

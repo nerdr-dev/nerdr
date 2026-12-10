@@ -13,9 +13,9 @@ import (
 	"github.com/nerdr-dev/nerdr/internal/order"
 	"github.com/nerdr-dev/nerdr/internal/why"
 
-	"github.com/charmbracelet/bubbles/spinner"
-	"github.com/charmbracelet/bubbles/textinput"
-	tea "github.com/charmbracelet/bubbletea"
+	"charm.land/bubbles/v2/spinner"
+	"charm.land/bubbles/v2/textinput"
+	tea "charm.land/bubbletea/v2"
 )
 
 type focus int
@@ -458,7 +458,18 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.MouseMsg:
 		return m, m.handleMouse(msg)
 
-	case tea.KeyMsg:
+	case tea.PasteMsg:
+		// Pasted text goes into the comment or the filter being typed,
+		// and runs no command.
+		switch {
+		case m.commenting:
+			return m.handleCommentKey(msg)
+		case m.filtering:
+			return m.handleFilterKey(msg)
+		}
+		return m, nil
+
+	case tea.KeyPressMsg:
 		sel := m.diffSel
 		m.diffSel = lineSpan{} // a key may move or change the lines it is of
 		if m.commenting {

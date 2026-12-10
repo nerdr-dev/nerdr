@@ -11,7 +11,7 @@ import (
 	"github.com/nerdr-dev/nerdr/internal/hooks"
 	"github.com/nerdr-dev/nerdr/internal/state"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 )
 
@@ -108,7 +108,7 @@ func TestApprovalWithoutRemarksDoesNotQueueMessage(t *testing.T) {
 		t.Fatalf("the dialog should show the reviewer's summary:\n%s", v)
 	}
 	m.View()
-	m.Update(tea.MouseMsg{X: 0, Y: 29, Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
+	m.Update(tea.MouseClickMsg{X: 0, Y: 29, Button: tea.MouseLeft})
 	if m.dialog != rd {
 		t.Fatal("a click outside closed the dialog, which is not shown again")
 	}

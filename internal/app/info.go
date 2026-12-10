@@ -1,13 +1,14 @@
 package app
 
 import (
+	"image/color"
 	"strconv"
 	"strings"
 
 	"github.com/nerdr-dev/nerdr/internal/core"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 )
 
 // Each tab's branches are looked at in the background: how much they
@@ -20,7 +21,7 @@ import (
 // "+142−37 ↓3 #12✗ ⚠ ✉1". The lines added and deleted are for the active
 // tab only: on every tab they make the row long, and say little about who
 // needs you.
-func (m *Model) details(t *core.Tab, bg lipgloss.Color, active bool) string {
+func (m *Model) details(t *core.Tab, bg color.Color, active bool) string {
 	st := func(c string) lipgloss.Style { return lipgloss.NewStyle().Background(bg).Foreground(lipgloss.Color(c)) }
 	var parts []string
 	if n := len(t.Panes()) - 1; n > 0 {
@@ -70,7 +71,7 @@ func (m *Model) details(t *core.Tab, bg lipgloss.Color, active bool) string {
 				// the tab.
 				tip += " · click to open it in the browser"
 				s = m.zone(s, func(m *Model, ev tea.MouseMsg) tea.Cmd {
-					if ev.Action == tea.MouseActionPress && ev.Button == tea.MouseButtonLeft {
+					if leftClick(ev) {
 						m.openTabPRs()
 						return nil
 					}

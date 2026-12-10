@@ -3,7 +3,7 @@ package app
 import (
 	"github.com/nerdr-dev/nerdr/internal/core"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 )
 
 // replies runs cmd, and gives m core's answers among what it brings

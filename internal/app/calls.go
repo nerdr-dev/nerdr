@@ -13,8 +13,8 @@ import (
 	"github.com/nerdr-dev/nerdr/internal/fleet"
 	"github.com/nerdr-dev/nerdr/internal/proc"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 )
 
 // callsDialog is the prefix and g: how many times nerdr has run git and
@@ -78,7 +78,7 @@ func (m *Model) callsAgain(msg callsAgainMsg) tea.Cmd {
 	return m.readCalls(d)
 }
 
-func (d *callsDialog) key(m *Model, msg tea.KeyMsg) tea.Cmd {
+func (d *callsDialog) key(m *Model, msg tea.KeyPressMsg) tea.Cmd {
 	switch msg.String() {
 	case "up", "k":
 		d.move(m, -1)

@@ -22,7 +22,7 @@ import (
 
 // PrefixMsg is sent to the program when the prefix key is pressed while
 // input is passing through to an agent. The key after it arrives as an
-// ordinary tea.KeyMsg.
+// ordinary tea.KeyPressMsg.
 type PrefixMsg struct{}
 
 // Router reads the terminal and routes it.

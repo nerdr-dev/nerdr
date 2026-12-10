@@ -7,9 +7,9 @@ import (
 
 	"github.com/nerdr-dev/nerdr/internal/core"
 
-	"github.com/charmbracelet/bubbles/textarea"
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	"charm.land/bubbles/v2/textarea"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 )
 
@@ -55,7 +55,7 @@ func (m *Model) openSummary() tea.Cmd {
 // summaryDialog shows a summary. Any key closes it.
 type summaryDialog struct{ s core.Summary }
 
-func (d *summaryDialog) key(m *Model, msg tea.KeyMsg) tea.Cmd {
+func (d *summaryDialog) key(m *Model, msg tea.KeyPressMsg) tea.Cmd {
 	m.dialog = nil
 	return nil
 }
@@ -169,7 +169,7 @@ func (m *Model) openNote(t *core.Tab) tea.Cmd {
 	return nil
 }
 
-func (d *noteDialog) key(m *Model, msg tea.KeyMsg) tea.Cmd {
+func (d *noteDialog) key(m *Model, msg tea.KeyPressMsg) tea.Cmd {
 	switch msg.String() {
 	case "esc", "ctrl+c":
 		m.dialog = nil
@@ -179,7 +179,7 @@ func (d *noteDialog) key(m *Model, msg tea.KeyMsg) tea.Cmd {
 		return m.do(core.NoteTab{T: m.fleet.Ref(d.t), Note: d.input.Value()})
 	}
 	var cmd tea.Cmd
-	d.input, cmd = d.input.Update(msg)
+	d.input, cmd = d.input.Update(m.typed(msg))
 	return cmd
 }
 
@@ -218,7 +218,7 @@ func (b *inbox) entries(m *Model) []*core.Tab {
 	return append(m.fleet.Waiting(), m.fleet.ColdTabs()...)
 }
 
-func (b *inbox) key(m *Model, msg tea.KeyMsg) tea.Cmd {
+func (b *inbox) key(m *Model, msg tea.KeyPressMsg) tea.Cmd {
 	es := b.entries(m)
 	b.cursor = min(b.cursor, max(len(es)-1, 0))
 	switch msg.String() {
@@ -226,7 +226,7 @@ func (b *inbox) key(m *Model, msg tea.KeyMsg) tea.Cmd {
 		b.cursor = max(b.cursor-1, 0)
 	case "down", "j":
 		b.cursor = min(b.cursor+1, max(len(es)-1, 0))
-	case "enter", " ":
+	case "enter", "space":
 		if b.cursor < len(es) {
 			m.dialog = nil
 			return m.goToAgent(es[b.cursor])

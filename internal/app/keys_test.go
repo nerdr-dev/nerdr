@@ -12,8 +12,8 @@ import (
 	"github.com/nerdr-dev/nerdr/internal/input"
 	"github.com/nerdr-dev/nerdr/internal/state"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 )
 
@@ -136,7 +136,7 @@ func TestRestartAsksWhileWorking(t *testing.T) {
 // esc only closes.
 func TestCommandReplacesDialog(t *testing.T) {
 	m := testModel(t)
-	prefix := tea.KeyMsg{Type: tea.KeyCtrlQ}
+	prefix := tea.KeyPressMsg{Code: 'q', Mod: tea.ModCtrl}
 	m.handleKey(prefix)
 	m.handleKey(keyMsg("w"))
 	if _, ok := m.dialog.(*inbox); !ok {
@@ -158,7 +158,7 @@ func TestCommandReplacesDialog(t *testing.T) {
 		t.Fatalf("g g over the switcher goes to F2's branch: dialog %T, F2 %v", m.dialog, m.panelBranchPR())
 	}
 	m.handleKey(prefix)
-	m.handleKey(tea.KeyMsg{Type: tea.KeyEsc})
+	m.handleKey(tea.KeyPressMsg{Code: tea.KeyEscape})
 	if m.dialog != nil || m.prefix {
 		t.Fatalf("esc closes the dialog: %T, prefix %v", m.dialog, m.prefix)
 	}
@@ -180,36 +180,36 @@ func TestEveryCommandHasADescription(t *testing.T) {
 func TestPrefixLetterSwapsWithQ(t *testing.T) {
 	m := testModel(t)
 	m.home().Core.Cfg.Prefix = "ctrl+r"
-	m.handleKey(tea.KeyMsg{Type: tea.KeyCtrlR})
+	m.handleKey(tea.KeyPressMsg{Code: 'r', Mod: tea.ModCtrl})
 	m.handleKey(keyMsg("q"))
 	if _, ok := m.dialog.(*renamer); !ok {
 		t.Fatalf("ctrl+r q opened %T, want the rename dialog", m.dialog)
 	}
 	m.dialog = nil
-	m.handleKey(tea.KeyMsg{Type: tea.KeyCtrlR})
+	m.handleKey(tea.KeyPressMsg{Code: 'r', Mod: tea.ModCtrl})
 	m.handleKey(keyMsg("r"))
 	if c, ok := m.dialog.(*confirm); !ok || !strings.Contains(c.title, "Quit") {
 		t.Fatalf("ctrl+r r opened %T, want quit", m.dialog)
 	}
 	m.dialog = nil
-	m.handleKey(tea.KeyMsg{Type: tea.KeyCtrlR})
+	m.handleKey(tea.KeyPressMsg{Code: 'r', Mod: tea.ModCtrl})
 	m.handleKey(keyMsg("?"))
-	if view := ansi.Strip(m.View()); !strings.Contains(view, "ctrl+r q") {
+	if view := ansi.Strip(m.View().Content); !strings.Contains(view, "ctrl+r q") {
 		t.Errorf("the palette does not show rename on q:\n%s", view)
 	}
 	for _, r := range "switch agent" {
 		m.Update(keyMsg(string(r)))
 	}
-	if view := ansi.Strip(m.View()); !strings.Contains(view, "ctrl+r a s") {
+	if view := ansi.Strip(m.View().Content); !strings.Contains(view, "ctrl+r a s") {
 		t.Errorf("the palette does not show a s as it is:\n%s", view)
 	}
 	for range "switch agent" {
-		m.Update(tea.KeyMsg{Type: tea.KeyBackspace})
+		m.Update(tea.KeyPressMsg{Code: tea.KeyBackspace})
 	}
 	for _, r := range "quit" {
 		m.Update(keyMsg(string(r)))
 	}
-	if view := ansi.Strip(m.View()); !strings.Contains(view, "ctrl+r r") {
+	if view := ansi.Strip(m.View().Content); !strings.Contains(view, "ctrl+r r") {
 		t.Errorf("the palette does not show quit on r:\n%s", view)
 	}
 	if m.pk("r") != "ctrl+r q" || m.pk("q") != "ctrl+r r" || m.pk("a s") != "ctrl+r a s" {
@@ -227,7 +227,7 @@ func TestPrefixLetterSwapsWithQ(t *testing.T) {
 // screens, as F1 to F5 do, and t c puts the F1 dialog in a pane.
 func TestScreensBehindThePrefix(t *testing.T) {
 	m := testModel(t)
-	prefix := tea.KeyMsg{Type: tea.KeyCtrlQ}
+	prefix := tea.KeyPressMsg{Code: 'q', Mod: tea.ModCtrl}
 	m.handleKey(prefix)
 	m.handleKey(keyMsg("e"))
 	if !m.panelMessages() || m.focus != core.FocusReview {
@@ -269,7 +269,7 @@ func TestBracketsStepRepositories(t *testing.T) {
 		t.Skip("needs two repositories")
 	}
 	g := m.curGroup()
-	m.handleKey(tea.KeyMsg{Type: tea.KeyCtrlQ})
+	m.handleKey(tea.KeyPressMsg{Code: 'q', Mod: tea.ModCtrl})
 	m.handleKey(keyMsg("]"))
 	if m.curGroup() == g || !m.prefix {
 		t.Fatalf("] should go to the next repository with the prefix kept: %q, prefix %v", m.curGroup(), m.prefix)
@@ -327,7 +327,7 @@ func TestTypingAfterSteppingPanes(t *testing.T) {
 	m.newShell()
 	m.Update(input.PrefixMsg{})
 	m.Update(keyMsg("t"))
-	m.Update(tea.KeyMsg{Type: tea.KeyLeft})
+	m.Update(tea.KeyPressMsg{Code: tea.KeyLeft})
 	if !m.prefix || m.keyGroup != "t" {
 		t.Fatal("the group should stay on after an arrow")
 	}
@@ -339,8 +339,8 @@ func TestTypingAfterSteppingPanes(t *testing.T) {
 	// The prefix after a step starts a new command.
 	m.Update(input.PrefixMsg{})
 	m.Update(keyMsg("t"))
-	m.Update(tea.KeyMsg{Type: tea.KeyRight})
-	m.Update(tea.KeyMsg{Type: tea.KeyCtrlQ})
+	m.Update(tea.KeyPressMsg{Code: tea.KeyRight})
+	m.Update(tea.KeyPressMsg{Code: 'q', Mod: tea.ModCtrl})
 	if !m.prefix || m.keyGroup != "" {
 		t.Fatalf("the prefix after a step should start over: prefix %v group %q", m.prefix, m.keyGroup)
 	}
@@ -364,9 +364,9 @@ func TestKeyPanel(t *testing.T) {
 	if m.railShown() || m.railCols() != 0 {
 		t.Fatal("no column on the right without key_panel")
 	}
-	m.handleKey(tea.KeyMsg{Type: tea.KeyCtrlQ})
+	m.handleKey(tea.KeyPressMsg{Code: 'q', Mod: tea.ModCtrl})
 	m.prefixAt = m.prefixAt.Add(-hintDelay)
-	if v := ansi.Strip(m.View()); !strings.Contains(v, "Agent ›") {
+	if v := ansi.Strip(m.View().Content); !strings.Contains(v, "Agent ›") {
 		t.Fatalf("the hint line should show after the prefix:\n%s", v)
 	}
 	m.handleKey(keyMsg("esc"))
@@ -386,7 +386,7 @@ func TestKeyPanel(t *testing.T) {
 	if v := rail(); strings.Contains(v, "F1  code changes") || !strings.HasPrefix(strings.TrimSpace(strings.Split(v, "\n")[1]), "│ Overview and navigation") {
 		t.Fatalf("the panel should start with Overview and navigation, with no Panel:\n%s", v)
 	}
-	m.handleKey(tea.KeyMsg{Type: tea.KeyCtrlQ})
+	m.handleKey(tea.KeyPressMsg{Code: 'q', Mod: tea.ModCtrl})
 	m.handleKey(keyMsg("a"))
 	if m.keyGroup != "a" {
 		t.Fatal("a should open the agent's group")
@@ -396,7 +396,7 @@ func TestKeyPanel(t *testing.T) {
 	if note < 0 || note < at || !strings.Contains(v, "▾") {
 		t.Fatalf("the group's keys should open below it:\n%s", v)
 	}
-	if view := ansi.Strip(m.View()); strings.Count(view, "Note for yourself") != 1 {
+	if view := ansi.Strip(m.View().Content); strings.Count(view, "Note for yourself") != 1 {
 		t.Fatalf("the keys should be in the panel alone, not the hint line too:\n%s", view)
 	}
 }
@@ -407,12 +407,12 @@ func TestKeyPanel(t *testing.T) {
 // keeps it away.
 func TestPrefixHint(t *testing.T) {
 	m := testModel(t)
-	m.handleKey(tea.KeyMsg{Type: tea.KeyCtrlQ})
-	if v := ansi.Strip(m.View()); strings.Contains(v, "Keys after") {
+	m.handleKey(tea.KeyPressMsg{Code: 'q', Mod: tea.ModCtrl})
+	if v := ansi.Strip(m.View().Content); strings.Contains(v, "Keys after") {
 		t.Fatalf("the hint should wait a moment before it shows:\n%s", v)
 	}
 	m.prefixAt = m.prefixAt.Add(-hintDelay)
-	v := ansi.Strip(m.View())
+	v := ansi.Strip(m.View().Content)
 	if !strings.Contains(v, "Keys after") || !strings.Contains(v, "Git/GitHub ›") {
 		t.Fatalf("the hint should show every key after a moment:\n%s", v)
 	}
@@ -433,24 +433,24 @@ func TestPrefixHint(t *testing.T) {
 		t.Fatalf("a group should be marked:\n%s", v)
 	}
 	m.handleKey(keyMsg("a"))
-	v = ansi.Strip(m.View())
+	v = ansi.Strip(m.View().Content)
 	if !strings.Contains(v, "Note for yourself") || !strings.Contains(v, "esc back") || strings.Contains(v, "New tab") {
 		t.Fatalf("the group's keys should show alone, with the way back:\n%s", v)
 	}
-	m.handleKey(tea.KeyMsg{Type: tea.KeyBackspace})
+	m.handleKey(tea.KeyPressMsg{Code: tea.KeyBackspace})
 	if !m.prefix || m.keyGroup != "" {
 		t.Fatal("backspace should go back to the prefix's keys")
 	}
-	if v := ansi.Strip(m.View()); !strings.Contains(v, "Keys after") {
+	if v := ansi.Strip(m.View().Content); !strings.Contains(v, "Keys after") {
 		t.Fatalf("back, the prefix's keys should show again:\n%s", v)
 	}
 	m.handleKey(keyMsg("esc"))
 
 	off := false
 	m.home().Core.Cfg.PrefixHint = &off
-	m.handleKey(tea.KeyMsg{Type: tea.KeyCtrlQ})
+	m.handleKey(tea.KeyPressMsg{Code: 'q', Mod: tea.ModCtrl})
 	m.prefixAt = m.prefixAt.Add(-hintDelay)
-	if v := ansi.Strip(m.View()); strings.Contains(v, "Keys after") {
+	if v := ansi.Strip(m.View().Content); strings.Contains(v, "Keys after") {
 		t.Fatalf("prefix_hint off should keep the hint away:\n%s", v)
 	}
 }

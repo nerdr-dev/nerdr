@@ -4,10 +4,10 @@ import (
 	"strings"
 	"sync"
 
+	"charm.land/lipgloss/v2"
 	chroma "github.com/alecthomas/chroma/v2"
 	"github.com/alecthomas/chroma/v2/lexers"
 	"github.com/alecthomas/chroma/v2/styles"
-	"github.com/charmbracelet/lipgloss"
 )
 
 // syntaxStyle is the colour palette used for syntax highlighting unmarked

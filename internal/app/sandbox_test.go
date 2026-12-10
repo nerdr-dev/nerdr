@@ -3,7 +3,6 @@ package app
 import (
 	"encoding/json"
 	"errors"
-	xansi "github.com/charmbracelet/x/ansi"
 	"os"
 	"path/filepath"
 	"slices"
@@ -11,6 +10,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	xansi "github.com/charmbracelet/x/ansi"
 
 	"github.com/nerdr-dev/nerdr/internal/agents"
 	"github.com/nerdr-dev/nerdr/internal/codereview"
@@ -932,7 +933,7 @@ func TestWhyAnAgentDidNotStartIsShownWhole(t *testing.T) {
 	tb.Light = core.StExited
 	tb.Err = "not started: its sandbox lets it reach nerdr's client socket, which can do anything you can: it could " +
 		strings.Repeat("see into the folder and more, ", 7) + "and, " + `connect to "/x/Application Support/nerdr/run/core-end.sock"`
-	if screen := xansi.Strip(m.View()); !strings.Contains(screen, `"/x/Application Support/nerdr/run/core-end.sock"`) {
+	if screen := xansi.Strip(m.View().Content); !strings.Contains(screen, `"/x/Application Support/nerdr/run/core-end.sock"`) {
 		t.Fatalf("the end of why is not on the screen:\n%s", screen)
 	}
 }

@@ -11,8 +11,8 @@ import (
 	"github.com/nerdr-dev/nerdr/internal/core"
 	"github.com/nerdr-dev/nerdr/internal/state"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 )
 
 // sentDialog is the prefix and a h, or a click on last: in the panel:
@@ -100,7 +100,7 @@ func (m *Model) onSent(ev core.PromptsMsg) {
 	d.pick = min(d.pick, max(len(d.list)-1, 0))
 }
 
-func (d *sentDialog) key(m *Model, msg tea.KeyMsg) tea.Cmd {
+func (d *sentDialog) key(m *Model, msg tea.KeyPressMsg) tea.Cmd {
 	if d.hidden() {
 		// Nothing on the screen to act on yet: esc still closes it.
 		switch msg.String() {
@@ -117,7 +117,7 @@ func (d *sentDialog) key(m *Model, msg tea.KeyMsg) tea.Cmd {
 			d.off++
 		case "pgup", "b":
 			d.off -= 10
-		case "pgdown", " ":
+		case "pgdown", "space":
 			d.off += 10
 		case "home", "g":
 			d.off = 0
@@ -144,7 +144,7 @@ func (d *sentDialog) key(m *Model, msg tea.KeyMsg) tea.Cmd {
 		d.move(1)
 	case "pgup", "b":
 		d.move(-10)
-	case "pgdown", " ":
+	case "pgdown", "space":
 		d.move(10)
 	case "home", "g":
 		d.pick = 0

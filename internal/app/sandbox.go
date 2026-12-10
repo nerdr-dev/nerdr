@@ -3,7 +3,7 @@ package app
 import (
 	"slices"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 
 	"github.com/nerdr-dev/nerdr/internal/core"
 )

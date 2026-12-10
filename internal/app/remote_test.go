@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/nerdr-dev/nerdr/internal/attach"
@@ -92,7 +92,7 @@ func pump(t *testing.T, m *Model, told chan any, what string, ok func(v string) 
 			m.Update(msg)
 		case <-time.After(5 * time.Millisecond):
 		}
-		v := ansi.Strip(m.View())
+		v := ansi.Strip(m.View().Content)
 		if ok(v) {
 			return v
 		}
@@ -222,12 +222,12 @@ func TestRemoteTUIQuiet(t *testing.T) {
 func TestRemoteTUIFrames(t *testing.T) {
 	m, _, _, told := remoteTUI(t, "sh", "-c", `echo ready; sleep 30`)
 	pump(t, m, told, "the agent", func(v string) bool { return strings.Contains(v, "ready") })
-	drawn := m.View()
+	drawn := m.View().Content
 	m.Update(fleet.Told{Machine: m.home().Name, Msg: core.FrameMsg{}})
 	if !m.sameFrame {
 		t.Error("a frame of core's has the screen drawn again")
 	}
-	if v := m.View(); v != drawn {
+	if v := m.View().Content; v != drawn {
 		t.Errorf("a frame of core's changed the screen:\n%s", ansi.Strip(v))
 	}
 	m.Update(fleet.Told{Machine: m.home().Name, Msg: core.InboxMsg{}})

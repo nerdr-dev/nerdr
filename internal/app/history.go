@@ -1,14 +1,15 @@
 package app
 
 import (
+	"image/color"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/nerdr-dev/nerdr/internal/core"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 )
 
@@ -128,13 +129,13 @@ func (m *Model) openHistory(seq int) tea.Cmd {
 	if seq != 0 {
 		m.history.picked, m.history.scroll = seq, 0
 	}
-	cmd := m.reviewKey(tea.KeyMsg{Type: tea.KeyF5})
+	cmd := m.reviewKey(tea.KeyPressMsg{Code: tea.KeyF5})
 	m.setFocus(core.FocusReview)
 	return tea.Batch(cmd, m.resize())
 }
 
 // historyKey handles a key while the history has the keyboard.
-func (m *Model) historyKey(msg tea.KeyMsg) tea.Cmd {
+func (m *Model) historyKey(msg tea.KeyPressMsg) tea.Cmd {
 	h := &m.history
 	i := h.index()
 	switch msg.String() {
@@ -149,7 +150,7 @@ func (m *Model) historyKey(msg tea.KeyMsg) tea.Cmd {
 		h.pick(0)
 	case "end", "G":
 		h.pick(len(h.entries) - 1)
-	case "pgdown", "ctrl+d", " ":
+	case "pgdown", "ctrl+d", "space":
 		h.scroll += 10
 	case "pgup", "b", "ctrl+u":
 		h.scroll = max(h.scroll-10, 0)
@@ -163,9 +164,9 @@ func (m *Model) historyKey(msg tea.KeyMsg) tea.Cmd {
 
 // catStyle is how a kind of message is named in the history.
 func catStyle(cat string) lipgloss.Style {
-	c := map[string]lipgloss.Color{catWarning: "214", catAgents: accent, catGitHub: "75", catApprovals: "203"}[cat]
-	if c == "" {
-		c = "244"
+	c := map[string]color.Color{catWarning: lipgloss.Color("214"), catAgents: accent, catGitHub: lipgloss.Color("75"), catApprovals: lipgloss.Color("203")}[cat]
+	if c == nil {
+		c = lipgloss.Color("244")
 	}
 	return lipgloss.NewStyle().Foreground(c)
 }

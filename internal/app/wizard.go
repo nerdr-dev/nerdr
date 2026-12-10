@@ -12,11 +12,11 @@ import (
 	"github.com/nerdr-dev/nerdr/internal/fleet"
 	"github.com/nerdr-dev/nerdr/internal/workspace"
 
-	"github.com/charmbracelet/bubbles/key"
-	"github.com/charmbracelet/bubbles/textarea"
-	"github.com/charmbracelet/bubbles/textinput"
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	"charm.land/bubbles/v2/key"
+	"charm.land/bubbles/v2/textarea"
+	"charm.land/bubbles/v2/textinput"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 )
 
@@ -130,11 +130,11 @@ func (m *Model) openWizard() tea.Cmd {
 	w := &wizard{mc: mc, id: core.NewJobID(), picked: map[int]bool{}}
 	w.scan(m)
 	w.agents = mc.Core.Available()
-	w.branch = textinput.New()
+	w.branch = newInput()
 	w.branch.Prompt = "branch: "
 	w.branch.Placeholder = "feature/my-change, or #123 for an issue"
 	w.branch.CharLimit = 100
-	w.groupName = textinput.New()
+	w.groupName = newInput()
 	w.groupName.Prompt = "group:  "
 	w.groupName.Placeholder = core.MultiGroup
 	w.groupName.CharLimit = 40
@@ -330,7 +330,7 @@ func (w *wizard) machineKey(m *Model, k string) (tea.Cmd, bool) {
 	case "tab", "shift+tab", "enter":
 		w.onMachines = false
 		return nil, true
-	case " ", "x", "a":
+	case "space", "x", "a":
 		return nil, true
 	}
 	return nil, false
@@ -366,7 +366,7 @@ func (w *wizard) machineLines(m *Model, sel lipgloss.Style) []string {
 // existing worktrees.
 func (w *wizard) rows() int { return len(w.repos) + len(w.existing) }
 
-func (w *wizard) key(m *Model, msg tea.KeyMsg) tea.Cmd {
+func (w *wizard) key(m *Model, msg tea.KeyPressMsg) tea.Cmd {
 	k := msg.String()
 	if w.step == stepCreating {
 		// Fetching and the repository's setup can take minutes; the other
@@ -406,7 +406,7 @@ func (w *wizard) key(m *Model, msg tea.KeyMsg) tea.Cmd {
 			w.cursor = max(w.cursor-1, 0)
 		case "down", "j":
 			w.cursor = min(w.cursor+1, max(w.rows()-1, 0))
-		case " ", "x":
+		case "space", "x":
 			if w.cursor < len(w.repos) {
 				w.picked[w.cursor] = !w.picked[w.cursor]
 			}
@@ -524,12 +524,12 @@ func (w *wizard) key(m *Model, msg tea.KeyMsg) tea.Cmd {
 		case fieldExisting:
 			// nothing to type into
 		case fieldTask:
-			w.task, cmd = w.task.Update(msg)
+			w.task, cmd = w.task.Update(m.typed(msg))
 		case fieldGroup:
-			w.groupName, cmd = w.groupName.Update(msg)
+			w.groupName, cmd = w.groupName.Update(m.typed(msg))
 		default:
 			before := w.branch.Value()
-			w.branch, cmd = w.branch.Update(msg)
+			w.branch, cmd = w.branch.Update(m.typed(msg))
 			if w.branch.Value() != before {
 				// A name of your own: the choice to continue a branch
 				// made by picking a pull request is not yours for it.

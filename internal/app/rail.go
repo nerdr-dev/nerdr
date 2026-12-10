@@ -5,8 +5,8 @@ import (
 
 	"github.com/nerdr-dev/nerdr/internal/core"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 )
 
@@ -187,7 +187,7 @@ func (m *Model) railLines(h int) []string {
 				if m.keyWheel(ev) {
 					return nil
 				}
-				if ev.Action == tea.MouseActionPress && ev.Button == tea.MouseButtonLeft {
+				if leftClick(ev) {
 					return m.keyClick(*e)
 				}
 				return nil
@@ -217,10 +217,10 @@ func (m *Model) scrollKeys(n int) { m.keyTop = max(m.keyTop+n, 0) }
 // keyWheel scrolls the key panel for a turn of the wheel over it, and
 // reports whether ev was one.
 func (m *Model) keyWheel(ev tea.MouseMsg) bool {
-	switch ev.Button {
-	case tea.MouseButtonWheelUp:
+	switch ev.Mouse().Button {
+	case tea.MouseWheelUp:
 		m.scrollKeys(-3)
-	case tea.MouseButtonWheelDown:
+	case tea.MouseWheelDown:
 		m.scrollKeys(3)
 	default:
 		return false

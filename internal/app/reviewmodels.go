@@ -9,9 +9,9 @@ import (
 	"github.com/nerdr-dev/nerdr/internal/config"
 	"github.com/nerdr-dev/nerdr/internal/core"
 
-	"github.com/charmbracelet/bubbles/textinput"
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	"charm.land/bubbles/v2/textinput"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 )
 
 // In a review pane, m on an agent, or the model button beside it, picks
@@ -57,7 +57,7 @@ func (m *Model) openModelPick(k agents.Kind, pane *core.PaneTab) tea.Cmd {
 		m.toast("nerdr cannot start " + string(k) + " with a model of its choosing")
 		return nil
 	}
-	in := textinput.New()
+	in := newInput()
 	in.Prompt = "model: "
 	in.Placeholder = "type to narrow, or a model of your own"
 	in.Focus()
@@ -159,7 +159,7 @@ func (m *Model) choices(p *modelPick) []core.PickChoice {
 // modelPickKey handles a key while the model is being picked: arrows
 // move, enter starts the review, esc goes back to the agents, and the
 // rest is typed into the filter.
-func (m *Model) modelPickKey(of *core.Tab, msg tea.KeyMsg) tea.Cmd {
+func (m *Model) modelPickKey(of *core.Tab, msg tea.KeyPressMsg) tea.Cmd {
 	p := m.reviewPick
 	cs := m.choices(p)
 	switch msg.String() {
@@ -178,7 +178,7 @@ func (m *Model) modelPickKey(of *core.Tab, msg tea.KeyMsg) tea.Cmd {
 	}
 	var cmd tea.Cmd
 	before := p.filter.Value()
-	p.filter, cmd = p.filter.Update(msg)
+	p.filter, cmd = p.filter.Update(m.typed(msg))
 	if p.filter.Value() != before {
 		// Typing names a model: the first that matches, or what is typed.
 		p.cursor = 0

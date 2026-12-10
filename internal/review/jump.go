@@ -6,7 +6,7 @@ package review
 import (
 	"strings"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 )
 
 // peekTarget names a file being viewed outside the normal changed-file tree.

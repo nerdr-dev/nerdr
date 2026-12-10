@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/charmbracelet/lipgloss"
+	"charm.land/lipgloss/v2"
 )
 
 var ansiRe = regexp.MustCompile(`\x1b\[[0-9;?]*[a-zA-Z]|\x1b\][^\x07]*(\x07|\x1b\\)`)
@@ -56,7 +56,7 @@ func TestLayoutDoesNotOverflow(t *testing.T) {
 
 	for _, dim := range [][2]int{{80, 24}, {120, 32}} {
 		m.width, m.height = dim[0], dim[1]
-		v := ansiRe.ReplaceAllString(m.View(), "")
+		v := ansiRe.ReplaceAllString(m.View().Content, "")
 		lines := strings.Split(v, "\n")
 		if len(lines) > dim[1] {
 			t.Errorf("term %dx%d: rendered %d lines (overflow by %d)", dim[0], dim[1], len(lines), len(lines)-dim[1])

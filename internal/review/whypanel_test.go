@@ -48,7 +48,7 @@ func TestZoomedViewRendersOnlyTheFocusedPane(t *testing.T) {
 		width: 100, height: 30, zoomed: true, focus: focusDiff,
 		diffLines: []diffLine{{kind: '+', text: "+unique_diff_marker"}},
 	}
-	got := m.View()
+	got := m.View().Content
 	if !strings.Contains(got, "unique_diff_marker") {
 		t.Fatal("expected the focused diff pane to be rendered")
 	}

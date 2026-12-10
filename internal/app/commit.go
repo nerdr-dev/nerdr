@@ -7,9 +7,9 @@ import (
 	"github.com/nerdr-dev/nerdr/internal/core"
 	"github.com/nerdr-dev/nerdr/internal/workspace"
 
-	"github.com/charmbracelet/bubbles/textarea"
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	"charm.land/bubbles/v2/textarea"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 )
 
 // F2's c commits the tab's changes: every file, new ones too, in each of
@@ -77,7 +77,7 @@ func (d *commitDialog) changed() int {
 	return n
 }
 
-func (d *commitDialog) key(m *Model, msg tea.KeyMsg) tea.Cmd {
+func (d *commitDialog) key(m *Model, msg tea.KeyPressMsg) tea.Cmd {
 	switch msg.String() {
 	case "esc", "ctrl+c":
 		m.dialog = nil
@@ -123,7 +123,7 @@ func (d *commitDialog) key(m *Model, msg tea.KeyMsg) tea.Cmd {
 		return m.do(q)
 	}
 	var cmd tea.Cmd
-	d.input, cmd = d.input.Update(msg)
+	d.input, cmd = d.input.Update(m.typed(msg))
 	return cmd
 }
 

@@ -9,7 +9,7 @@ import (
 	"github.com/nerdr-dev/nerdr/internal/core"
 	"github.com/nerdr-dev/nerdr/internal/term"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 )
 
@@ -63,7 +63,7 @@ func viewUntil(t *testing.T, m *Model, s string) string {
 	t.Helper()
 	deadline := time.Now().Add(5 * time.Second)
 	for {
-		v := ansi.Strip(m.View())
+		v := ansi.Strip(m.View().Content)
 		if strings.Contains(v, s) {
 			return v
 		}
@@ -109,10 +109,10 @@ func TestTUIDrawsFromRows(t *testing.T) {
 	kp.Input([]byte("hello\r"))
 	viewUntil(t, m, "got hello")
 
-	m.Update(tea.KeyMsg{Type: tea.KeyCtrlQ})
+	m.Update(tea.KeyPressMsg{Code: 'q', Mod: tea.ModCtrl})
 	m.Update(keyMsg("b"))
 	for range 10 {
-		m.Update(tea.KeyMsg{Type: tea.KeyUp})
+		m.Update(tea.KeyPressMsg{Code: tea.KeyUp})
 	}
 	want := pane.Frame(m.tl(login).scroll)
 	// The first row has the scrollback's note over it.

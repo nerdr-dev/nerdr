@@ -10,10 +10,10 @@ import (
 	"github.com/nerdr-dev/nerdr/internal/core"
 	"github.com/nerdr-dev/nerdr/internal/state"
 
-	"github.com/charmbracelet/bubbles/key"
-	"github.com/charmbracelet/bubbles/textarea"
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	"charm.land/bubbles/v2/key"
+	"charm.land/bubbles/v2/textarea"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 )
 
@@ -175,7 +175,7 @@ func (d *messageDialog) targets(m *Model) []*core.Tab {
 	return out
 }
 
-func (d *messageDialog) key(m *Model, msg tea.KeyMsg) tea.Cmd {
+func (d *messageDialog) key(m *Model, msg tea.KeyPressMsg) tea.Cmd {
 	k := msg.String()
 	switch k {
 	case "esc", "ctrl+c":
@@ -296,7 +296,7 @@ func (d *messageDialog) key(m *Model, msg tea.KeyMsg) tea.Cmd {
 			d.cursor = max(d.cursor-1, 0)
 		case "down", "j":
 			d.cursor = min(d.cursor+1, max(len(m.fleet.Tabs())-1, 0))
-		case " ", "x", "enter":
+		case "space", "x", "enter":
 			if d.cursor < len(m.fleet.Tabs()) {
 				id := m.fleet.Ref(m.fleet.Tabs()[d.cursor])
 				d.picked[id] = !d.picked[id]
@@ -310,7 +310,7 @@ func (d *messageDialog) key(m *Model, msg tea.KeyMsg) tea.Cmd {
 		return nil
 	}
 	var cmd tea.Cmd
-	d.input, cmd = d.input.Update(msg)
+	d.input, cmd = d.input.Update(m.typed(msg))
 	d.fit(m)
 	return cmd
 }

@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 )
 
 // TestLayoutMatchesWhatIsDrawn is the test this whole design exists for: a
@@ -15,7 +15,7 @@ import (
 func TestLayoutMatchesWhatIsDrawn(t *testing.T) {
 	m := Model{src: Local{}, width: 120, height: 40}
 	lay := m.layout(m.width, m.height)
-	screen := strings.Split(stripANSI(m.View()), "\n")
+	screen := strings.Split(stripANSI(m.View().Content), "\n")
 
 	// The heading sits in the pane's top border, one cell in from its
 	// left corner.
@@ -66,9 +66,7 @@ func TestWheelScrollsWithoutTakingFocus(t *testing.T) {
 	m := Model{src: Local{}, width: 120, height: 40, focus: focusFiles, diffLines: lines}
 	lay := m.layout(m.width, m.height)
 
-	m = m.send(tea.MouseMsg{
-		X: lay.diff.x + 5, Y: lay.diff.y + 5, Button: tea.MouseButtonWheelDown,
-	})
+	m = m.send(tea.MouseWheelMsg{X: lay.diff.x + 5, Y: lay.diff.y + 5, Button: tea.MouseWheelDown})
 
 	if m.diffViewTop != wheelRows {
 		t.Fatalf("wheel over the diff scrolled it to %d, want %d", m.diffViewTop, wheelRows)
@@ -80,9 +78,7 @@ func TestWheelScrollsWithoutTakingFocus(t *testing.T) {
 		t.Fatalf("the wheel took focus from the files pane, now %v", m.focus)
 	}
 
-	m = m.send(tea.MouseMsg{
-		X: lay.diff.x + 5, Y: lay.diff.y + 5, Button: tea.MouseButtonWheelUp,
-	})
+	m = m.send(tea.MouseWheelMsg{X: lay.diff.x + 5, Y: lay.diff.y + 5, Button: tea.MouseWheelUp})
 	if m.diffViewTop != 0 {
 		t.Fatalf("wheel up should have scrolled back to 0, got %d", m.diffViewTop)
 	}
@@ -101,22 +97,20 @@ func TestScrollbar(t *testing.T) {
 	}
 	m := Model{src: Local{}, width: 120, height: 40, focus: focusFiles, diffLines: lines}
 	lay := m.layout(m.width, m.height)
-	if !strings.Contains(m.View(), thumbGlyph) {
+	if !strings.Contains(m.View().Content, thumbGlyph) {
 		t.Fatal("a long diff shows a scrollbar")
 	}
 
 	last := lay.diff.y + lay.diff.h - 2 - hintRows
-	m = m.send(tea.MouseMsg{X: lay.diff.x + lay.diff.w - 1, Y: last,
-		Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
+	m = m.send(tea.MouseClickMsg{X: lay.diff.x + lay.diff.w - 1, Y: last, Button: tea.MouseLeft})
 	if want := len(lines) - m.diffInnerHeight(); m.diffViewTop != want {
 		t.Fatalf("a click at the bottom of the track goes to the end: top %d, want %d", m.diffViewTop, want)
 	}
-	m = m.send(tea.MouseMsg{X: lay.diff.x + lay.diff.w - 1, Y: lay.diff.y + 2 + m.diffHeader(),
-		Button: tea.MouseButtonLeft, Action: tea.MouseActionMotion})
+	m = m.send(tea.MouseMotionMsg{X: lay.diff.x + lay.diff.w - 1, Y: lay.diff.y + 2 + m.diffHeader(), Button: tea.MouseLeft})
 	if m.diffViewTop != 0 {
 		t.Fatalf("dragging to the top goes to the start, got %d", m.diffViewTop)
 	}
-	m = m.send(tea.MouseMsg{X: 0, Y: 0, Button: tea.MouseButtonLeft, Action: tea.MouseActionRelease})
+	m = m.send(tea.MouseReleaseMsg{X: 0, Y: 0, Button: tea.MouseLeft})
 	if m.dragging != scrollNone {
 		t.Fatal("letting go ends the drag")
 	}
@@ -146,7 +140,7 @@ func TestThumb(t *testing.T) {
 func TestMenuIsReachableWithoutFunctionKeys(t *testing.T) {
 	m := Model{src: Local{}, width: 120, height: 40}
 	press := func() {
-		m = m.send(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("m")})
+		m = m.send(tea.KeyPressMsg{Code: 'm', Text: "m"})
 	}
 	modes := m.menuModes()
 	for i := 1; i <= len(modes); i++ {
@@ -175,7 +169,7 @@ func TestClickLeavingThePeekSelectsTheClickedFile(t *testing.T) {
 	m = openFileDiff(t, m, "lib.ts")
 	m.diffCursor = annotationIndex(t, m)
 	m.focus = focusDiff
-	m = m.send(tea.KeyMsg{Type: tea.KeyEnter})
+	m = m.send(tea.KeyPressMsg{Code: tea.KeyEnter})
 	if m.peek == nil {
 		t.Fatal("setup: expected a peek")
 	}
@@ -188,10 +182,7 @@ func TestClickLeavingThePeekSelectsTheClickedFile(t *testing.T) {
 		}
 	}
 	lay := m.layout(m.width, m.height)
-	m = m.send(tea.MouseMsg{
-		X: lay.files.x + 3, Y: lay.files.y + 2 + m.filesHeader() + idx,
-		Button: tea.MouseButtonLeft, Action: tea.MouseActionPress,
-	})
+	m = m.send(tea.MouseClickMsg{X: lay.files.x + 3, Y: lay.files.y + 2 + m.filesHeader() + idx, Button: tea.MouseLeft})
 	if path, ok := m.currentFile(); !ok || path != "lib.ts" {
 		t.Fatalf("clicked lib.ts, selected %q", path)
 	}
@@ -216,7 +207,7 @@ func TestDraggingTheFilesScrollbarLeavesThePeek(t *testing.T) {
 	m = openFileDiff(t, m, "lib.ts")
 	m.diffCursor = annotationIndex(t, m)
 	m.focus = focusDiff
-	m = m.send(tea.KeyMsg{Type: tea.KeyEnter})
+	m = m.send(tea.KeyPressMsg{Code: tea.KeyEnter})
 	if m.peek == nil {
 		t.Fatal("setup: expected a peek")
 	}
@@ -244,11 +235,11 @@ func TestSharedRowIsTheDiffs(t *testing.T) {
 	if m.sideBySide(m.width) || lay.files.y+lay.files.h-1 != lay.diff.y {
 		t.Fatalf("want the panes stacked, sharing a row: %+v %+v", lay.files, lay.diff)
 	}
-	m = m.send(tea.MouseMsg{X: lay.diff.x + 5, Y: lay.diff.y, Button: tea.MouseButtonWheelDown})
+	m = m.send(tea.MouseWheelMsg{X: lay.diff.x + 5, Y: lay.diff.y, Button: tea.MouseWheelDown})
 	if m.diffViewTop != wheelRows {
 		t.Fatalf("the wheel on the diff's title should scroll the diff: top %d", m.diffViewTop)
 	}
-	m = m.send(tea.MouseMsg{X: lay.diff.x + 5, Y: lay.diff.y, Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
+	m = m.send(tea.MouseClickMsg{X: lay.diff.x + 5, Y: lay.diff.y, Button: tea.MouseLeft})
 	if m.focus != focusDiff {
 		t.Fatalf("a click on the diff's title should give the diff focus, not %v", m.focus)
 	}

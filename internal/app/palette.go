@@ -4,9 +4,9 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/charmbracelet/bubbles/textinput"
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	"charm.land/bubbles/v2/textinput"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/nerdr-dev/nerdr/internal/core"
 )
@@ -27,7 +27,7 @@ type paletteEntry struct {
 }
 
 func (m *Model) openPalette() tea.Cmd {
-	in := textinput.New()
+	in := newInput()
 	in.Prompt = "command: "
 	in.Placeholder = "type to filter…"
 	in.Focus()
@@ -64,7 +64,7 @@ func (p *palette) matches() []paletteEntry {
 	return out
 }
 
-func (p *palette) key(m *Model, msg tea.KeyMsg) tea.Cmd {
+func (p *palette) key(m *Model, msg tea.KeyPressMsg) tea.Cmd {
 	hits := p.matches()
 	switch msg.String() {
 	case "esc", "ctrl+c":
@@ -84,7 +84,7 @@ func (p *palette) key(m *Model, msg tea.KeyMsg) tea.Cmd {
 		return nil
 	}
 	var cmd tea.Cmd
-	p.input, cmd = p.input.Update(msg)
+	p.input, cmd = p.input.Update(m.typed(msg))
 	p.cursor, p.top = 0, 0
 	return cmd
 }

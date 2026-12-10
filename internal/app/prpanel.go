@@ -11,8 +11,8 @@ import (
 	"github.com/nerdr-dev/nerdr/internal/core"
 	"github.com/nerdr-dev/nerdr/internal/review"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 )
 
 // The review panel's F2 screen has two views: the worktree's pull request,
@@ -231,7 +231,7 @@ func (m *Model) showAllPRs() tea.Cmd {
 }
 
 // allPRsKey handles a key while all your PRs have the keyboard.
-func (m *Model) allPRsKey(msg tea.KeyMsg) tea.Cmd {
+func (m *Model) allPRsKey(msg tea.KeyPressMsg) tea.Cmd {
 	switch msg.String() {
 	case "esc", "q":
 		m.setFocus(core.FocusAgent)
@@ -319,7 +319,7 @@ func (m *Model) prViewsLine(shown review.PRView) string {
 
 // panelKeys is a view's keys, each one a button doing what do does with
 // its key, on as many rows w wide as they need.
-func (m *Model) panelKeys(do func(tea.KeyMsg) tea.Cmd, w int, pairs ...string) []string {
+func (m *Model) panelKeys(do func(tea.KeyPressMsg) tea.Cmd, w int, pairs ...string) []string {
 	var rows []string
 	row := ""
 	for i := 0; i+1 < len(pairs); i += 2 {

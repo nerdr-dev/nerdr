@@ -2,7 +2,6 @@ package app
 
 import (
 	"fmt"
-	"github.com/nerdr-dev/nerdr/internal/fleet"
 	"os"
 	"path/filepath"
 	"strings"
@@ -10,12 +9,14 @@ import (
 	"testing"
 	"time"
 
+	"github.com/nerdr-dev/nerdr/internal/fleet"
+
 	"github.com/nerdr-dev/nerdr/internal/core"
 	"github.com/nerdr-dev/nerdr/internal/hooks"
 	"github.com/nerdr-dev/nerdr/internal/input"
 	"github.com/nerdr-dev/nerdr/internal/plugin"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 )
 
@@ -38,7 +39,7 @@ func TestPluginScreen(t *testing.T) {
 		t.Fatal(err)
 	}
 	pressPlugins(m)
-	view := ansi.Strip(m.View())
+	view := ansi.Strip(m.View().Content)
 	if !strings.Contains(view, "hello") || !strings.Contains(view, "Says hello.") {
 		t.Fatalf("F5 does not show the plugin:\n%s", view)
 	}
@@ -51,9 +52,9 @@ func TestPluginScreen(t *testing.T) {
 	if m.pluginUIPane() == nil {
 		t.Fatal("the plugin's screen does not have the keyboard")
 	}
-	for deadline := time.Now().Add(3 * time.Second); !strings.Contains(ansi.Strip(m.View()), "hello from hello"); time.Sleep(20 * time.Millisecond) {
+	for deadline := time.Now().Add(3 * time.Second); !strings.Contains(ansi.Strip(m.View().Content), "hello from hello"); time.Sleep(20 * time.Millisecond) {
 		if time.Now().After(deadline) {
-			t.Fatalf("the screen does not show what the plugin printed:\n%s", ansi.Strip(m.View()))
+			t.Fatalf("the screen does not show what the plugin printed:\n%s", ansi.Strip(m.View().Content))
 		}
 	}
 	pressPlugins(m)
@@ -64,7 +65,7 @@ func TestPluginScreen(t *testing.T) {
 	if m.pluginUIPane() == nil {
 		t.Fatal("F5 on the list should go back to the running screen")
 	}
-	m.Update(tea.KeyMsg{Type: tea.KeyF1})
+	m.Update(tea.KeyPressMsg{Code: tea.KeyF1})
 	if m.pluginUIPane() != nil || m.panelPlugins() {
 		t.Fatal("F1 should leave the plugins")
 	}
@@ -197,7 +198,7 @@ func TestPluginsWaitForTheUser(t *testing.T) {
 		t.Fatalf("an agent was told %q of a plugin the user has not allowed", a)
 	}
 	pressPlugins(m)
-	if !strings.Contains(ansi.Strip(m.View()), "not allowed") {
+	if !strings.Contains(ansi.Strip(m.View().Content), "not allowed") {
 		t.Fatal("F5 does not say the plugin is not allowed")
 	}
 	m.Update(keyMsg("a"))
@@ -240,17 +241,17 @@ func TestPluginAskScrolls(t *testing.T) {
 	if _, ok := m.dialog.(*confirm); !ok {
 		t.Fatalf("dialog %T, want the question", m.dialog)
 	}
-	view := ansi.Strip(m.View())
+	view := ansi.Strip(m.View().Content)
 	if !strings.Contains(view, "echo line-1 ") || strings.Contains(view, "line-200") {
 		t.Fatalf("the question should start at the top:\n%s", view)
 	}
 	m.Update(keyMsg("end"))
 	c := m.dialog.(*confirm)
-	if view := ansi.Strip(m.View()); !strings.Contains(view, "line-200") || c.top+c.shown != len(c.scroll) {
+	if view := ansi.Strip(m.View().Content); !strings.Contains(view, "line-200") || c.top+c.shown != len(c.scroll) {
 		t.Fatalf("end should show the last line:\n%s", view)
 	}
 	m.Update(keyMsg("home"))
-	m.Update(tea.MouseMsg{Button: tea.MouseButtonWheelDown, Action: tea.MouseActionPress})
+	m.Update(tea.MouseWheelMsg{Button: tea.MouseWheelDown})
 	if c.top != 1 {
 		t.Fatalf("the wheel scrolled to %d, want 1", c.top)
 	}
@@ -284,7 +285,7 @@ func TestPluginMetadataCannotEscapeTheTerminal(t *testing.T) {
 	defer m.Shutdown()
 
 	pressPlugins(m)
-	if view := m.View(); strings.Contains(view, "\x1b]52;") {
+	if view := m.View().Content; strings.Contains(view, "\x1b]52;") {
 		t.Fatalf("the terminal got the plugin's escape sequence:\n%q", view)
 	}
 	m.Update(keyMsg("a"))
@@ -554,7 +555,7 @@ func TestPluginUIFocusClearedByOtherPanel(t *testing.T) {
 	if m.pluginUIPane() == nil {
 		t.Fatal("the screen does not have the keyboard")
 	}
-	m.Update(tea.KeyMsg{Type: tea.KeyF1})
+	m.Update(tea.KeyPressMsg{Code: tea.KeyF1})
 	if m.plugins.uiFocus != "" || m.pluginUIPane() != nil {
 		t.Fatal("F1 left the plugin screen with the keyboard")
 	}
@@ -705,11 +706,11 @@ func TestGlobalPluginsAreInTheGlobalTab(t *testing.T) {
 	if !strings.Contains(text, "a-docker") || strings.Contains(text, "b-seed") {
 		t.Fatalf("the global tab:\n%s", text)
 	}
-	if frame := ansi.Strip(m.View()); !strings.Contains(frame, "global plugins") || strings.Contains(frame, "◆ global") {
+	if frame := ansi.Strip(m.View().Content); !strings.Contains(frame, "global plugins") || strings.Contains(frame, "◆ global") {
 		t.Fatalf("the global tab is not drawn:\n%s", frame)
 	}
 
-	m.Update(tea.KeyMsg{Type: tea.KeyEsc})
+	m.Update(tea.KeyPressMsg{Code: tea.KeyEscape})
 	if m.global.shown || m.focus != core.FocusAgent {
 		t.Fatal("esc did not leave the global tab")
 	}
@@ -770,9 +771,9 @@ func TestGlobalPluginScreen(t *testing.T) {
 		t.Fatalf("not a screen of no tab: %+v", u)
 	}
 	want := "in-" + home + " tab-none"
-	for deadline := time.Now().Add(3 * time.Second); !strings.Contains(ansi.Strip(m.View()), want); time.Sleep(20 * time.Millisecond) {
+	for deadline := time.Now().Add(3 * time.Second); !strings.Contains(ansi.Strip(m.View().Content), want); time.Sleep(20 * time.Millisecond) {
 		if time.Now().After(deadline) {
-			t.Fatalf("the screen does not run in home, of no tab:\n%s", ansi.Strip(m.View()))
+			t.Fatalf("the screen does not run in home, of no tab:\n%s", ansi.Strip(m.View().Content))
 		}
 	}
 	m.leaveGlobal()

@@ -3,10 +3,11 @@ package review
 import (
 	"fmt"
 
-	chroma "github.com/alecthomas/chroma/v2"
-	"github.com/charmbracelet/lipgloss"
 	"strings"
 	"time"
+
+	"charm.land/lipgloss/v2"
+	chroma "github.com/alecthomas/chroma/v2"
 
 	"github.com/nerdr-dev/nerdr/internal/analysis"
 	"github.com/nerdr-dev/nerdr/internal/git"

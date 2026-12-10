@@ -3,7 +3,7 @@ package review
 import (
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 )
 
 // Dragging over the diff's lines chooses them, and letting go copies their
@@ -20,23 +20,24 @@ func TestDragCopiesTheDiffLines(t *testing.T) {
 	m := Model{src: Local{}, width: 120, height: 40, focus: focusFiles, diffLines: lines}
 	lay := m.layout(m.width, m.height)
 	row := func(i int) int { return lay.diff.y + 2 + m.diffHeader() + i }
-	send := func(y int, a tea.MouseAction) tea.Cmd {
-		nm, cmd := m.Update(tea.MouseMsg{X: lay.diff.x + 5, Y: y, Button: tea.MouseButtonLeft, Action: a})
+	send := func(msg tea.Msg) tea.Cmd {
+		nm, cmd := m.Update(msg)
 		m = nm.(Model)
 		return cmd
 	}
+	at := func(y int) tea.Mouse { return tea.Mouse{X: lay.diff.x + 5, Y: y, Button: tea.MouseLeft} }
 
-	send(row(1), tea.MouseActionPress)
-	if cmd := send(row(1), tea.MouseActionRelease); cmd != nil || m.diffSel.on {
+	send(tea.MouseClickMsg(at(row(1))))
+	if cmd := send(tea.MouseReleaseMsg(at(row(1)))); cmd != nil || m.diffSel.on {
 		t.Fatal("a click alone chooses and copies nothing")
 	}
 
-	send(row(0), tea.MouseActionPress)
-	send(row(4), tea.MouseActionMotion)
+	send(tea.MouseClickMsg(at(row(0))))
+	send(tea.MouseMotionMsg(at(row(4))))
 	if !m.diffSel.has(2) || !m.diffSel.has(4) {
 		t.Fatalf("the lines dragged over are chosen: %+v", m.diffSel)
 	}
-	cmd := send(row(4), tea.MouseActionRelease)
+	cmd := send(tea.MouseReleaseMsg(at(row(4))))
 	if cmd == nil {
 		t.Fatal("letting go copies")
 	}
@@ -47,8 +48,8 @@ func TestDragCopiesTheDiffLines(t *testing.T) {
 	if !m.diffSel.on {
 		t.Fatal("the lines stay shown as chosen once copied")
 	}
-	m.Update(tea.KeyMsg{Type: tea.KeyDown})
-	nm, _ := m.Update(tea.KeyMsg{Type: tea.KeyDown})
+	m.Update(tea.KeyPressMsg{Code: tea.KeyDown})
+	nm, _ := m.Update(tea.KeyPressMsg{Code: tea.KeyDown})
 	if nm.(Model).diffSel.on {
 		t.Fatal("a key lets the choice go")
 	}

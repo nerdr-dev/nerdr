@@ -1,10 +1,12 @@
 package review
 
 import (
+	"image/color"
+
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	chroma "github.com/alecthomas/chroma/v2"
 	"github.com/alecthomas/chroma/v2/styles"
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
 )
 
 // DiffColors are the colour schemes F1 can show a change in, the first
@@ -33,7 +35,7 @@ type diffScheme struct {
 	// by its syntax too, on the tint; bg the pane's background, if the
 	// scheme has its own.
 	syntaxChanged bool
-	bg, fg        lipgloss.Color
+	bg, fg        color.Color
 }
 
 // Primer's dark colours: the background, the text, and muted text.

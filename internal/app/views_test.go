@@ -9,7 +9,7 @@ import (
 	"github.com/nerdr-dev/nerdr/internal/core"
 	"github.com/nerdr-dev/nerdr/internal/review"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 )
 
@@ -41,7 +41,7 @@ func TestViewPanes(t *testing.T) {
 	if m.focused(tb) != plugins[0] || m.focus != core.FocusAgent {
 		t.Fatal("the pane opened last should have the keyboard")
 	}
-	v := ansi.Strip(m.View())
+	v := ansi.Strip(m.View().Content)
 	for _, want := range []string{"changes 2", "plugins"} {
 		if !strings.Contains(v, want) {
 			t.Fatalf("no %q on the screen:\n%s", want, v)
@@ -53,9 +53,9 @@ func TestViewPanes(t *testing.T) {
 	m.Update(keyMsg("/"))
 	m.Update(keyMsg("x"))
 	m.View()
-	one := m.views[changes[0]].st.review.View()
-	two := m.views[changes[1]].st.review.View()
-	if !strings.Contains(one, "/x") || strings.Contains(two, "/x") || strings.Contains(m.review.View(), "/x") {
+	one := m.views[changes[0]].st.review.View().Content
+	two := m.views[changes[1]].st.review.View().Content
+	if !strings.Contains(one, "/x") || strings.Contains(two, "/x") || strings.Contains(m.review.View().Content, "/x") {
 		t.Fatal("the filter typed in the first changes pane should be in it alone")
 	}
 
@@ -82,7 +82,7 @@ func TestViewPanes(t *testing.T) {
 func TestViewKeys(t *testing.T) {
 	m := paneModel(t)
 	tb := m.Cur()
-	m.Update(tea.KeyMsg{Type: tea.KeyF1})
+	m.Update(tea.KeyPressMsg{Code: tea.KeyF1})
 	if !m.panelDlg || len(viewPanes(tb, core.ViewChanges)) != 0 {
 		t.Fatal("F1 with no changes pane should be the dialog")
 	}
@@ -96,11 +96,11 @@ func TestViewKeys(t *testing.T) {
 	if len(plugins) != 1 || m.focused(tb) != plugins[0] {
 		t.Fatal("t p should open the plugins in a pane, with the keyboard")
 	}
-	m.Update(tea.KeyMsg{Type: tea.KeyF1})
+	m.Update(tea.KeyPressMsg{Code: tea.KeyF1})
 	if m.panelDlg || m.focused(tb) != changes[0] {
 		t.Fatal("F1 should go to the changes pane")
 	}
-	m.Update(tea.KeyMsg{Type: tea.KeyF1})
+	m.Update(tea.KeyPressMsg{Code: tea.KeyF1})
 	if m.focused(tb) != tb.OwnPane() {
 		t.Fatal("F1 in the changes pane should go back to the agent")
 	}
@@ -145,11 +145,11 @@ func TestViewStaysOnItsScreen(t *testing.T) {
 	if s := m.views[p].st.review.ScreenIndex(); s != core.ViewChanges {
 		t.Fatalf("m moved the changes pane to F%d", s+1)
 	}
-	m.Update(tea.KeyMsg{Type: tea.KeyF3})
+	m.Update(tea.KeyPressMsg{Code: tea.KeyF3})
 	if !m.panelDlg {
 		t.Fatal("F3 should be the dialog")
 	}
-	m.Update(tea.KeyMsg{Type: tea.KeyF1})
+	m.Update(tea.KeyPressMsg{Code: tea.KeyF1})
 	if m.panelDlg || m.focused(tb) != p || m.focus != core.FocusAgent {
 		t.Fatal("F1 should close the dialog and go to the changes pane")
 	}
@@ -177,7 +177,7 @@ func TestViewToastAndPalette(t *testing.T) {
 // click where a pane's button is under it does not reach the button.
 func TestPanelDialogHidesThePanesUnder(t *testing.T) {
 	m := paneModel(t)
-	m.Update(tea.KeyMsg{Type: tea.KeyF3})
+	m.Update(tea.KeyPressMsg{Code: tea.KeyF3})
 	m.View()
 	if m.panelZones <= m.underZones {
 		t.Fatal("the panes under the dialog drew no zones to hide")
@@ -206,7 +206,7 @@ func TestClickInAViewGivesItTheKeyboard(t *testing.T) {
 	p := viewPanes(tb, core.ViewPlugins)[0]
 	m.focusPane(tb, tb.OwnPane())
 	m.View()
-	clickOn(t, m, "second", tea.MouseButtonLeft)
+	clickOn(t, m, "second", tea.MouseLeft)
 	if m.focused(tb) != p || m.focus != core.FocusAgent {
 		t.Fatal("the click should give the plugins pane the keyboard")
 	}

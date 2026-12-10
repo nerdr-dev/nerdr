@@ -6,7 +6,8 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/charmbracelet/lipgloss"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 )
 
@@ -19,7 +20,10 @@ func (m Model) menuRows() int {
 	return 1
 }
 
-func (m Model) View() string {
+// View is the panel render draws.
+func (m Model) View() tea.View { return tea.NewView(m.render()) }
+
+func (m Model) render() string {
 	if m.nerdrDraws() {
 		if m.menuRows() == 1 {
 			return m.menuBar(max(m.width, 1)) // nerdr draws the screen below
@@ -890,18 +894,14 @@ func renderDiff(c *rowCache, lines []diffLine, cursor, viewTop, width, height in
 // goes with the background, or code with no colour of its own would be
 // the terminal's, dark on a light terminal, on a dark pane.
 func onPaneBG(row string) string {
-	if paneBG == "" {
+	if paneBG == nil {
 		return row
 	}
-	p := lipgloss.ColorProfile()
-	bgSeq, fgSeq := p.Color(string(paneBG)).Sequence(true), p.Color(string(paneFG)).Sequence(false)
-	if bgSeq == "" {
-		return row
+	st := ansi.Style{}.BackgroundColor(paneBG)
+	if paneFG != nil {
+		st = st.ForegroundColor(paneFG)
 	}
-	bg := "\x1b[" + bgSeq + "m"
-	if fgSeq != "" {
-		bg = "\x1b[" + bgSeq + ";" + fgSeq + "m"
-	}
+	bg := st.String()
 	row = strings.ReplaceAll(row, "\x1b[0m", "\x1b[0m"+bg)
 	row = strings.ReplaceAll(row, "\x1b[m", "\x1b[m"+bg)
 	return bg + row + ansi.ResetStyle

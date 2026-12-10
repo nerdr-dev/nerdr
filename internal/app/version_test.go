@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/nerdr-dev/nerdr/internal/attach"
@@ -79,16 +79,16 @@ func versionedBox(t *testing.T, version *string) (dial func() (*attach.Conn, err
 // machine.
 func settingsView(m *Model) string {
 	locked(m, func() { m.openSettings() })
-	return ansi.Strip(m.View())
+	return ansi.Strip(m.View().Content)
 }
 
 // nextMachineView moves the dialog open to the next machine, as ctrl+o.
 func nextMachineView(m *Model) string {
-	_, cmd := m.Update(tea.KeyMsg{Type: tea.KeyCtrlO})
+	_, cmd := m.Update(tea.KeyPressMsg{Code: 'o', Mod: tea.ModCtrl})
 	if cmd != nil {
 		m.Update(cmd())
 	}
-	return ansi.Strip(m.View())
+	return ansi.Strip(m.View().Content)
 }
 
 // TestSettingsShowEachMachinesVersion: the settings say the version of
@@ -144,7 +144,7 @@ func TestSettingsShowEachMachinesVersion(t *testing.T) {
 	if v = nextMachineView(m); strings.Contains(v, "0.9.0") || !strings.Contains(v, "on this machine: its version not known") {
 		t.Fatalf("back on this machine:\n%s", v)
 	}
-	m.Update(tea.KeyMsg{Type: tea.KeyEsc})
+	m.Update(tea.KeyPressMsg{Code: tea.KeyEscape})
 
 	// box's core is updated, and started again: the TUI connects to it
 	// again, and it says its new version.
@@ -165,7 +165,7 @@ func TestSettingsShowEachMachinesVersion(t *testing.T) {
 	if !strings.Contains(v, "nerdr 0.9.1 on box") || strings.Contains(v, "this client is") || strings.Contains(v, "0.9.0") {
 		t.Fatalf("box's settings, updated:\n%s", v)
 	}
-	m.Update(tea.KeyMsg{Type: tea.KeyEsc})
+	m.Update(tea.KeyPressMsg{Code: tea.KeyEscape})
 
 	locked(m, func() { m.disconnect(box) })
 	if v = settingsView(m); !strings.Contains(v, "nerdr on box: not connected; it was 0.9.1 when last connected") {

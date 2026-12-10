@@ -1,6 +1,7 @@
 package app
 
 import (
+	"image/color"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -8,8 +9,8 @@ import (
 
 	"github.com/nerdr-dev/nerdr/internal/core"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 )
 
@@ -372,7 +373,7 @@ func (m *Model) paneRow(t *core.Tab, w int) string {
 // newPaneButtons are the buttons that open a terminal, an agent or a code
 // review in a new pane, and the code changes or the plugins in the
 // panel's pane, last, on background bg.
-func (m *Model) newPaneButtons(t *core.Tab, bg lipgloss.Color) string {
+func (m *Model) newPaneButtons(t *core.Tab, bg color.Color) string {
 	st := lipgloss.NewStyle().Background(bg).Foreground(lipgloss.Color("81")).Bold(true)
 	sp := lipgloss.NewStyle().Background(bg).Render(" ")
 	btn := func(label, keys, tip string, run func(m *Model) tea.Cmd) string {
@@ -414,17 +415,17 @@ func (m *Model) goToAgent(a *core.Tab) tea.Cmd {
 // paneMouse handles the mouse on pane p in t's row: a click goes to it, a
 // middle click closes it, a right click shows what can be done to it.
 func (m *Model) paneMouse(t *core.Tab, p *core.PaneTab, ev tea.MouseMsg) tea.Cmd {
-	if ev.Action != tea.MouseActionPress || isWheel(ev) {
+	if !clicked(ev) {
 		return nil
 	}
-	switch ev.Button {
-	case tea.MouseButtonLeft:
+	switch ev.Mouse().Button {
+	case tea.MouseLeft:
 		return m.goToPane(t, p)
-	case tea.MouseButtonMiddle:
+	case tea.MouseMiddle:
 		return tea.Batch(m.goToPane(t, p), m.askClosePane())
-	case tea.MouseButtonRight:
+	case tea.MouseRight:
 		cmd := m.goToPane(t, p)
-		m.openPaneMenu(t, p, ev.X, ev.Y+1)
+		m.openPaneMenu(t, p, ev.Mouse().X, ev.Mouse().Y+1)
 		return cmd
 	}
 	return nil
@@ -460,13 +461,13 @@ func (m *Model) paneEnd(t *core.Tab, p *core.PaneTab, room int) string {
 		return ""
 	}
 	if len(t.Panes()) == 1 {
-		return m.newPaneButtons(t, "")
+		return m.newPaneButtons(t, lipgloss.NoColor{})
 	}
 	ctl := m.paneControls(t, p)
 	if _, w, _ := m.tabArea(t); m.paneCols(t, w)[len(m.paneCols(t, w))-1].P == p {
 		// the buttons for new panes, where they fit beside − and ×; else
 		// in the row over the panes, while there is one
-		if b := m.newPaneButtons(t, "") + " " + ctl; lipgloss.Width(b) <= room {
+		if b := m.newPaneButtons(t, lipgloss.NoColor{}) + " " + ctl; lipgloss.Width(b) <= room {
 			return b
 		}
 		m.btnsOut = true
@@ -804,9 +805,9 @@ func (m *Model) CurAgent() *core.Tab {
 
 // minChipBg is the background of a minimised pane in the row over the
 // panes: lighter than the row, so it stands out as a thing put away.
-const minChipBg = lipgloss.Color("238")
+var minChipBg = lipgloss.Color("238")
 
 // minChipIcon is the □ on a minimised pane's chip, that brings it back.
-func minChipIcon(bg lipgloss.Color) string {
+func minChipIcon(bg color.Color) string {
 	return lipgloss.NewStyle().Background(bg).Foreground(lipgloss.Color("81")).Bold(true).Render("□ ")
 }

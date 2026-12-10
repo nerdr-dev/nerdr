@@ -16,9 +16,9 @@ import (
 	"github.com/nerdr-dev/nerdr/internal/editor"
 	"github.com/nerdr-dev/nerdr/internal/fleet"
 
-	"github.com/charmbracelet/bubbles/textinput"
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	"charm.land/bubbles/v2/textinput"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 )
 
@@ -640,7 +640,7 @@ func (d *settings) next(from, step int) int {
 	return from
 }
 
-func (d *settings) key(m *Model, msg tea.KeyMsg) tea.Cmd {
+func (d *settings) key(m *Model, msg tea.KeyPressMsg) tea.Cmd {
 	if d.editing {
 		switch msg.String() {
 		case "esc":
@@ -651,7 +651,7 @@ func (d *settings) key(m *Model, msg tea.KeyMsg) tea.Cmd {
 			return m.saveSetting(d, d.rows[d.cursor], d.input.Value())
 		}
 		var cmd tea.Cmd
-		d.input, cmd = d.input.Update(msg)
+		d.input, cmd = d.input.Update(m.typed(msg))
 		return cmd
 	}
 	r := d.rows[d.cursor]
@@ -694,7 +694,7 @@ func (d *settings) key(m *Model, msg tea.KeyMsg) tea.Cmd {
 		return m.stepSetting(d, r, -1)
 	case "+", "=":
 		return m.stepSetting(d, r, 1)
-	case "enter", " ":
+	case "enter", "space":
 		switch r.kind {
 		case sBool, sChoice:
 			return m.stepSetting(d, r, 1)
@@ -707,7 +707,7 @@ func (d *settings) key(m *Model, msg tea.KeyMsg) tea.Cmd {
 
 // edit starts typing r's value.
 func (d *settings) edit(r settingRow) {
-	in := textinput.New()
+	in := newInput()
 	in.Prompt = ""
 	in.SetValue(d.text(r))
 	if r.def != "" {
@@ -980,7 +980,7 @@ func (d *settings) view(m *Model, w, h int) string {
 			val += dim("  " + machineLabel(d.mc) + "'s")
 		}
 		if i == d.cursor && d.editing {
-			d.input.Width = max(inner-keyW-6, 10)
+			d.input.SetWidth(max(inner-keyW-6, 10))
 			val = d.input.View()
 		}
 		line := mark + name + strings.Repeat(" ", keyW-lipgloss.Width(name)+2) + val

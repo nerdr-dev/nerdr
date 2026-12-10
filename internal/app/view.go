@@ -1,6 +1,7 @@
 package app
 
 import (
+	"image/color"
 	"strconv"
 	"strings"
 	"time"
@@ -8,8 +9,8 @@ import (
 	"github.com/nerdr-dev/nerdr/internal/core"
 	"github.com/nerdr-dev/nerdr/internal/term"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 )
 
@@ -19,7 +20,7 @@ var (
 	// apart in the rows right on top of each other. While the prefix is
 	// on, the active entry of the row the arrows walk turns a lighter
 	// blue, so you see which row ← → moves along.
-	tabBarBg      = lipgloss.Color("235")
+	tabBarBg      = lipgloss.Color(tabBarBgCode)
 	groupActiveBg = lipgloss.Color("25")
 	tabActiveBg   = lipgloss.Color("24")
 	navActiveBg   = lipgloss.Color("31")
@@ -29,7 +30,7 @@ var (
 	accent       = lipgloss.Color("110")
 	groupAccent  = lipgloss.Color("67")
 	frameColor   = lipgloss.Color("240")
-	lightColours = map[core.Status]lipgloss.Color{
+	lightColours = map[core.Status]color.Color{
 		core.StStarting: lipgloss.Color("244"),
 		core.StIdle:     lipgloss.Color("46"),
 		core.StWorking:  lipgloss.Color("220"),
@@ -87,13 +88,13 @@ func lightGlyph(s core.Status) string {
 
 // lightOn is light on background bg, for the bars: a glyph with no
 // background of its own leaves a hole in a highlighted entry.
-func lightOn(s core.Status, bg lipgloss.Color) string {
+func lightOn(s core.Status, bg color.Color) string {
 	return lipgloss.NewStyle().Background(bg).Foreground(lightColours[s]).Render(lightGlyph(s))
 }
 
 // lightTip is lightOn with a tip saying what the light means; of says
 // what it is the light of, when that is not the tab it is on.
-func (m *Model) lightTip(s core.Status, bg lipgloss.Color, of string) string {
+func (m *Model) lightTip(s core.Status, bg color.Color, of string) string {
 	tip := statusTip(s)
 	if of != "" {
 		tip += " — " + of
@@ -124,9 +125,21 @@ func statusTip(s core.Status) string {
 	return "State not known"
 }
 
-// View draws the screen, and notes where its zones ended up for the
+// View is the screen render draws, in the terminal modes nerdr runs in:
+// the alternate screen, focus reports, and the mouse reports wantMouse
+// says.
+func (m *Model) View() tea.View {
+	v := tea.NewView(m.render())
+	v.AltScreen = true
+	v.ReportFocus = true
+	v.MouseMode = teaMouse(m.mouse)
+	v.WindowTitle = m.title
+	return v
+}
+
+// render draws the screen, and notes where its zones ended up for the
 // mouse; see zones.go.
-func (m *Model) View() string {
+func (m *Model) render() string {
 	m.fleet.Lock()
 	defer m.fleet.Unlock()
 	if m.sameFrame && m.frame != "" && m.frameGen == m.fleet.Gen() {
@@ -329,7 +342,7 @@ func framedEnd(body []string, w, h int, title, end string, active bool) []string
 }
 
 // activeBg is the background of the active tab in the tab row.
-func (m *Model) activeBg() lipgloss.Color {
+func (m *Model) activeBg() color.Color {
 	if m.prefix && !m.onGroups {
 		return navActiveBg
 	}
@@ -432,12 +445,12 @@ func (m *Model) groupBar() string {
 		part = m.tip(part, g+": "+core.Plural(n, "tab")+" · click: go there · right-click: more")
 		items[i] = barItem{st: m.fleet.GroupStatus(g), s: m.zone(part, func(m *Model, ev tea.MouseMsg) tea.Cmd {
 			switch {
-			case ev.Action != tea.MouseActionPress:
+			case !pressed(ev):
 				return nil
-			case ev.Button == tea.MouseButtonLeft:
+			case ev.Mouse().Button == tea.MouseLeft:
 				return m.selectGroup(g)
-			case ev.Button == tea.MouseButtonRight:
-				return m.openGroupMenu(g, ev.X, m.barRows())
+			case ev.Mouse().Button == tea.MouseRight:
+				return m.openGroupMenu(g, ev.Mouse().X, m.barRows())
 			}
 			return nil
 		})}
@@ -465,12 +478,15 @@ func (m *Model) groupBar() string {
 // row's, so the two rows stand apart without a row between them.
 const groupBarBg = "233"
 
+// tabBarBgCode is tabBarBg, as its 256-colour code.
+const tabBarBgCode = "235"
+
 // groupRowBg gives the repository row its own background. The row is
 // drawn on the bars' background, as the tab row is, from parts shared
 // with it (the messages, the scroll markers); its
 // background is swapped afterwards rather than passed down to each.
 func groupRowBg(s string) string {
-	return strings.ReplaceAll(s, "48;5;"+string(tabBarBg), "48;5;"+groupBarBg)
+	return strings.ReplaceAll(s, "48;5;"+tabBarBgCode, "48;5;"+groupBarBg)
 }
 
 // msgRoom is the columns the bars keep for nerdr's messages: room for
@@ -617,20 +633,20 @@ func (m *Model) repoLabel(g string) string {
 // a middle click closes it, a right click shows what can be done to it.
 func (m *Model) tabMouse(t *core.Tab, ev tea.MouseMsg) tea.Cmd {
 	i := m.fleet.TabIndex(t)
-	if ev.Action != tea.MouseActionPress || i < 0 {
+	if !pressed(ev) || i < 0 {
 		return nil
 	}
-	switch ev.Button {
-	case tea.MouseButtonLeft:
+	switch ev.Mouse().Button {
+	case tea.MouseLeft:
 		return m.selectTab(i)
-	case tea.MouseButtonMiddle:
+	case tea.MouseMiddle:
 		return tea.Batch(m.selectTab(i), m.openClose())
-	case tea.MouseButtonRight:
+	case tea.MouseRight:
 		y := m.barRows()
 		if m.sideW() > 0 {
-			y = ev.Y + 1 // under the tab, in the list
+			y = ev.Mouse().Y + 1 // under the tab, in the list
 		}
-		return m.openTabMenu(t, ev.X, y)
+		return m.openTabMenu(t, ev.Mouse().X, y)
 	}
 	return nil
 }

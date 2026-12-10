@@ -1,6 +1,10 @@
 package review
 
-import "github.com/charmbracelet/lipgloss"
+import (
+	"image/color"
+
+	"charm.land/lipgloss/v2"
+)
 
 var (
 	// Pane titles are drawn as a bar across the pane so they read as
@@ -107,7 +111,7 @@ var (
 
 	numStyle, addNumStyle, delNumStyle, hunkNumStyle lipgloss.Style
 	bothNums                                         bool
-	paneBG, paneFG                                   lipgloss.Color
+	paneBG, paneFG                                   color.Color
 )
 
 // statusColor returns the style for a porcelain status code, by the kind
