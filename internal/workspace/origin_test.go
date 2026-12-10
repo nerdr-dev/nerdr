@@ -203,20 +203,21 @@ func TestGitAtLeast(t *testing.T) {
 
 // TestStaleBranchInThePatternsWay: a stale origin/zz, gone from origin,
 // is in the way of origin's zz/more, which the plan's pattern for zz
-// takes along; zz is still told to be new, and the stale one goes.
+// takes along. The stale one goes, and zz is refused for origin's zz/more,
+// which no branch zz could be pushed beside.
 func TestStaleBranchInThePatternsWay(t *testing.T) {
+	if !hasPorcelain() {
+		t.Skip("git is older than 2.41")
+	}
 	root := t.TempDir()
 	a, _ := cloneWithOrigin(t, root, "a")
 	other := filepath.Join(root, "others", "a")
 	run(t, other, "git", "push", "-q", "origin", "HEAD:refs/heads/zz/more")
 	run(t, a.Path, "git", "update-ref", "refs/remotes/origin/zz", "HEAD")
 
-	plan, err := MakePlan(filepath.Join(root, "worktrees"), "zz", []Repo{a})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if plan.Items[0].Mode != "new" {
-		t.Fatalf("mode = %q", plan.Items[0].Mode)
+	_, err := MakePlan(filepath.Join(root, "worktrees"), "zz", []Repo{a})
+	if err == nil || !strings.Contains(err.Error(), "origin has a branch zz/more, so no branch can be named zz;") {
+		t.Fatalf("MakePlan = %v", err)
 	}
 	if refExists(a.Path, "refs/remotes/origin/zz") {
 		t.Fatal("the stale origin/zz was kept")

@@ -39,6 +39,7 @@ func TestPromptCommandsRunInTheShell(t *testing.T) {
 // repository. The repositories looked at are those nerdr makes the part
 // in: those it names, else those its commits are in.
 func TestBranchClashesRefusesBeforeSending(t *testing.T) {
+	t.Setenv("NERDR_WORKTREES", "") // the tab's these tests run in, if any
 	git := func(dir string, args ...string) string {
 		t.Helper()
 		out, err := exec.Command("git", append([]string{"-C", dir}, args...)...).CombinedOutput()
@@ -87,6 +88,17 @@ func TestBranchClashesRefusesBeforeSending(t *testing.T) {
 			t.Errorf("%s: %v, want %q", tc.name, err, tc.want)
 		}
 	}
+
+	// The tab's worktrees, as nerdr gave them, wherever the agent stands.
+	t.Setenv("NERDR_WORKTREES", `["`+api+`","`+web+`"]`)
+	if _, err := branchClashes(t.TempDir(), []spinoff.Part{{Branch: "deps/charm-v2"}}); err == nil ||
+		!strings.HasPrefix(err.Error(), "deps/charm-v2: branch in api: branch deps exists") {
+		t.Fatalf("from outside the tab: %v", err)
+	}
+	if _, err := branchClashes(web, []spinoff.Part{{Branch: "deps/charm-v2"}}); err == nil {
+		t.Fatal("from one of the tab's repositories, the others went unseen")
+	}
+	t.Setenv("NERDR_WORKTREES", "")
 
 	// One of origin's in the way, as last fetched, is noted, not refused.
 	git(web, "update-ref", "refs/remotes/origin/fix", "HEAD")

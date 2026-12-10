@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"fmt"
 	"io"
 	"os"
@@ -208,9 +209,15 @@ func branchClashes(cwd string, parts []spinoff.Part) (notes []string, err error)
 	return notes, nil
 }
 
-// tabRepos are the repositories of the tab the agent stands in: cwd's,
-// or in a tab with several, those in the folders under it.
+// tabRepos are the repositories of the tab the agent runs in: its
+// worktrees, as nerdr gave them the agent in NERDR_WORKTREES, wherever the
+// agent stands; without, cwd's, or in a tab with several, those in the
+// folders under it.
 func tabRepos(cwd string) []string {
+	var wts []string
+	if err := json.Unmarshal([]byte(os.Getenv("NERDR_WORKTREES")), &wts); err == nil && len(wts) > 0 {
+		return wts
+	}
 	if _, err := os.Lstat(filepath.Join(cwd, ".git")); err == nil {
 		return []string{cwd}
 	}

@@ -13,6 +13,7 @@ import (
 	"crypto/sha256"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -172,7 +173,8 @@ func BranchClash(repo, branch string) error {
 
 // OriginBranchClash is BranchClash for origin's branches as last fetched,
 // which a branch made here could not be pushed beside. The copy here may
-// be of one deleted on origin since: originClash asks origin.
+// be of one deleted on origin since, or lack one pushed since: a plan asks
+// origin itself (originClash).
 func OriginBranchClash(repo, branch string) error {
 	if name := clashIn(repo, "refs/remotes/origin/", branch); name != "" {
 		return clashErr(fmt.Sprintf("origin has a branch %s", name), name, branch)
@@ -180,27 +182,33 @@ func OriginBranchClash(repo, branch string) error {
 	return nil
 }
 
-// originClash is OriginBranchClash with origin asked whether it still has
-// the branch in the way: one it has not is let go of here, as remoteBranch
-// does its own, and the next looked at. Origin out of reach, nothing is
-// said: the branch can be made here all the same, and a push will say.
+// originClash is, for a git without fetch --porcelain, where the fetch
+// tells nothing of the branches in the way, OriginBranchClash with
+// origin asked, in an ls-remote, whether it has the ones its copy here
+// says it has: it may be of one deleted since. The connection is made
+// only then. Origin out of reach, nothing is said: the branch can be made
+// here all the same, and a push will say.
 func originClash(repo, branch string) error {
-	for range 10 {
-		name := clashIn(repo, "refs/remotes/origin/", branch)
-		if name == "" {
-			return nil
-		}
-		out, err := gitOrigin(repo, "ls-remote", "origin", "refs/heads/"+name)
-		if err != nil {
-			return nil
-		}
-		for _, l := range strings.Split(out, "\n") {
-			if f := strings.Fields(l); len(f) == 2 && f[1] == "refs/heads/"+name {
+	if clashIn(repo, "refs/remotes/origin/", branch) == "" {
+		return nil
+	}
+	args := []string{"ls-remote", "--heads", "origin"}
+	parts := strings.Split(branch, "/")
+	for i := 1; i < len(parts); i++ {
+		args = append(args, "refs/heads/"+strings.Join(parts[:i], "/"))
+	}
+	args = append(args, "refs/heads/"+branch+"/*")
+	out, err := gitOrigin(repo, args...)
+	if err != nil {
+		return nil
+	}
+	for _, l := range strings.Split(out, "\n") {
+		// ls-remote matches a pattern against the end of a ref: what it
+		// lists is checked again here.
+		if f := strings.Fields(l); len(f) == 2 {
+			if name, ok := strings.CutPrefix(f[1], "refs/heads/"); ok && inWay(name, branch) {
 				return clashErr(fmt.Sprintf("origin has a branch %s", name), name, branch)
 			}
-		}
-		if _, err := git(repo, "update-ref", "-d", "refs/remotes/origin/"+name); err != nil {
-			return nil
 		}
 	}
 	return nil
@@ -222,7 +230,7 @@ func clashIn(repo, prefix, branch string) string {
 	}
 	for _, ref := range strings.Split(out, "\n") {
 		name, ok := strings.CutPrefix(strings.TrimSpace(ref), prefix)
-		if ok && name != branch && name != "HEAD" && (strings.HasPrefix(branch, name+"/") || strings.HasPrefix(name, branch+"/")) {
+		if ok && inWay(name, branch) {
 			return name
 		}
 	}
@@ -435,11 +443,6 @@ func planItem(r Repo, path, branch, on string) (PlanItem, error) {
 			return it, fmt.Errorf("%s: %w", r.Name, err)
 		}
 	}
-	if it.Mode == "new" {
-		if err := originClash(r.Path, branch); err != nil {
-			return it, fmt.Errorf("%s: %w", r.Name, err)
-		}
-	}
 	if it.Mode == "local" {
 		// Counted against the base as it is now, as for "remote".
 		baseID = fetchBase(r.Path, base)
@@ -481,7 +484,9 @@ func planItem(r Repo, path, branch, on string) (PlanItem, error) {
 // now; baseID is the commit origin named for base, "" when git could not
 // say (see fetchOrigin). err is origin's branch that could not be fetched
 // for a stale ref here in its way, which would otherwise be taken for a
-// branch origin has not, and started anew.
+// branch origin has not, and started anew; or, when origin has not the
+// branch, one of origin's in the way of making it (see BranchClash),
+// asked of origin in the same fetch.
 func remoteBranch(repo, branch, base string) (has bool, baseID string, err error) {
 	ref := "refs/remotes/origin/" + branch
 	known := refExists(repo, ref)
@@ -493,8 +498,10 @@ func remoteBranch(repo, branch, base string) (has bool, baseID string, err error
 		// as the branch's own name does, so the base comes along in the
 		// one fetch either way. It takes origin's other branches whose
 		// names start with this one's as well, as a plain git fetch
-		// would.
-		f, ferr := fetchOrigin(repo, append([]string{"+refs/heads/" + branch + "*:" + ref + "*"}, baseRefspec(base)...)...)
+		// would: those under it among them. Those above it, its folders,
+		// come by inWayRefspecs.
+		specs := append([]string{"+refs/heads/" + branch + "*:" + ref + "*"}, inWayRefspecs(branch)...)
+		f, ferr := fetchOrigin(repo, append(specs, baseRefspec(base)...)...)
 		switch {
 		case ferr != nil && !f.listed():
 			// Offline, or the login refused: asking again would only ask
@@ -507,6 +514,17 @@ func remoteBranch(repo, branch, base string) (has bool, baseID string, err error
 		if !has && known {
 			_, _ = git(repo, "update-ref", "-d", ref)
 		}
+		if !has {
+			// Listed by origin, whether it could be written here or not.
+			listed := slices.Collect(maps.Keys(f.ids))
+			listed = append(listed, slices.Collect(maps.Keys(f.rejected))...)
+			slices.Sort(listed)
+			for _, k := range listed {
+				if name, ok := strings.CutPrefix(k, "refs/remotes/origin/"); ok && inWay(name, branch) {
+					return false, "", clashErr(fmt.Sprintf("origin has a branch %s", name), name, branch)
+				}
+			}
+		}
 		return has, f.ids[base], nil
 	}
 	_, err = gitOrigin(repo, append([]string{"fetch", "--quiet", "origin", "+refs/heads/" + branch + ":" + ref}, baseRefspec(base)...)...)
@@ -517,10 +535,34 @@ func remoteBranch(repo, branch, base string) (has bool, baseID string, err error
 		if known {
 			_, _ = git(repo, "update-ref", "-d", ref)
 		}
-		return false, "", nil
+		return false, "", originClash(repo, branch)
 	}
 	// Any other failure (offline, say): the local copy is the best guess.
 	return known, "", nil
+}
+
+// inWayRefspecs are what to fetch, with the branch's own pattern, for
+// origin to list each of the branch's folders it has as a branch: a
+// pattern, as a name origin has not would fail the fetch, which matches
+// the folder's own name and little else, its * before its last letter.
+func inWayRefspecs(branch string) []string {
+	var out []string
+	parts := strings.Split(branch, "/")
+	for i := 1; i < len(parts); i++ {
+		p := strings.Join(parts[:i], "/")
+		pat := p + "*"
+		if len(p) > 1 {
+			pat = p[:len(p)-1] + "*" + p[len(p)-1:]
+		}
+		out = append(out, "+refs/heads/"+pat+":refs/remotes/origin/"+pat)
+	}
+	return out
+}
+
+// inWay says whether a branch name is in the way of one named branch: one
+// of its folders, or one under it.
+func inWay(name, branch string) bool {
+	return name != branch && name != "HEAD" && (strings.HasPrefix(branch, name+"/") || strings.HasPrefix(name, branch+"/"))
 }
 
 // baseRefspec is what to fetch to bring base, origin's main (or master)
