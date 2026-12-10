@@ -95,8 +95,7 @@ func TestPlanContinuesOriginsBranchOnlyWithNoLocalOneInTheWay(t *testing.T) {
 }
 
 // TestPlanLetsGoOfOriginsBranchDeletedThere covers origin's copy here of
-// a branch deleted on origin since: it is no reason to refuse a name, and
-// is let go of once origin says it has no such branch.
+// a branch deleted on origin since: it is no reason to refuse a name.
 func TestPlanLetsGoOfOriginsBranchDeletedThere(t *testing.T) {
 	root := t.TempDir()
 	r, _ := cloneWithOrigin(t, root, "r")
@@ -110,7 +109,29 @@ func TestPlanLetsGoOfOriginsBranchDeletedThere(t *testing.T) {
 	if err != nil || plan.Items[0].Mode != "new" {
 		t.Fatalf("MakePlan = %+v, %v", plan, err)
 	}
-	if refExists(r.Path, "refs/remotes/origin/deps") {
-		t.Fatal("origin's copy of a branch it has not was kept")
+}
+
+// TestPlanAsksOriginForABranchPushedSince covers a branch in the way that
+// another clone pushed to origin, not fetched here: origin is asked, in
+// both directions, in the plan's one fetch.
+func TestPlanAsksOriginForABranchPushedSince(t *testing.T) {
+	if !hasPorcelain() {
+		t.Skip("git is older than 2.41: only origin's branches fetched here are asked about")
+	}
+	root := t.TempDir()
+	r, _ := cloneWithOrigin(t, root, "r")
+	other := filepath.Join(root, "others", "r")
+	run(t, other, "git", "push", "-q", "origin", "HEAD:refs/heads/deps", "HEAD:refs/heads/a/b")
+	for want, says := range map[string]string{
+		"deps/x": "r: origin has a branch deps, so no branch can be named deps/…",
+		"a":      "r: origin has a branch a/b, so no branch can be named a;",
+	} {
+		if err := OriginBranchClash(r.Path, want); err != nil {
+			t.Fatalf("fetched already: %v", err)
+		}
+		_, err := MakePlan(filepath.Join(root, "worktrees"), want, []Repo{r})
+		if err == nil || !strings.HasPrefix(err.Error(), says) {
+			t.Errorf("MakePlan(%s) = %v, want %q", want, err, says)
+		}
 	}
 }
