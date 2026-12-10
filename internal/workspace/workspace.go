@@ -1255,6 +1255,25 @@ func UnpushedAt(w Worktree, commit string) int {
 	return n
 }
 
+// Untouched reports whether nothing was done in w: no changes that are not
+// committed, untracked files included, and head, the commit it has
+// checked out, in its base branch already. False when git cannot say.
+func Untouched(w Worktree, head string) bool {
+	if head == "" {
+		return false
+	}
+	base := baseRef(w.Path)
+	if base == "" || base == w.Branch {
+		return false
+	}
+	s, err := git(w.Path, "status", "--porcelain", "-z")
+	if err != nil || s != "" {
+		return false
+	}
+	_, err = git(w.Path, "merge-base", "--is-ancestor", "--end-of-options", head, base)
+	return err == nil
+}
+
 // Head is the commit w has checked out, or "" when git cannot say.
 func Head(w Worktree) string {
 	s, err := git(w.Path, "rev-parse", "HEAD")

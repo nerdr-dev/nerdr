@@ -1101,3 +1101,42 @@ func TestNestPutsBackOnFailure(t *testing.T) {
 		t.Fatalf("the worktree moved: %+v, %v", wt, ok)
 	}
 }
+
+// TestUntouched: a new worktree's branch, nothing done in it, is untouched,
+// as it still is once main has gone on; not with a file not committed, nor
+// with a commit of its own.
+func TestUntouched(t *testing.T) {
+	root := t.TempDir()
+	a := newRepo(t, root, "a")
+	plan, err := MakePlan(filepath.Join(root, "worktrees"), "feat/x", []Repo{a})
+	if err != nil {
+		t.Fatal(err)
+	}
+	wts, err := plan.Execute()
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := wts[0]
+	if !Untouched(w, Head(w)) {
+		t.Fatal("a new branch is not untouched")
+	}
+	run(t, a.Path, "git", "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "on main")
+	if !Untouched(w, Head(w)) {
+		t.Fatal("main going on touched the branch")
+	}
+	if Untouched(w, "") {
+		t.Fatal("untouched with no head")
+	}
+	f := filepath.Join(w.Path, "new.txt")
+	if err := os.WriteFile(f, []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if Untouched(w, Head(w)) {
+		t.Fatal("untouched with a file not committed")
+	}
+	run(t, w.Path, "git", "add", "new.txt")
+	run(t, w.Path, "git", "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "work")
+	if Untouched(w, Head(w)) {
+		t.Fatal("untouched with a commit of its own")
+	}
+}

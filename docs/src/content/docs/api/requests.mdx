@@ -540,7 +540,9 @@ TUI's close dialog does.
   close without `remove`.
 - The branches are kept, unless the pull request of every one is merged
   on GitHub or GitLab with the head the branch has: then they are deleted as well,
-  as pressing enter in the close dialog does.
+  as pressing enter in the close dialog does. A branch in which nothing
+  was done, with no commits its base does not have and no uncommitted
+  changes, counts as merged here, as long as one other is.
 - `tab` must be the tab's own ID, not the ID of another agent in it.
 
 The answer comes once the tab's programs have stopped and its worktrees

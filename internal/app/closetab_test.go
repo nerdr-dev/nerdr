@@ -187,3 +187,34 @@ func TestCloseSaysWhatStillRuns(t *testing.T) {
 		t.Fatalf("nothing runs:\n%s", v)
 	}
 }
+
+// TestCloseMergedWithAnUntouchedRepository: in a tab of two repositories,
+// one with a merged pull request and nothing done in the other, the dialog
+// says merged and enter deletes both branches; not when the other's head
+// is not the one found untouched.
+func TestCloseMergedWithAnUntouchedRepository(t *testing.T) {
+	for _, moved := range []bool{false, true} {
+		m := testModel(t)
+		tb := m.Cur()
+		tb.Worktrees = append(tb.Worktrees, tb.Worktrees[0])
+		tb.Worktrees[1].Path += "-api"
+		a, b := tb.Worktrees[0].Path, tb.Worktrees[1].Path
+		m.openCloseFor(tb)
+		info := core.CloseInfoMsg{T: m.home().Core.Ref(tb),
+			Heads:       map[string]string{a: "abc", b: "def"},
+			MergedHeads: map[string]string{a: "abc"},
+			Untouched:   map[string]string{b: "def"}}
+		if moved {
+			info.Untouched[b] = "old"
+		}
+		m.Update(core.Reply{Ev: info})
+		v := ansi.Strip(m.View())
+		want := "y delete the worktrees and the branches — merged (enter)"
+		if moved {
+			want = "y delete the worktrees and the branches — not merged"
+		}
+		if !strings.Contains(v, want) {
+			t.Fatalf("moved %v: no %q:\n%s", moved, want, v)
+		}
+	}
+}

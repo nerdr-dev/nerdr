@@ -446,3 +446,47 @@ func TestCloseTabStopsWhatItLeftRunning(t *testing.T) {
 	case <-time.After(100 * time.Millisecond):
 	}
 }
+
+// TestAPICloseTabDeletesAnUntouchedBranch: closing a tab of two
+// repositories with remove, the pull request of one merged and nothing
+// done in the other, deletes both branches with the worktrees.
+func TestAPICloseTabDeletesAnUntouchedBranch(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("no git")
+	}
+	m := paneCore(t)
+	root := t.TempDir()
+	web, api := gitRepo(t, root, "web"), gitRepo(t, root, "api")
+	plan, err := workspace.MakePlan(filepath.Join(root, "worktrees"), "fix-login", []workspace.Repo{web, api})
+	if err != nil {
+		t.Fatal(err)
+	}
+	wts, err := plan.Execute()
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.Tabs[0].Dir, m.Tabs[0].Worktrees = plan.Dir, wts
+	gitIn(t, wts[0].Path, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "fix")
+	merged := workspace.Head(wts[0])
+	mergedHeads = func([]workspace.Worktree) map[string]string { return map[string]string{wts[0].Path: merged} }
+	defer func() { mergedHeads = mergedBranchHeads }()
+	c, err := m.APIStartClose("t1", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := c.Look(); err != nil {
+		t.Fatal(err)
+	}
+	cmd, err := m.APIClose(c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ev, ok := cmd().(TabClosedMsg); !ok || ev.Err != "" {
+		t.Fatalf("event %+v", ev)
+	}
+	for _, r := range []workspace.Repo{web, api} {
+		if out, err := exec.Command("git", "-C", r.Path, "rev-parse", "--verify", "-q", "fix-login").CombinedOutput(); err == nil {
+			t.Fatalf("%s: branch kept at %s", r.Name, out)
+		}
+	}
+}

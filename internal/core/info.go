@@ -327,20 +327,31 @@ func (in TabInfo) Prs() []forge.Status {
 	return out
 }
 
-// Merged reports whether every worktree of the tab has a merged pull
-// request: its work is safely in main. A branch that went on after its
-// pull request was merged is not: the commits after it are in no pull
-// request, and closing the tab for a merged one could delete them.
+// Merged reports whether the tab's work is safely in main: at least one
+// worktree has a merged pull request, and every other one too, or nothing
+// was done in it (untouched). A tab of many repositories often has work in
+// one of them alone. A branch that went on after its pull request was
+// merged is not merged: the commits after it are in no pull request, and
+// closing the tab for a merged one could delete them.
 func (in TabInfo) Merged() bool {
-	if len(in.Wts) == 0 {
-		return false
-	}
+	n := 0
 	for _, w := range in.Wts {
-		if !w.HasPR || w.Pr.State != "MERGED" || w.Pr.After > 0 {
+		switch {
+		case w.HasPR && w.Pr.State == "MERGED" && w.Pr.After == 0:
+			n++
+		case !w.untouched():
 			return false
 		}
 	}
-	return true
+	return n > 0
+}
+
+// untouched reports whether nothing was done in the worktree: no commit
+// its base does not have, no change not committed, and no open pull
+// request.
+func (w WtInfo) untouched() bool {
+	return w.Err == "" && w.Stats.Base != "" && w.Stats.Ahead == 0 && w.Uncommitted == 0 &&
+		!(w.HasPR && w.Pr.State == "OPEN")
 }
 
 // LookAgain asks for a fresh look at t's branches, and with pr at its

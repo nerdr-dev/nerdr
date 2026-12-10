@@ -263,7 +263,9 @@ asks what to keep:
 | `n` | Cancel |
 
 `enter` is `y` when the branch's pull request is merged, and `w` when it
-is not; the dialog says which. nerdr warns about uncommitted changes and
+is not; the dialog says which. In a tab of several repositories, one in
+which nothing was done (no commits of its own, no uncommitted changes)
+does not keep the tab from counting as merged. nerdr warns about uncommitted changes and
 unpushed commits, and asks again with `Y` before deleting them.
 
 Closing a tab stops everything in it: its agents, its terminals, and what

@@ -174,6 +174,8 @@ type closeTab struct {
 	// programs left running outside them: closing stops both.
 	running, background []string
 	mergedHeads         map[string]string
+	// untouched has, by path, the head of each worktree nothing was done in.
+	untouched map[string]string
 	// heads is the commit each worktree had when git was asked, by path:
 	// a branch is deleted only if it still points there.
 	heads map[string]string
@@ -225,7 +227,7 @@ func (m *Model) onCloseInfo(msg core.CloseInfoMsg) {
 	if c, ok := m.dialog.(*closeTab); ok && c.t == m.fleet.ByRef(msg.T) {
 		c.dirty, c.unpushed, c.loaded = msg.Dirty, msg.Unpushed, true
 		c.running, c.background = msg.Running, msg.Background
-		c.mergedHeads, c.heads = msg.MergedHeads, msg.Heads
+		c.mergedHeads, c.heads, c.untouched = msg.MergedHeads, msg.Heads, msg.Untouched
 	}
 }
 
@@ -243,10 +245,9 @@ func (c *closeTab) canDeleteBranches() bool {
 	return true
 }
 
-// merged reports whether every branch's pull request is merged with the
-// head it has now.
+// merged reports whether the tab's work is all merged: see core.AllMerged.
 func (c *closeTab) merged() bool {
-	return len(c.t.Worktrees) > 0 && len(c.mergedHeads) == len(c.t.Worktrees)
+	return core.AllMerged(c.t.Worktrees, c.heads, c.mergedHeads, c.untouched)
 }
 
 // branchHeads is what deleting the branches expects them to point at.
@@ -289,7 +290,8 @@ func (c *closeTab) key(m *Model, msg tea.KeyMsg) tea.Cmd {
 	}
 	if k == "enter" {
 		// Enter, the key pressed without reading, deletes no branch but
-		// one merged on GitHub: else only the worktree, the branch kept.
+		// one merged on GitHub, and with it those nothing was done in:
+		// else only the worktree, the branch kept.
 		k = "w"
 		if c.merged() && c.canDeleteBranches() {
 			k = "y"
