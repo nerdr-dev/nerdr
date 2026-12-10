@@ -553,6 +553,9 @@ func (m *Model) spinoffPrompted(t *core.Tab) tea.Cmd {
 		d.waiting = false
 		d.err = machineLabel(d.waitOn) + " cannot be reached now: pick where to make the tab, and press enter again"
 	default:
+		// Tried once: should it fail, the user says again.
+		d.waiting = false
+		m.unpark(d)
 		cmd = m.spinoffMake(d)
 	}
 	if !shown {
