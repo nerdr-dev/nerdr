@@ -47,8 +47,9 @@ type spinoffDialog struct {
 	// soon as the part's prompt comes: the agent sends it after the plan.
 	// waitOn is the machine, as the user said with enter, and waitPart
 	// the part. On the tab's own machine its core waits instead
-	// (core.Tab.SpinoffWait), and stopped is the part the user stopped
-	// that wait for, till core has heard.
+	// (core.Tab.SpinoffWait), and stopped is the wait the user gave up,
+	// by its WaitID, till core has heard: another, from another client,
+	// is not hidden by it.
 	waiting  bool
 	waitOn   *fleet.Machine
 	waitPart string
@@ -92,16 +93,20 @@ func (m *Model) openSpinoff(t *core.Tab) tea.Cmd {
 	if t.Spinoff == nil || len(t.Spinoff.Next) == 0 {
 		return nil
 	}
-	if d := m.spinoffParked; d != nil && d.t == t {
+	gone := ""
+	if d := m.parkedFor(t); d != nil {
 		// Still waiting to make the tab on another machine, as the user
-		// left it.
-		if d.waiting && d.waitPart == t.Spinoff.Next[0].ID {
+		// left it, while that machine is there.
+		m.unpark(d)
+		switch {
+		case d.waiting && d.waitPart == t.Spinoff.Next[0].ID && d.target(m) == d.waitOn:
 			m.dialog = d
 			return d.branch.Focus()
+		case d.waiting && d.waitPart == t.Spinoff.Next[0].ID:
+			gone = machineLabel(d.waitOn) + " cannot be reached now: pick where to make the tab, and press enter again"
 		}
-		m.spinoffParked = nil
 	}
-	d := &spinoffDialog{t: t}
+	d := &spinoffDialog{t: t, err: gone}
 	d.branch = textinput.New()
 	d.branch.Prompt = "branch: "
 	d.branch.CharLimit = 100
@@ -116,6 +121,9 @@ func (m *Model) openSpinoff(t *core.Tab) tea.Cmd {
 			d.branch.CursorEnd()
 		}
 		d.err = f.Err
+	}
+	if gone != "" {
+		d.err = gone
 	}
 	m.dialog = d
 	return d.branch.Focus()
@@ -157,7 +165,7 @@ func (d *spinoffDialog) reset(m *Model) bool {
 // when there is none, or the user stopped it.
 func (d *spinoffDialog) coreWait() *core.SpinoffCreate {
 	w := d.t.SpinoffWait
-	if w == nil || d.t.Spinoff == nil || len(d.t.Spinoff.Next) == 0 || w.Part.ID != d.part().ID || w.Part.ID == d.stopped {
+	if w == nil || d.t.Spinoff == nil || len(d.t.Spinoff.Next) == 0 || w.Part.ID != d.part().ID || w.WaitID == d.stopped {
 		return nil
 	}
 	return w
@@ -169,17 +177,48 @@ func (d *spinoffDialog) isWaiting() bool { return d.waiting || d.coreWait() != n
 
 // stopWaiting gives up making the tab as soon as the prompt comes, for
 // the user to change something first.
-func (d *spinoffDialog) stopWaiting(m *Model) tea.Cmd {
+func (d *spinoffDialog) stopWaiting(m *Model) (tea.Cmd, bool) {
 	d.waiting = false
-	if m.spinoffParked == d {
-		m.spinoffParked = nil
-	}
+	m.unpark(d)
 	w := d.coreWait()
 	if w == nil {
+		return nil, true
+	}
+	id := w.WaitID
+	cmd, ok := m.doChecked(core.SpinoffUnwait{T: m.fleet.Ref(d.t), Part: w.Part.ID, WaitID: id})
+	if !ok {
+		// Core still waits, and makes the tab as the prompt comes.
+		d.err = "could not tell nerdr to stop waiting: the tab is still made as soon as the prompt comes"
+		return cmd, false
+	}
+	d.stopped = id
+	return cmd, true
+}
+
+// parkedFor is the dialog left waiting for t's part's prompt, to make the
+// tab on another machine, nil when there is none.
+func (m *Model) parkedFor(t *core.Tab) *spinoffDialog {
+	d := m.spinoffParked[m.fleet.Ref(t)]
+	if d == nil || d.t != t {
 		return nil
 	}
-	d.stopped = w.Part.ID
-	return m.do(core.SpinoffUnwait{T: m.fleet.Ref(d.t), Part: w.Part.ID})
+	return d
+}
+
+// park keeps d, waiting, when it closes: one for each tab.
+func (m *Model) park(d *spinoffDialog) {
+	if m.spinoffParked == nil {
+		m.spinoffParked = map[core.TabRef]*spinoffDialog{}
+	}
+	m.spinoffParked[m.fleet.Ref(d.t)] = d
+}
+
+// unpark lets go of d, if it is the one kept for its tab.
+func (m *Model) unpark(d *spinoffDialog) {
+	ref := m.fleet.Ref(d.t)
+	if m.spinoffParked[ref] == d {
+		delete(m.spinoffParked, ref)
+	}
 }
 
 // fromWait fills the dialog in with what the user chose for the tab its
@@ -324,8 +363,15 @@ func (d *spinoffDialog) key(m *Model, msg tea.KeyMsg) tea.Cmd {
 	}
 	if d.isWaiting() && msg.String() != "enter" {
 		// Any other key is to change what is made, or not make it.
-		stop := d.stopWaiting(m)
-		if k := msg.String(); k == "esc" || k == "ctrl+c" {
+		id := d.part().ID
+		stop, ok := d.stopWaiting(m)
+		if k := msg.String(); k == "esc" || k == "ctrl+c" || !ok {
+			return stop
+		}
+		// What core told while it was asked may have closed the dialog,
+		// or gone on to another part: the key is not for that one.
+		if m.dialog != d || m.fleet.TabIndex(d.t) < 0 || d.t.Spinoff == nil || len(d.t.Spinoff.Next) == 0 ||
+			d.part().ID != id || d.busy(m) != "" {
 			return stop
 		}
 		return tea.Batch(stop, d.edit(m, msg))
@@ -459,13 +505,11 @@ func (m *Model) spinoffMake(d *spinoffDialog) tea.Cmd {
 		// client, which goes through the steps there. Kept when the
 		// dialog closes, for the user to go to another tab meanwhile.
 		d.waiting, d.waitOn, d.waitPart = true, d.target(m), pt.ID
-		m.spinoffParked = d
+		m.park(d)
 		return nil
 	}
 	d.waiting = false
-	if m.spinoffParked == d {
-		m.spinoffParked = nil
-	}
+	m.unpark(d)
 	if pt.Prompt == "" {
 		// The agent writes it still: its core makes it as soon as it
 		// comes, whichever tab the user is in then.
@@ -485,7 +529,7 @@ func (m *Model) spinoffMake(d *spinoffDialog) tea.Cmd {
 func (m *Model) spinoffPrompted(t *core.Tab) tea.Cmd {
 	d, shown := m.dialog.(*spinoffDialog)
 	if shown = shown && d.t == t; !shown {
-		d = m.spinoffParked
+		d = m.parkedFor(t)
 	}
 	if d == nil || d.t != t || !d.waiting || t.Spinoff == nil || len(t.Spinoff.Next) == 0 ||
 		d.part().ID != d.waitPart || d.part().Prompt == "" {
@@ -502,7 +546,7 @@ func (m *Model) spinoffPrompted(t *core.Tab) tea.Cmd {
 	}
 	if !shown {
 		// No dialog to say why it was not made.
-		m.spinoffParked = nil
+		m.unpark(d)
 		if d.err != "" {
 			m.toast("spinoff " + strings.TrimSpace(d.branch.Value()) + ": " + d.err)
 		}
@@ -546,8 +590,8 @@ func (m *Model) spinoffNext(t *core.Tab, o spinoff.Outcome) tea.Cmd {
 // next is asked about, in the dialog when it is shown or when nothing else
 // is; with none left, the dialog closes.
 func (m *Model) spinoffMoved(t *core.Tab, left int) tea.Cmd {
-	if p := m.spinoffParked; p != nil && p.t == t {
-		m.spinoffParked = nil // its part is done with
+	if p := m.parkedFor(t); p != nil {
+		m.unpark(p) // its part is done with
 	}
 	d, shown := m.dialog.(*spinoffDialog)
 	shown = shown && d.t == t
