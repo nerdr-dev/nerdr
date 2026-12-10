@@ -358,15 +358,15 @@ func TestAPICloseTabKeepsACommitMadeDuringTheLook(t *testing.T) {
 			gitIn(t, wt, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "late")
 			late = gitIn(t, wt, "rev-parse", "HEAD")
 		}
-		mergedHeads = func(wts []workspace.Worktree) map[string]string {
-			return map[string]string{wt: workspace.Head(wts[0])} // the late commit
+		branchPRs = func(wts []workspace.Worktree) (map[string]string, map[string]bool) {
+			return map[string]string{wt: workspace.Head(wts[0])}, nil // the late commit
 		}
 		c, err := m.APIStartClose("t1", true)
 		if err != nil {
 			t.Fatal(err)
 		}
 		err = c.Look()
-		afterHeads, mergedHeads = nil, mergedBranchHeads
+		afterHeads, branchPRs = nil, branchPRsOf
 		if err != nil {
 			t.Fatalf("detached %v: %v", detach, err)
 		}
@@ -449,15 +449,74 @@ func TestCloseTabStopsWhatItLeftRunning(t *testing.T) {
 
 // TestAPICloseTabDeletesAnUntouchedBranch: closing a tab of two
 // repositories with remove, the pull request of one merged and nothing
-// done in the other, deletes both branches with the worktrees.
+// done in the other, deletes both branches with the worktrees; but keeps
+// the untouched one when its base moved between the look and the close,
+// and so no longer has its commit.
 func TestAPICloseTabDeletesAnUntouchedBranch(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
 	}
-	m := paneCore(t)
+	for _, moved := range []bool{false, true} {
+		m := paneCore(t)
+		root := t.TempDir()
+		web, api := gitRepo(t, root, "web"), gitRepo(t, root, "api")
+		plan, err := workspace.MakePlan(filepath.Join(root, "worktrees"), "fix-login", []workspace.Repo{web, api})
+		if err != nil {
+			t.Fatal(err)
+		}
+		wts, err := plan.Execute()
+		if err != nil {
+			t.Fatal(err)
+		}
+		m.Tabs[0].Dir, m.Tabs[0].Worktrees = plan.Dir, wts
+		for _, w := range wts {
+			gitIn(t, w.Path, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "fix")
+		}
+		// api's commit is in its main as well: nothing to lose there.
+		gitIn(t, api.Path, "merge", "-q", "--ff-only", "fix-login")
+		merged := workspace.Head(wts[0])
+		branchPRs = func([]workspace.Worktree) (map[string]string, map[string]bool) {
+			return map[string]string{wts[0].Path: merged}, nil
+		}
+		c, err := m.APIStartClose("t1", true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		err = c.Look()
+		branchPRs = branchPRsOf
+		if err != nil {
+			t.Fatalf("moved %v: %v", moved, err)
+		}
+		if moved {
+			gitIn(t, api.Path, "reset", "-q", "--hard", "HEAD~1")
+		}
+		cmd, err := m.APIClose(c)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ev, ok := cmd().(TabClosedMsg)
+		if !ok || (ev.Err != "") != moved {
+			t.Fatalf("moved %v: event %+v", moved, ev)
+		}
+		for _, r := range []workspace.Repo{web, api} {
+			_, err := exec.Command("git", "-C", r.Path, "rev-parse", "--verify", "-q", "fix-login").CombinedOutput()
+			if kept := err == nil; kept != (moved && r.Name == "api") {
+				t.Fatalf("moved %v: %s branch kept %v", moved, r.Name, kept)
+			}
+		}
+	}
+}
+
+// TestUntouchedLeavesOutAnOpenPR: a worktree with an open pull request is
+// not untouched, though its head is in its base: one into a release
+// branch, say, of a commit main has.
+func TestUntouchedLeavesOutAnOpenPR(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("no git")
+	}
 	root := t.TempDir()
-	web, api := gitRepo(t, root, "web"), gitRepo(t, root, "api")
-	plan, err := workspace.MakePlan(filepath.Join(root, "worktrees"), "fix-login", []workspace.Repo{web, api})
+	repo := gitRepo(t, root, "web")
+	plan, err := workspace.MakePlan(filepath.Join(root, "worktrees"), "backport", []workspace.Repo{repo})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -465,28 +524,12 @@ func TestAPICloseTabDeletesAnUntouchedBranch(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	m.Tabs[0].Dir, m.Tabs[0].Worktrees = plan.Dir, wts
-	gitIn(t, wts[0].Path, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "fix")
-	merged := workspace.Head(wts[0])
-	mergedHeads = func([]workspace.Worktree) map[string]string { return map[string]string{wts[0].Path: merged} }
-	defer func() { mergedHeads = mergedBranchHeads }()
-	c, err := m.APIStartClose("t1", true)
-	if err != nil {
-		t.Fatal(err)
+	p := wts[0].Path
+	heads := map[string]string{p: workspace.Head(wts[0])}
+	if u, _ := untouchedIn(wts, heads, nil, nil); u[p] == "" {
+		t.Fatal("a new branch is not untouched")
 	}
-	if err := c.Look(); err != nil {
-		t.Fatal(err)
-	}
-	cmd, err := m.APIClose(c)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if ev, ok := cmd().(TabClosedMsg); !ok || ev.Err != "" {
-		t.Fatalf("event %+v", ev)
-	}
-	for _, r := range []workspace.Repo{web, api} {
-		if out, err := exec.Command("git", "-C", r.Path, "rev-parse", "--verify", "-q", "fix-login").CombinedOutput(); err == nil {
-			t.Fatalf("%s: branch kept at %s", r.Name, out)
-		}
+	if u, b := untouchedIn(wts, heads, nil, map[string]bool{p: true}); len(u) != 0 || len(b) != 0 {
+		t.Fatalf("untouched with an open PR: %v %v", u, b)
 	}
 }

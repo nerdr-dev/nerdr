@@ -15,16 +15,19 @@ func init() { registerRequests(CloseTab{}) }
 // CloseTab closes tab T, stopping every program in it; with Remove its
 // worktrees are deleted too, by force when Force says to, and with
 // BranchHeads (the head of each worktree's branch the user was shown, by
-// path) its branches, unless one moved since.
+// path) its branches, unless one moved since. A branch with a base in
+// Bases, found to have nothing that base had not (see workspace.Untouched),
+// is kept if the base moved since.
 type CloseTab struct {
 	T           TabRef
 	Remove      bool
 	Force       bool
 	BranchHeads map[string]string
+	Bases       map[string]workspace.BaseAt
 }
 
 func (q CloseTab) Do(m *Core) Cmd {
-	return m.CloseTab(m.ByRef(q.T), q.Remove, q.Force, q.BranchHeads)
+	return m.closeTab(m.ByRef(q.T), q.Remove, q.Force, q.BranchHeads, q.Bases, q.BranchHeads != nil)
 }
 
 // TabClosedMsg is how closing a tab went, in the background: Err when
@@ -33,13 +36,14 @@ type TabClosedMsg struct{ Err, Note string }
 
 // CloseTab closes t; see the request CloseTab.
 func (m *Core) CloseTab(t *Tab, remove, force bool, branchHeads map[string]string) Cmd {
-	return m.closeTab(t, remove, force, branchHeads, branchHeads != nil)
+	return m.closeTab(t, remove, force, branchHeads, nil, branchHeads != nil)
 }
 
 // closeTab is CloseTab, the worktrees kept unless each still has the head
 // heads gives it, by path, once the programs have stopped, when heads is
-// not nil; their branches deleted too with deleteBranch.
-func (m *Core) closeTab(t *Tab, remove, force bool, heads map[string]string, deleteBranch bool) Cmd {
+// not nil; their branches deleted too with deleteBranch, each with a base
+// in bases only while that base has not moved.
+func (m *Core) closeTab(t *Tab, remove, force bool, heads map[string]string, bases map[string]workspace.BaseAt, deleteBranch bool) Cmd {
 	i := m.TabIndex(t)
 	if i < 0 || m.ReposHold(t) {
 		return nil
@@ -128,7 +132,7 @@ func (m *Core) closeTab(t *Tab, remove, force bool, heads map[string]string, del
 		if deleteBranch {
 			var errs []string
 			for _, w := range wts {
-				if err := workspace.DeleteBranch(w, heads[w.Path]); err != nil {
+				if err := workspace.DeleteBranchIn(w, heads[w.Path], bases[w.Path]); err != nil {
 					errs = append(errs, err.Error())
 				}
 			}

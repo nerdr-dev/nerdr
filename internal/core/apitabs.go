@@ -154,9 +154,11 @@ type APIClosing struct {
 	wts    []workspace.Worktree
 	// heads are the worktrees' heads, by path, as Look found them: what
 	// each must still have once the programs have stopped, a commit made
-	// since being on no remote, maybe on no branch. With merged, every one
-	// is merged with that head on GitHub, and the branches go too.
+	// since being on no remote, maybe on no branch. With merged, the tab's
+	// work is all merged (see AllMerged), and the branches go too, each
+	// one untouched only while its base in bases has not moved.
 	heads  map[string]string
+	bases  map[string]workspace.BaseAt
 	merged bool
 }
 
@@ -199,16 +201,15 @@ func (c *APIClosing) Look() error {
 	if d := workspace.Dirty(c.wts); len(d) > 0 {
 		return fmt.Errorf("not closed: uncommitted changes in %s would be lost; commit them, or close without remove", strings.Join(d, ", "))
 	}
-	got := mergedHeads(c.wts)
-	untouched := make(map[string]string)
+	got, open := branchPRs(c.wts)
+	untouched, bases := untouchedIn(c.wts, heads, got, open)
 	var unpushed []string
 	for _, w := range c.wts {
 		if got[w.Path] != "" && got[w.Path] == heads[w.Path] {
 			continue
 		}
-		if workspace.Untouched(w, heads[w.Path]) {
+		if untouched[w.Path] != "" {
 			// Its commits, if on no remote, are in the base branch.
-			untouched[w.Path] = heads[w.Path]
 			continue
 		}
 		if workspace.UnpushedAt(w, heads[w.Path]) != 0 {
@@ -218,18 +219,14 @@ func (c *APIClosing) Look() error {
 	if len(unpushed) > 0 {
 		return fmt.Errorf("not closed: commits not pushed in %s; push them, or close without remove", strings.Join(unpushed, ", "))
 	}
-	c.heads = heads
+	c.heads, c.bases = heads, bases
 	c.merged = AllMerged(c.wts, heads, got, untouched)
 	return nil
 }
 
 // afterHeads, when set, is called by Look once it has the heads: for a
-// test to commit then. mergedHeads is mergedBranchHeads, for a test to
-// stand in for GitHub.
-var (
-	afterHeads  func()
-	mergedHeads = mergedBranchHeads
-)
+// test to commit then.
+var afterHeads func()
 
 // APIClose closes the tab c began closing, if it is there still with the
 // worktrees it was looked at with. The Cmd stops its programs and deletes
@@ -251,5 +248,5 @@ func (m *Core) APIClose(c *APIClosing) (Cmd, error) {
 	if c.Remove && c.heads == nil {
 		return nil, errors.New("not closed: the worktrees were not looked at")
 	}
-	return m.closeTab(t, c.Remove, false, c.heads, c.merged), nil
+	return m.closeTab(t, c.Remove, false, c.heads, c.bases, c.merged), nil
 }

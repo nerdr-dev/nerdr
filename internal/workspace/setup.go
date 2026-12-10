@@ -563,8 +563,20 @@ func usesLFS(dir string) bool {
 // protects commits made after the worktree was removed. It must no longer
 // be checked out anywhere.
 func DeleteBranch(w Worktree, head string) error {
+	return DeleteBranchIn(w, head, BaseAt{})
+}
+
+// DeleteBranchIn is DeleteBranch, and with a base, only while base.Ref
+// still points at base.OID, checked in the same transaction: the branch
+// was found to have nothing its base has not (see Untouched), and a base
+// moved since, rebased or reset, may have left the branch the only ref to
+// its commits.
+func DeleteBranchIn(w Worktree, head string, base BaseAt) error {
 	if w.Branch == "" || head == "" {
 		return errors.New("cannot delete a branch without a verified head")
+	}
+	if (base.Ref == "") != (base.OID == "") || strings.ContainsAny(base.Ref+base.OID+w.Branch+head, "\n\x00") {
+		return errors.New("cannot delete a branch against a base not verified")
 	}
 	wts, err := gitdata.ListWorktrees(w.Repo)
 	if err != nil {
@@ -575,12 +587,35 @@ func DeleteBranch(w Worktree, head string) error {
 			return fmt.Errorf("branch %s is still checked out", w.Branch)
 		}
 	}
-	if _, err := git(w.Repo, "update-ref", "-d", "refs/heads/"+w.Branch, head); err != nil {
-		return err
+	if base.Ref == "" {
+		if _, err := git(w.Repo, "update-ref", "-d", "refs/heads/"+w.Branch, head); err != nil {
+			return err
+		}
+	} else if err := updateRefs(w.Repo, "verify "+base.Ref+" "+base.OID+"\ndelete refs/heads/"+w.Branch+" "+head+"\n"); err != nil {
+		return fmt.Errorf("kept branch %s: %s moved since it was looked at (%v)", w.Branch, strings.TrimPrefix(base.Ref, "refs/"), err)
 	}
 	// update-ref removes the ref and reflog; remove its optional upstream
 	// settings too, as git branch -D would. A missing section is normal.
 	_, _ = git(w.Repo, "config", "--remove-section", "branch."+w.Branch)
+	return nil
+}
+
+// updateRefs runs git update-ref --stdin in repo with in, its commands,
+// which git applies all or none of.
+func updateRefs(repo, in string) error {
+	ctx, cancel := context.WithTimeout(context.Background(), gitDefaultTimeout)
+	defer cancel()
+	cmd := gitsafe.CommandContext(ctx, repo, "update-ref", "--stdin")
+	cmd.Env = append(cmd.Env, "GIT_TERMINAL_PROMPT=0")
+	cmd.Stdin = strings.NewReader(in)
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	if _, err := proc.Output(cmd); err != nil {
+		if msg := gitReason(stderr.String()); msg != "" {
+			return errors.New(msg)
+		}
+		return err
+	}
 	return nil
 }
 

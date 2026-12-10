@@ -7,6 +7,7 @@ import (
 
 	"github.com/nerdr-dev/nerdr/internal/core"
 	"github.com/nerdr-dev/nerdr/internal/term"
+	"github.com/nerdr-dev/nerdr/internal/workspace"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
@@ -174,8 +175,10 @@ type closeTab struct {
 	// programs left running outside them: closing stops both.
 	running, background []string
 	mergedHeads         map[string]string
-	// untouched has, by path, the head of each worktree nothing was done in.
+	// untouched has, by path, the head of each worktree nothing was done
+	// in, and bases the base that says so, which deleting its branch checks.
 	untouched map[string]string
+	bases     map[string]workspace.BaseAt
 	// heads is the commit each worktree had when git was asked, by path:
 	// a branch is deleted only if it still points there.
 	heads map[string]string
@@ -227,7 +230,7 @@ func (m *Model) onCloseInfo(msg core.CloseInfoMsg) {
 	if c, ok := m.dialog.(*closeTab); ok && c.t == m.fleet.ByRef(msg.T) {
 		c.dirty, c.unpushed, c.loaded = msg.Dirty, msg.Unpushed, true
 		c.running, c.background = msg.Running, msg.Background
-		c.mergedHeads, c.heads, c.untouched = msg.MergedHeads, msg.Heads, msg.Untouched
+		c.mergedHeads, c.heads, c.untouched, c.bases = msg.MergedHeads, msg.Heads, msg.Untouched, msg.Bases
 	}
 }
 
@@ -280,7 +283,7 @@ func (c *closeTab) key(m *Model, msg tea.KeyMsg) tea.Cmd {
 		case "Y":
 			m.dialog = nil
 			if c.ask == askBranch {
-				return m.closeTab(c.t, true, true, c.branchHeads())
+				return m.closeTabOver(c.t, true, true, c.branchHeads(), c.bases)
 			}
 			return m.closeTab(c.t, true, true, nil)
 		case "n", "N", "esc", "q", "y", "w", "enter":
@@ -314,7 +317,7 @@ func (c *closeTab) key(m *Model, msg tea.KeyMsg) tea.Cmd {
 			return nil
 		}
 		m.dialog = nil
-		return m.closeTab(c.t, true, false, c.branchHeads())
+		return m.closeTabOver(c.t, true, false, c.branchHeads(), c.bases)
 	case "w", "d":
 		if !c.loaded {
 			return nil
@@ -432,13 +435,19 @@ func (c *closeTab) view(m *Model, w, h int) string {
 // its worktrees once the agent is gone. With branchHeads, it deletes the
 // branches too, each only if it still points at its head there, by path.
 func (m *Model) closeTab(t *core.Tab, remove, force bool, branchHeads map[string]string) tea.Cmd {
+	return m.closeTabOver(t, remove, force, branchHeads, nil)
+}
+
+// closeTabOver is closeTab, a branch with a base in bases deleted only
+// while that base has not moved: see core.CloseTab.
+func (m *Model) closeTabOver(t *core.Tab, remove, force bool, branchHeads map[string]string, bases map[string]workspace.BaseAt) tea.Cmd {
 	i := m.fleet.TabIndex(t)
 	if i < 0 || m.machineOf(t).Core.ReposHold(t) {
 		return nil
 	}
 	group := m.fleet.Group(t)
 	beside, wasActive, cur := m.splitTab(), i == m.Active, m.Cur()
-	closed := m.do(core.CloseTab{T: m.fleet.Ref(t), Remove: remove, Force: force, BranchHeads: branchHeads})
+	closed := m.do(core.CloseTab{T: m.fleet.Ref(t), Remove: remove, Force: force, BranchHeads: branchHeads, Bases: bases})
 	delete(m.paneBars, t)
 	for _, p := range t.Panes() {
 		delete(m.paneLooks, p)
