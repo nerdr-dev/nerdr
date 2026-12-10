@@ -576,6 +576,19 @@ func (m *Core) OnSpawnReady(ev SpawnReady) Cmd {
 	return cmd
 }
 
+// tellNote tells the user note, the note t's agent starts with, the first
+// time an agent starts with it in this run of the core.
+func (m *Core) tellNote(t *Tab, note string) {
+	if note == "" || m.toldNotes[note] {
+		return
+	}
+	if m.toldNotes == nil {
+		m.toldNotes = map[string]bool{}
+	}
+	m.toldNotes[note] = true
+	m.Toast(t.Name + ": " + note)
+}
+
 // SpawnPrepared is Spawn, with what the agent's CLI was asked.
 func (m *Core) SpawnPrepared(t *Tab, l agents.Launch, resume bool, prep SpawnPrep) Cmd {
 	if t.Tester {
@@ -593,6 +606,7 @@ func (m *Core) SpawnPrepared(t *Tab, l agents.Launch, resume bool, prep SpawnPre
 	if prep.CodexAsked {
 		m.SetCodexTrust(prep.CodexTrusted)
 	}
+	m.tellNote(t, l.Note)
 	if l.SessionID != t.SessionID && (l.SessionID != "" || !resume) {
 		// A new conversation is the agent's now: with no id from nerdr,
 		// none, until it is found (claimSession), not the one before.

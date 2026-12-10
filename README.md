@@ -34,8 +34,8 @@ question.*
   merge requests on GitLab, hand review comments and failing CI to the
   agent, and close the tab when it is merged. [GitHub and GitLab →](https://nerdr.app/panel/github/)
 - **Your agents, as they are.** Claude Code, Codex, Copilot, opencode,
-  Cursor, Gemini, Antigravity and Grok, with their own settings, in a sandbox
-  if you like. [Agents →](https://nerdr.app/configure/agents/)
+  Gemini, Antigravity and Grok Build (formerly Cursor, whose CLI nerdr
+  still runs), with their own settings, in a sandbox if you like. [Agents →](https://nerdr.app/configure/agents/)
 - **Your own scripts as plugins.** Custom scripts (like rebuilding Docker or
   seeding a database) that agents can run with parameters, or that you can
   run directly in a pane (`ctrl+q t p`). [Plugins →](https://nerdr.app/configure/plugins/)

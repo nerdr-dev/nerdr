@@ -62,6 +62,41 @@ uses `<command> session list` to find conversations and
 tab's agent as messages. Terminal panes and your editor run without
 agent wrappers.
 
+## Cursor is now Grok Build
+
+Cursor was renamed Grok Build on 30 November 2026, and the Cursor CLI was
+merged into Grok Build's `grok`. nerdr still runs the Cursor CLI as
+`cursor`, with `cursor-agent`, for as long as it is installed. For new
+tabs, choose `grok`.
+
+The Cursor CLI can switch over to Grok Build with
+`cursor-agent update --channel grok`, and Grok Build's installer takes the
+name `cursor-agent` when it is free. Then `cursor-agent` is no longer the
+CLI nerdr knows as `cursor`: its chats, `create-chat` and model list are
+Grok Build's. `cursor-agent update --channel cursor` switches the Cursor
+CLI back.
+
+nerdr tells you when a new `cursor` tab starts with Grok Build, once each
+time nerdr runs, with a note to switch the tab to `grok`. The tab still
+starts. nerdr sees it when:
+
+- the command is `cursor-agent` itself, and the Cursor CLI's profile
+  records a switch in `grok-switch.json`. The profile is
+  `CURSOR_CONFIG_DIR`, else `$XDG_CONFIG_HOME/cursor`, else
+  `$HOME/.cursor`, as `[agents.cursor]`'s `env` or your environment sets
+  them. A relative `CURSOR_CONFIG_DIR` is from the tab's folder.
+- the command is Grok Build's own program, `agent-host`.
+- the command's `--version`, run in the tab's folder with the agent's
+  environment, says `[unified]`. This is how a wrapper, such as a
+  sandbox with a home of its own, is told: the switch record on your
+  machine is not its. A version that fails is asked again for the next
+  tab.
+
+Tabs restored after nerdr restarts are not checked.
+
+nerdr runs `cursor-agent` and never `agent`: whichever CLI was installed
+last owns that name.
+
 ## Agents in a sandbox: `sandboxed`
 
 nerdr runs as you, outside every sandbox. An agent that can reach nerdr's

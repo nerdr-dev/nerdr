@@ -197,6 +197,9 @@ type Core struct {
 	// those are not made again. Not saved: a core that starts again
 	// checks once more.
 	sandboxPassed map[string]bool
+	// toldNotes are the agents' start notes (agents.Launch.Note) the user
+	// has been told, each once a run of the core.
+	toldNotes map[string]bool
 	// Copy is set in a client's copy of core's state (see Mirror): what
 	// core reads from disk, the copy has only as core sent it.
 	Copy bool `json:"-"`
