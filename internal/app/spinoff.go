@@ -96,8 +96,8 @@ func (m *Model) openSpinoff(t *core.Tab) tea.Cmd {
 	gone := ""
 	if d := m.parkedFor(t); d != nil {
 		// Still waiting to make the tab on another machine, as the user
-		// left it, while that machine is there.
-		m.unpark(d)
+		// left it, while that machine is there: kept as it is, should
+		// the user leave the tab again before the prompt comes.
 		switch {
 		case d.waiting && d.waitPart == t.Spinoff.Next[0].ID && d.target(m) == d.waitOn:
 			m.dialog = d
@@ -105,6 +105,7 @@ func (m *Model) openSpinoff(t *core.Tab) tea.Cmd {
 		case d.waiting && d.waitPart == t.Spinoff.Next[0].ID:
 			gone = machineLabel(d.waitOn) + " cannot be reached now: pick where to make the tab, and press enter again"
 		}
+		m.unpark(d)
 	}
 	d := &spinoffDialog{t: t, err: gone}
 	d.branch = textinput.New()
@@ -536,12 +537,17 @@ func (m *Model) spinoffPrompted(t *core.Tab) tea.Cmd {
 		return nil
 	}
 	var cmd tea.Cmd
-	if d.target(m) != d.waitOn {
+	switch {
+	case m.spinoffRun != nil && d.waitOn != m.machineOf(t):
+		// Another part is being made on another machine: this one is
+		// made once it is (spinoffParkedNext), still waiting meanwhile.
+		return nil
+	case d.target(m) != d.waitOn:
 		// Gone meanwhile: the tab would be made elsewhere than said, with
 		// the repositories found there.
 		d.waiting = false
 		d.err = machineLabel(d.waitOn) + " cannot be reached now: pick where to make the tab, and press enter again"
-	} else {
+	default:
 		cmd = m.spinoffMake(d)
 	}
 	if !shown {
@@ -552,6 +558,21 @@ func (m *Model) spinoffPrompted(t *core.Tab) tea.Cmd {
 		}
 	}
 	return cmd
+}
+
+// spinoffParkedNext makes the next part waiting for another part to be
+// made on another machine first, its prompt come, once none is.
+func (m *Model) spinoffParkedNext() tea.Cmd {
+	var cmds []tea.Cmd
+	for _, d := range m.spinoffParked {
+		if m.spinoffRun != nil {
+			break
+		}
+		if d.t.Spinoff != nil && len(d.t.Spinoff.Next) > 0 && d.part().Prompt != "" {
+			cmds = append(cmds, m.spinoffPrompted(d.t))
+		}
+	}
+	return tea.Batch(cmds...)
 }
 
 // spinoffFailed is the tab for t's part with the id part not made: said
@@ -741,6 +762,9 @@ func (d *spinoffDialog) view(m *Model, width, height int) string {
 	lines = append(lines, dim(fmt.Sprintf("A new branch from origin's main %s; %s.", where, given)))
 	if busy := d.busy(m); busy != "" {
 		lines = append(lines, "", warn(busy), dim("esc hides this; the tab opens when it is ready"))
+	} else if d.waiting && pt.Prompt != "" {
+		lines = append(lines, "", warn("The prompt has come: the tab is made once the part being made on another machine is."),
+			dim("any other key stops waiting, to change something first"))
 	} else if d.isWaiting() {
 		lines = append(lines, "", warn("Waiting for the prompt: the tab is made as soon as it comes, in this tab or not."),
 			dim("any other key stops waiting, to change something first"))
