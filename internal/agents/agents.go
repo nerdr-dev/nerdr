@@ -269,6 +269,9 @@ type Launch struct {
 	// have taken it: looked for once the agent has said something (see
 	// HasSession).
 	Unsure bool
+	// Note is something to tell the user as the agent starts, such as
+	// CursorGrokNote.
+	Note string
 }
 
 // StartPrompt is the arguments that start k with prompt as its first
@@ -403,6 +406,9 @@ func NewSessionKnown(specs map[Kind]Spec, k Kind) bool {
 func NewSessionIn(specs map[Kind]Spec, k Kind, dir string) Launch {
 	l := NewSession(specs, k)
 	if k == Cursor {
+		if CursorIsGrok(specs, dir) {
+			l.Note = CursorGrokNote
+		}
 		if id := cursorCreateChat(specFor(specs, k), dir); id != "" {
 			l.Argv = append(l.Argv, "--resume", id)
 			l.SessionID = id
