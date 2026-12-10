@@ -348,10 +348,11 @@ func (in TabInfo) Merged() bool {
 
 // untouched reports whether nothing was done in the worktree: no commit
 // its base does not have, no change not committed, and no open pull
-// request.
+// request. Not when the base is the branch itself, as it is in a
+// repository with no main or master: Ahead then counts nothing.
 func (w WtInfo) untouched() bool {
-	return w.Err == "" && w.Stats.Base != "" && w.Stats.Ahead == 0 && w.Uncommitted == 0 &&
-		!(w.HasPR && w.Pr.State == "OPEN")
+	return w.Err == "" && w.Stats.Base != "" && w.Branch != "" && w.Stats.Base != w.Branch &&
+		w.Stats.Ahead == 0 && w.Uncommitted == 0 && !(w.HasPR && w.Pr.State == "OPEN")
 }
 
 // LookAgain asks for a fresh look at t's branches, and with pr at its

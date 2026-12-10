@@ -1255,23 +1255,43 @@ func UnpushedAt(w Worktree, commit string) int {
 	return n
 }
 
-// Untouched reports whether nothing was done in w: no changes that are not
-// committed, untracked files included, and head, the commit it has
-// checked out, in its base branch already. False when git cannot say.
-func Untouched(w Worktree, head string) bool {
-	if head == "" {
-		return false
+// BaseAt is the base a worktree's head was found in: the base's full ref
+// and the commit it pointed at then. Deleting the worktree's branch on the
+// strength of it checks that the ref points there still (see
+// DeleteBranchIn): a base moved since may no longer have the commits.
+type BaseAt struct{ Ref, OID string }
+
+// Untouched reports whether nothing was done in w, and the base that says
+// so: w.Branch checked out, no changes that are not committed, untracked
+// files included, and head, the commit it has checked out, in its base
+// branch already. False when git cannot say, and when the base is the
+// branch itself, as it is in a repository with no main or master.
+func Untouched(w Worktree, head string) (BaseAt, bool) {
+	if head == "" || w.Branch == "" || currentBranch(w.Path) != w.Branch {
+		return BaseAt{}, false
 	}
 	base := baseRef(w.Path)
 	if base == "" || base == w.Branch {
-		return false
+		return BaseAt{}, false
+	}
+	ref, err := git(w.Path, "rev-parse", "--symbolic-full-name", "--verify", "--end-of-options", base)
+	ref = strings.TrimSpace(ref)
+	if err != nil || !strings.HasPrefix(ref, "refs/") || ref == "refs/heads/"+w.Branch {
+		return BaseAt{}, false
+	}
+	oid, err := git(w.Path, "rev-parse", "--verify", "--end-of-options", ref+"^{commit}")
+	oid = strings.TrimSpace(oid)
+	if err != nil || oid == "" {
+		return BaseAt{}, false
 	}
 	s, err := git(w.Path, "status", "--porcelain", "-z")
 	if err != nil || s != "" {
-		return false
+		return BaseAt{}, false
 	}
-	_, err = git(w.Path, "merge-base", "--is-ancestor", "--end-of-options", head, base)
-	return err == nil
+	if _, err := git(w.Path, "merge-base", "--is-ancestor", "--end-of-options", head, oid); err != nil {
+		return BaseAt{}, false
+	}
+	return BaseAt{Ref: ref, OID: oid}, true
 }
 
 // Head is the commit w has checked out, or "" when git cannot say.

@@ -1104,7 +1104,7 @@ func TestNestPutsBackOnFailure(t *testing.T) {
 
 // TestUntouched: a new worktree's branch, nothing done in it, is untouched,
 // as it still is once main has gone on; not with a file not committed, nor
-// with a commit of its own.
+// with a commit of its own, nor with another branch checked out.
 func TestUntouched(t *testing.T) {
 	root := t.TempDir()
 	a := newRepo(t, root, "a")
@@ -1117,26 +1117,91 @@ func TestUntouched(t *testing.T) {
 		t.Fatal(err)
 	}
 	w := wts[0]
-	if !Untouched(w, Head(w)) {
-		t.Fatal("a new branch is not untouched")
+	untouched := func() bool {
+		_, ok := Untouched(w, Head(w))
+		return ok
+	}
+	b, ok := Untouched(w, Head(w))
+	if !ok || b.Ref != "refs/heads/main" || b.OID != Head(w) {
+		t.Fatalf("a new branch: %+v %v", b, ok)
 	}
 	run(t, a.Path, "git", "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "on main")
-	if !Untouched(w, Head(w)) {
+	if !untouched() {
 		t.Fatal("main going on touched the branch")
 	}
-	if Untouched(w, "") {
+	if _, ok := Untouched(w, ""); ok {
 		t.Fatal("untouched with no head")
 	}
+	// Another branch at the same commit checked out: its base says
+	// nothing of feat/x, which deleting would take.
+	run(t, w.Path, "git", "checkout", "-q", "-b", "other")
+	if untouched() {
+		t.Fatal("untouched with another branch checked out")
+	}
+	run(t, w.Path, "git", "checkout", "-q", "feat/x")
 	f := filepath.Join(w.Path, "new.txt")
 	if err := os.WriteFile(f, []byte("x"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if Untouched(w, Head(w)) {
+	if untouched() {
 		t.Fatal("untouched with a file not committed")
 	}
 	run(t, w.Path, "git", "add", "new.txt")
 	run(t, w.Path, "git", "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "work")
-	if Untouched(w, Head(w)) {
+	if untouched() {
 		t.Fatal("untouched with a commit of its own")
+	}
+}
+
+// TestUntouchedNeedsABaseOfItsOwn: in a repository with no main or master
+// the base is the branch checked out, which has every commit of its own.
+func TestUntouchedNeedsABaseOfItsOwn(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "trunk")
+	run(t, filepath.Dir(dir), "git", "init", "-q", "-b", "work", dir)
+	run(t, dir, "git", "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "mine")
+	w := Worktree{Repo: dir, Path: dir, Branch: "work"}
+	if b, ok := Untouched(w, Head(w)); ok {
+		t.Fatalf("untouched against itself: %+v", b)
+	}
+}
+
+// TestDeleteBranchInAMovedBase: a branch found untouched is kept when its
+// base moved since, here reset back past the branch's commit, which the
+// branch alone has then.
+func TestDeleteBranchInAMovedBase(t *testing.T) {
+	root := t.TempDir()
+	a := newRepo(t, root, "a")
+	plan, err := MakePlan(filepath.Join(root, "worktrees"), "feat/x", []Repo{a})
+	if err != nil {
+		t.Fatal(err)
+	}
+	wts, err := plan.Execute()
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := wts[0]
+	run(t, w.Path, "git", "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "work")
+	run(t, a.Path, "git", "merge", "-q", "--ff-only", "feat/x")
+	head := Head(w)
+	base, ok := Untouched(w, head)
+	if !ok {
+		t.Fatal("a branch main has is not untouched")
+	}
+	run(t, a.Path, "git", "reset", "-q", "--hard", "HEAD~1")
+	if err := Remove("", wts, false); err != nil {
+		t.Fatal(err)
+	}
+	if err := DeleteBranchIn(w, head, base); err == nil || !strings.Contains(err.Error(), "moved") {
+		t.Fatalf("deleted against a moved base: %v", err)
+	}
+	if !refExists(a.Path, "refs/heads/feat/x") {
+		t.Fatal("the branch is gone, and its commit with it")
+	}
+	run(t, a.Path, "git", "merge", "-q", "--ff-only", "feat/x")
+	if err := DeleteBranchIn(w, head, base); err != nil {
+		t.Fatalf("base back where it was: %v", err)
+	}
+	if refExists(a.Path, "refs/heads/feat/x") {
+		t.Fatal("the branch is still there")
 	}
 }
