@@ -436,14 +436,14 @@ func TestSpinoffPromptComesAfter(t *testing.T) {
 		t.Fatalf("the dialog says the prompt is to come:\n%s", v)
 	}
 	d.key(m, keyMsg("enter"))
-	if !d.waiting || tb.SpinoffBusy != "" {
+	if !d.isWaiting() || tb.SpinoffWait == nil || tb.SpinoffBusy != "" {
 		t.Fatal("enter waits for the prompt")
 	}
 	if v := ansi.Strip(d.view(m, 120, 50)); !strings.Contains(v, "Waiting for the prompt") {
 		t.Fatalf("the dialog says it waits:\n%s", v)
 	}
 	d.key(m, keyMsg("2"))
-	if d.waiting || d.branch.Value() != "fix-a2" {
+	if d.isWaiting() || tb.SpinoffWait != nil || d.branch.Value() != "fix-a2" {
 		t.Fatalf("another key stops waiting, and is taken: %q", d.branch.Value())
 	}
 	d.key(m, keyMsg("enter"))
@@ -460,8 +460,8 @@ func TestSpinoffPromptComesAfter(t *testing.T) {
 		t.Fatalf("the prompt was not taken: %+v", a)
 	}
 	m.spinoffPrompted(tb)
-	if d.waiting || d.err != "" || tb.SpinoffBusy != "making fix-a2…" {
-		t.Fatalf("the tab is made once the prompt comes: waiting %v, %q, %q", d.waiting, d.err, tb.SpinoffBusy)
+	if d.isWaiting() || d.err != "" || tb.SpinoffBusy != "making fix-a2…" {
+		t.Fatalf("the tab is made once the prompt comes: waiting %v, %q, %q", d.isWaiting(), d.err, tb.SpinoffBusy)
 	}
 }
 
