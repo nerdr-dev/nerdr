@@ -34,34 +34,64 @@ func TestPromptCommandsRunInTheShell(t *testing.T) {
 }
 
 // TestBranchClashesRefusesBeforeSending: a part named under a branch the
-// tab's repository has, deps/… beside deps, is refused while the agent
-// can still rename it, in a tab on one repository and in one on several,
-// where only those the part is for are looked at.
+// repository it is for has, deps/… beside deps, is refused while the agent
+// can still rename it, as is one under another part's in the same
+// repository. The repositories looked at are those nerdr makes the part
+// in: those it names, else those its commits are in.
 func TestBranchClashesRefusesBeforeSending(t *testing.T) {
-	git := func(dir string, args ...string) {
+	git := func(dir string, args ...string) string {
 		t.Helper()
-		if out, err := exec.Command("git", append([]string{"-C", dir}, args...)...).CombinedOutput(); err != nil {
+		out, err := exec.Command("git", append([]string{"-C", dir}, args...)...).CombinedOutput()
+		if err != nil {
 			t.Fatalf("git %v: %v\n%s", args, err, out)
 		}
+		return strings.TrimSpace(string(out))
 	}
 	root := t.TempDir()
 	for _, r := range []string{"api", "web"} {
 		dir := filepath.Join(root, r)
 		git(root, "init", "-q", "-b", "deps", dir)
-		git(dir, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "init")
+		git(dir, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", r)
 	}
-	git(filepath.Join(root, "web"), "branch", "-m", "deps", "main")
+	api, web := filepath.Join(root, "api"), filepath.Join(root, "web")
+	git(web, "branch", "-m", "deps", "main")
+	inWeb := git(web, "rev-parse", "HEAD")
 
-	err := branchClashes(filepath.Join(root, "api"), []spinoff.Part{{Branch: "deps/charm-v2"}, {Branch: "charm-v2"}})
-	want := "deps/charm-v2: branch: branch deps exists, so no branch can be named deps/…; pick another name, such as deps-charm-v2"
-	if err == nil || err.Error() != want {
-		t.Fatalf("one repository: %v, want %q", err, want)
+	for _, tc := range []struct {
+		name  string
+		cwd   string
+		parts []spinoff.Part
+		want  string // "" for none
+	}{
+		{"under the tab's own branch", api, []spinoff.Part{{Branch: "deps/charm-v2"}, {Branch: "charm-v2"}},
+			"deps/charm-v2: branch: branch deps exists, so no branch can be named deps/…; pick another name, such as deps-charm-v2"},
+		{"in a tab on several, all of them", root, []spinoff.Part{{Branch: "deps/charm-v2"}},
+			"deps/charm-v2: branch in api: branch deps exists"},
+		{"named for web alone", root, []spinoff.Part{{Branch: "deps/charm-v2", Repos: []string{"web"}}}, ""},
+		{"with commits in web alone", root, []spinoff.Part{{Branch: "deps/charm-v2", Commits: []string{inWeb}}}, ""},
+		{"named for another repository", api, []spinoff.Part{{Branch: "deps/charm-v2", Repos: []string{"elsewhere"}}}, ""},
+		{"named for the tab's by its own name", api, []spinoff.Part{{Branch: "deps/charm-v2", Repos: []string{"api"}}},
+			"deps/charm-v2: branch: branch deps exists"},
+		{"under an earlier part's", api, []spinoff.Part{{Branch: "fix"}, {Branch: "fix/x"}},
+			"fix/x: branch: an earlier part's is fix"},
+		{"over an earlier part's", api, []spinoff.Part{{Branch: "a/b"}, {Branch: "a"}},
+			"a: branch: an earlier part's is a/b"},
+		{"beside an earlier part's in another repository", root,
+			[]spinoff.Part{{Branch: "fix", Repos: []string{"api"}}, {Branch: "fix/x", Repos: []string{"web"}}}, ""},
+	} {
+		_, err := branchClashes(tc.cwd, tc.parts)
+		switch {
+		case tc.want == "" && err != nil:
+			t.Errorf("%s: %v", tc.name, err)
+		case tc.want != "" && (err == nil || !strings.HasPrefix(err.Error(), tc.want)):
+			t.Errorf("%s: %v, want %q", tc.name, err, tc.want)
+		}
 	}
-	err = branchClashes(root, []spinoff.Part{{Branch: "deps/charm-v2"}})
-	if err == nil || !strings.HasPrefix(err.Error(), "deps/charm-v2: branch in api: branch deps exists") {
-		t.Fatalf("several repositories: %v", err)
-	}
-	if err := branchClashes(root, []spinoff.Part{{Branch: "deps/charm-v2", Repos: []string{"web"}}}); err != nil {
-		t.Fatalf("a part for web alone: %v", err)
+
+	// One of origin's in the way, as last fetched, is noted, not refused.
+	git(web, "update-ref", "refs/remotes/origin/fix", "HEAD")
+	notes, err := branchClashes(web, []spinoff.Part{{Branch: "fix/x"}})
+	if err != nil || len(notes) != 1 || !strings.Contains(notes[0], "origin has a branch fix") {
+		t.Fatalf("origin's: %q, %v", notes, err)
 	}
 }

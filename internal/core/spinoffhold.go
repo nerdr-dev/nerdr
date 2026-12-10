@@ -28,6 +28,10 @@ type SpinoffHold struct {
 	Part    string
 	Busy    string
 	Release bool
+	// Branch and Err are, with Release, why the tab was not made on the
+	// other machine, kept as a failure made here is (see spinoffFailed):
+	// for the dialog opened again, and the agent told of a part skipped.
+	Branch, Err string
 }
 
 // SpinoffHeldMsg is SpinoffHold Job's answer: Err is why the part was not
@@ -42,6 +46,9 @@ func (q SpinoffHold) Do(m *Core) Cmd {
 	if q.Release {
 		if t != nil && q.Job != "" && t.SpinoffHold == q.Job {
 			t.SpinoffBusy, t.SpinoffHold, t.SpinoffHeldUntil = "", "", time.Time{}
+			if q.Err != "" && t.Spinoff != nil && len(t.Spinoff.Next) > 0 && t.Spinoff.Next[0].ID == q.Part {
+				t.SpinoffFailed = &SpinoffFailure{Part: q.Part, Branch: q.Branch, Err: q.Err}
+			}
 		}
 		return nil
 	}

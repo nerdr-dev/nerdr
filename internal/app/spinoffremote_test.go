@@ -187,7 +187,7 @@ func TestFleetSpinoffHoldUnanswered(t *testing.T) {
 		d := m.dialog.(*spinoffDialog)
 		// As spinoffRemote has it before its hold is answered.
 		m.spinoffRun = &spinoffRun{job: "late", ref: m.fleet.Ref(d.t), from: m.machineOf(d.t), to: d.target(m),
-			land: core.SpinoffLand{Name: "part-a"}, busy: "making part-a on box…"}
+			land: core.SpinoffLand{Name: "part-a", Part: d.part()}, busy: "making part-a on box…"}
 		m.spinoffHoldLate("late")
 		if m.spinoffRun != nil || !strings.Contains(d.err, "did not say it holds the part") {
 			t.Errorf("the run waits on: %q", d.err)

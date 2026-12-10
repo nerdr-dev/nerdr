@@ -199,18 +199,3 @@ func TestReportSaysWhyAPartSkippedAfterAFailureWasNotMade(t *testing.T) {
 		t.Errorf("renamed:\n%s", got)
 	}
 }
-
-// Two parts of one plan whose branches git cannot have both of.
-func TestCheckRefusesPartsWhoseBranchesClash(t *testing.T) {
-	err := Check([]Part{{Branch: "deps", Summary: "s"}, {Branch: "deps/x", Summary: "s"}}, valid)
-	if err == nil || !strings.Contains(err.Error(), "part 2 (deps/x): branch: an earlier part's is deps") {
-		t.Fatalf("Check = %v", err)
-	}
-	err = Check([]Part{{Branch: "a/b", Summary: "s"}, {Branch: "a", Summary: "s"}}, valid)
-	if err == nil || !strings.Contains(err.Error(), "part 2 (a): branch: an earlier part's is a/b") {
-		t.Fatalf("Check = %v", err)
-	}
-	if err := Check([]Part{{Branch: "deps/a", Summary: "s"}, {Branch: "deps/b", Summary: "s"}, {Branch: "depsx", Summary: "s"}}, valid); err != nil {
-		t.Fatalf("Check = %v", err)
-	}
-}

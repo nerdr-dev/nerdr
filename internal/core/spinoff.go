@@ -546,17 +546,22 @@ func (m *Core) SpinoffKind(t *Tab, pt spinoff.Part) agents.Kind {
 }
 
 // SpinoffFailure is why the tab for the part asked about was not made the
-// last time it was tried, for the user to put right: Branch is the name
-// it was to have.
+// last time it was tried, for the user to put right: Part is the part's
+// id, and Branch the name it was to have.
 type SpinoffFailure struct {
-	Branch, Err string
+	Part, Branch, Err string
 }
 
-// spinoffFailed records that the tab for t's first part was not made,
-// and tells the client.
-func (m *Core) spinoffFailed(t *Tab, branch, err string) Cmd {
-	if t != nil {
-		t.SpinoffFailed = &SpinoffFailure{Branch: branch, Err: err}
+// For says whether the failure is of the part with the given id.
+func (f *SpinoffFailure) For(part string) bool { return f != nil && f.Part == part }
+
+// spinoffFailed records that the tab for t's part with the id part was
+// not made, while it is the one asked about, and tells the client. One
+// gone through since, an answer late, is not recorded: its failure would
+// be taken for that of the part asked about now.
+func (m *Core) spinoffFailed(t *Tab, part, branch, err string) Cmd {
+	if t != nil && t.Spinoff != nil && len(t.Spinoff.Next) > 0 && t.Spinoff.Next[0].ID == part {
+		t.SpinoffFailed = &SpinoffFailure{Part: part, Branch: branch, Err: err}
 	}
-	return m.Tell(SpinoffFailedMsg{T: m.Ref(t), Branch: branch, Err: err})
+	return m.Tell(SpinoffFailedMsg{T: m.Ref(t), Part: part, Branch: branch, Err: err})
 }

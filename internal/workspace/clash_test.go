@@ -34,8 +34,15 @@ func TestPlanRefusesABranchInTheWayOfTheName(t *testing.T) {
 			} else {
 				run(t, r.Path, "git", "branch", tc.has)
 			}
-			if err := BranchClash(r.Path, tc.want); err == nil || err.Error() != tc.says {
-				t.Fatalf("BranchClash = %v, want %q", err, tc.says)
+			clash := BranchClash
+			if tc.origin {
+				clash = OriginBranchClash
+				if err := BranchClash(r.Path, tc.want); err != nil {
+					t.Fatalf("BranchClash of origin's alone = %v", err)
+				}
+			}
+			if err := clash(r.Path, tc.want); err == nil || err.Error() != tc.says {
+				t.Fatalf("clash = %v, want %q", err, tc.says)
 			}
 			_, err := MakePlan(filepath.Join(root, "worktrees"), tc.want, []Repo{r})
 			if err == nil || err.Error() != "r: "+tc.says {
@@ -84,5 +91,26 @@ func TestPlanContinuesOriginsBranchOnlyWithNoLocalOneInTheWay(t *testing.T) {
 	_, err = MakePlan(filepath.Join(root, "worktrees"), "deps/x", []Repo{r})
 	if err == nil || !strings.Contains(err.Error(), "branch deps exists, so no branch can be named deps/…") {
 		t.Fatalf("MakePlan = %v", err)
+	}
+}
+
+// TestPlanLetsGoOfOriginsBranchDeletedThere covers origin's copy here of
+// a branch deleted on origin since: it is no reason to refuse a name, and
+// is let go of once origin says it has no such branch.
+func TestPlanLetsGoOfOriginsBranchDeletedThere(t *testing.T) {
+	root := t.TempDir()
+	r, _ := cloneWithOrigin(t, root, "r")
+	run(t, r.Path, "git", "push", "-q", "origin", "HEAD:refs/heads/deps")
+	run(t, r.Path, "git", "fetch", "-q", "origin")
+	run(t, filepath.Join(root, "others", "r"), "git", "push", "-q", "origin", ":deps")
+	if err := OriginBranchClash(r.Path, "deps/x"); err == nil {
+		t.Fatal("origin's copy here was not in the way to begin with")
+	}
+	plan, err := MakePlan(filepath.Join(root, "worktrees"), "deps/x", []Repo{r})
+	if err != nil || plan.Items[0].Mode != "new" {
+		t.Fatalf("MakePlan = %+v, %v", plan, err)
+	}
+	if refExists(r.Path, "refs/remotes/origin/deps") {
+		t.Fatal("origin's copy of a branch it has not was kept")
 	}
 }

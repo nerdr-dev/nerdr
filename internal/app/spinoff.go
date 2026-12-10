@@ -93,7 +93,7 @@ func (m *Model) openSpinoff(t *core.Tab) tea.Cmd {
 	if !d.reset(m) {
 		return m.spinoffNoAgent(t)
 	}
-	if f := t.SpinoffFailed; f != nil {
+	if f := t.SpinoffFailed; f.For(t.Spinoff.Next[0].ID) {
 		// Failed while the dialog was closed, the user away at another
 		// tab: said in a toast then, and here again, with the name tried.
 		if f.Branch != "" {
@@ -405,10 +405,11 @@ func (m *Model) spinoffPrompted(t *core.Tab) tea.Cmd {
 	return m.spinoffMake(d)
 }
 
-// spinoffFailed is the tab for t's first part not made: said in the
-// dialog when it is open for t, else in a toast.
-func (m *Model) spinoffFailed(t *core.Tab, branch, err string) {
-	if d, ok := m.dialog.(*spinoffDialog); ok && d.t == t {
+// spinoffFailed is the tab for t's part with the id part not made: said
+// in the dialog when it is open for t and asks about that part, else in a
+// toast.
+func (m *Model) spinoffFailed(t *core.Tab, part, branch, err string) {
+	if d, ok := m.dialog.(*spinoffDialog); ok && d.t == t && t.Spinoff != nil && len(t.Spinoff.Next) > 0 && d.part().ID == part {
 		d.err = err
 		return
 	}

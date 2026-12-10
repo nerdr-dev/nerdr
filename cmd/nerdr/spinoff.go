@@ -3,8 +3,8 @@ package main
 import (
 	"fmt"
 	"io"
-	"maps"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -95,7 +95,8 @@ func runSpinoff(args []string) int {
 		fmt.Fprintln(os.Stderr, "nerdr spinoff:", err)
 		return 2
 	}
-	if err := branchClashes(cwd, plan.Parts); err != nil {
+	notes, err := branchClashes(cwd, plan.Parts)
+	if err != nil {
 		fmt.Fprintln(os.Stderr, "nerdr spinoff:", err)
 		return 2
 	}
@@ -123,6 +124,9 @@ func runSpinoff(args []string) int {
 	fmt.Printf("sent %s to nerdr. The user names each branch and makes the tabs;\n"+
 		"you get a message saying what became of each part once they are through.\n"+
 		"Until then, leave those parts alone.\n", parts)
+	for _, n := range notes {
+		fmt.Printf("\nNote: %s.\n", n)
+	}
 	if cmds := promptCommands(plan.Parts, ids); cmds != "" {
 		fmt.Printf("\nThe user is being asked about them now, and a tab waits for its prompt: write each\n"+
 			"part's prompt and send it at once, one command each, before you do anything else:\n\n%s", cmds)
@@ -166,48 +170,111 @@ func resolveCommits(cwd string, parts []spinoff.Part) error {
 }
 
 // branchClashes refuses the parts whose branch could not be made in the
-// tab's repositories for a branch of another name in its way (see
-// workspace.BranchClash): the agent can name it anew at once, where the
-// user, asked to make the tab, may not see why git will not.
-func branchClashes(cwd string, parts []spinoff.Part) error {
-	repos := map[string]string{} // by folder name; cwd's own is ""
-	if _, err := os.Lstat(filepath.Join(cwd, ".git")); err == nil {
-		repos[""] = cwd
-	} else if entries, err := os.ReadDir(cwd); err == nil {
-		for _, e := range entries {
-			d := filepath.Join(cwd, e.Name())
-			if _, err := os.Lstat(filepath.Join(d, ".git")); e.IsDir() && err == nil {
-				repos[e.Name()] = d
-			}
-		}
-	}
-	if len(repos) == 0 {
-		repos[""] = cwd // below a worktree's top, say
-	}
+// repositories of the tab's they are for, for a local branch of another
+// name in its way (see workspace.BranchClash), or another part's in the
+// same one: the agent can name it anew at once, where the user, asked to
+// make the tab, may not see why git will not. One of origin's in the way,
+// as last fetched here, is only noted: it may be gone from origin since,
+// and nerdr asks origin when the tab is made.
+func branchClashes(cwd string, parts []spinoff.Part) (notes []string, err error) {
+	repos := tabRepos(cwd)
 	var errs []string
+	claimed := map[string][]string{} // branches of the parts before, by repository
 	for _, pt := range parts {
-		for _, name := range slices.Sorted(maps.Keys(repos)) {
-			d := repos[name]
-			// A part names those of the tab's it changes; one it names
-			// that the tab has not is another repository's, not looked
-			// at here.
-			if name != "" && len(pt.Repos) > 0 && !slices.Contains(pt.Repos, name) {
-				continue
+		for _, d := range partRepos(repos, pt) {
+			where := ""
+			if len(repos) > 1 {
+				where = " in " + filepath.Base(d)
 			}
 			if err := workspace.BranchClash(d, pt.Branch); err != nil {
-				where := ""
-				if name != "" {
-					where = " in " + name
-				}
 				errs = append(errs, fmt.Sprintf("%s: branch%s: %v", pt.Branch, where, err))
 				break
+			}
+			if i := slices.IndexFunc(claimed[d], func(b string) bool {
+				return strings.HasPrefix(pt.Branch, b+"/") || strings.HasPrefix(b, pt.Branch+"/")
+			}); i >= 0 {
+				errs = append(errs, fmt.Sprintf("%s: branch%s: an earlier part's is %s, and git cannot have both a branch and one under it of the same name; pick another name", pt.Branch, where, claimed[d][i]))
+				break
+			}
+			claimed[d] = append(claimed[d], pt.Branch)
+			if err := workspace.OriginBranchClash(d, pt.Branch); err != nil {
+				notes = append(notes, fmt.Sprintf("%s%s: %v, as last fetched here; unless it is gone from origin, the tab cannot be made", pt.Branch, where, err))
 			}
 		}
 	}
 	if len(errs) > 0 {
-		return fmt.Errorf("%s", strings.Join(errs, "\n"))
+		return notes, fmt.Errorf("%s", strings.Join(errs, "\n"))
 	}
-	return nil
+	return notes, nil
+}
+
+// tabRepos are the repositories of the tab the agent stands in: cwd's,
+// or in a tab with several, those in the folders under it.
+func tabRepos(cwd string) []string {
+	if _, err := os.Lstat(filepath.Join(cwd, ".git")); err == nil {
+		return []string{cwd}
+	}
+	var out []string
+	if entries, err := os.ReadDir(cwd); err == nil {
+		for _, e := range entries {
+			d := filepath.Join(cwd, e.Name())
+			if _, err := os.Lstat(filepath.Join(d, ".git")); e.IsDir() && err == nil {
+				out = append(out, d)
+			}
+		}
+	}
+	if len(out) == 0 {
+		return []string{cwd} // below a worktree's top, say
+	}
+	return out
+}
+
+// partRepos are those of repos part pt is to be made in, as nerdr picks
+// them at first (see core.SpinoffRepos): those it names, by folder or the
+// repository's own name, none when it names only others; else, in a tab
+// with several, those its commits are in; else all.
+func partRepos(repos []string, pt spinoff.Part) []string {
+	if len(pt.Repos) > 0 {
+		var out []string
+		for _, d := range repos {
+			if slices.ContainsFunc(pt.Repos, func(n string) bool {
+				n = strings.TrimSpace(n)
+				return n == filepath.Base(d) || n == mainRepoName(d)
+			}) {
+				out = append(out, d)
+			}
+		}
+		return out
+	}
+	if len(repos) > 1 && len(pt.Commits) > 0 {
+		var out []string
+		for _, d := range repos {
+			if slices.ContainsFunc(pt.Commits, func(c string) bool {
+				_, err := workspace.ResolveCommit(d, c)
+				return err == nil
+			}) {
+				out = append(out, d)
+			}
+		}
+		if len(out) > 0 {
+			return out
+		}
+	}
+	return repos
+}
+
+// mainRepoName is the name of the repository worktree d is of: its main
+// checkout's folder. "" when git cannot say.
+func mainRepoName(d string) string {
+	out, err := exec.Command("git", "-C", d, "rev-parse", "--path-format=absolute", "--git-common-dir").Output()
+	if err != nil {
+		return ""
+	}
+	common := filepath.Clean(strings.TrimSpace(string(out)))
+	if filepath.Base(common) == ".git" {
+		return filepath.Base(filepath.Dir(common))
+	}
+	return strings.TrimSuffix(filepath.Base(common), ".git")
 }
 
 // promptCommands are the commands that send the prompts of parts sent

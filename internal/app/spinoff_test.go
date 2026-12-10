@@ -491,16 +491,26 @@ func TestPreparingSpinoffShows(t *testing.T) {
 func TestSpinoffDialogShowsAFailureFromWhileItWasClosed(t *testing.T) {
 	m := testModel(t)
 	tb := m.Cur()
-	tb.Spinoff = &spinoff.Pending{Next: []spinoff.Part{{Branch: "deps/charm-v2", Summary: "A.", Prompt: "Do A."}}}
-	tb.SpinoffFailed = &core.SpinoffFailure{Branch: "deps/charm", Err: "api: branch deps exists, so no branch can be named deps/…"}
+	tb.Spinoff = &spinoff.Pending{Next: []spinoff.Part{{ID: "p1", Branch: "deps/charm-v2", Summary: "A.", Prompt: "Do A."}}}
+	tb.SpinoffFailed = &core.SpinoffFailure{Part: "p1", Branch: "deps/charm", Err: "api: branch deps exists, so no branch can be named deps/…"}
 	m.openSpinoff(tb)
 	d := m.dialog.(*spinoffDialog)
 	if d.err != tb.SpinoffFailed.Err || d.branch.Value() != "deps/charm" {
 		t.Fatalf("err %q, branch %q", d.err, d.branch.Value())
 	}
-	tb.SpinoffFailed = nil
+	// Nor is the failure of another part, gone through since.
+	tb.SpinoffFailed.Part = "p0"
 	m.openSpinoff(tb)
 	if d := m.dialog.(*spinoffDialog); d.err != "" || d.branch.Value() != "deps/charm-v2" {
-		t.Fatalf("nothing failed: err %q, branch %q", d.err, d.branch.Value())
+		t.Fatalf("another part's failure: err %q, branch %q", d.err, d.branch.Value())
+	}
+	// Told late of that one, the dialog leaves it to a toast.
+	m.spinoffFailed(tb, "p0", "x", "taken")
+	if d := m.dialog.(*spinoffDialog); d.err != "" {
+		t.Fatalf("another part's failure in the dialog: %q", d.err)
+	}
+	m.spinoffFailed(tb, "p1", "x", "taken")
+	if d := m.dialog.(*spinoffDialog); d.err != "taken" {
+		t.Fatalf("its own failure: %q", d.err)
 	}
 }

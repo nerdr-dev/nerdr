@@ -83,7 +83,7 @@ func (q SpinoffCreate) Do(m *Core) Cmd {
 	// one gone through since, and may not have a prompt sent after the
 	// plan yet.
 	if t.Spinoff == nil || len(t.Spinoff.Next) == 0 || t.Spinoff.Next[0].ID != q.Part.ID {
-		return m.spinoffFailed(t, q.Name, "this part is no longer the one asked about")
+		return m.spinoffFailed(t, q.Part.ID, q.Name, "this part is no longer the one asked about")
 	}
 	if t.SpinoffBusy != "" {
 		// Being made, or held while its setup is asked about: once is
@@ -92,7 +92,7 @@ func (q SpinoffCreate) Do(m *Core) Cmd {
 		return nil
 	}
 	if q.Part.Prompt = t.Spinoff.Next[0].Prompt; q.Part.Prompt == "" {
-		return m.spinoffFailed(t, q.Name, "the agent has not sent this part's prompt yet")
+		return m.spinoffFailed(t, q.Part.ID, q.Name, "the agent has not sent this part's prompt yet")
 	}
 	var paths []string
 	for _, r := range q.Repos {
@@ -156,6 +156,7 @@ func (q SpinoffNext) Do(m *Core) Cmd {
 // user to put right: a branch name taken, say.
 type SpinoffFailedMsg struct {
 	T      TabRef
+	Part   string // the part's id
 	Branch string
 	Err    string
 }
@@ -176,7 +177,7 @@ func (m *Core) SpinoffMade(msg SpinoffMsg) Cmd {
 	}
 	t.SpinoffBusy = ""
 	if msg.Err != nil {
-		return m.spinoffFailed(t, msg.Outcome.Branch, msg.Err.Error())
+		return m.spinoffFailed(t, msg.Outcome.Part.ID, msg.Outcome.Branch, msg.Err.Error())
 	}
 	parent := spinoff.Parent{ID: t.ID, Agent: 1, Name: t.Name, Dir: t.Dir}
 	if len(t.Worktrees) > 0 {
@@ -225,7 +226,7 @@ func (m *Core) SpinoffNext(t *Tab, o spinoff.Outcome) Cmd {
 		// not to go in its place.
 		return nil
 	}
-	if f := t.SpinoffFailed; o.Skipped && o.Err == "" && f != nil {
+	if f := t.SpinoffFailed; o.Skipped && o.Err == "" && f.For(o.Part.ID) {
 		// Skipped after its tab could not be made: the agent is told why,
 		// lest it take it for the user's choice and send it again as it
 		// was.

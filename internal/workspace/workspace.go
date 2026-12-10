@@ -158,50 +158,84 @@ func ValidBranch(name string) error {
 	return nil
 }
 
-// BranchClash says why no branch can be named branch in repo, for a branch
-// of another name in its way: git keeps a branch as a file under
+// BranchClash says why no branch can be named branch in repo, for a local
+// branch of another name in its way: git keeps a branch as a file under
 // refs/heads, so where there is a branch deps there can be no deps/…, and
-// where there is a/b, no a. Origin's branches, as last fetched, count as
-// well: one made here could not be pushed there. nil when there is none in
-// the way, or git could not say.
+// where there is a/b, no a. nil when there is none in the way, or git
+// could not say.
 func BranchClash(repo, branch string) error {
-	return branchClash(repo, branch, true)
+	if name := clashIn(repo, "refs/heads/", branch); name != "" {
+		return clashErr(fmt.Sprintf("branch %s exists", name), name, branch)
+	}
+	return nil
 }
 
-// branchClash is BranchClash, origin's branches looked at only when origin
-// is set.
-func branchClash(repo, branch string, origin bool) error {
-	spaces := []struct{ prefix, has string }{{"refs/heads/", "branch %s exists"}}
-	if origin {
-		spaces = append(spaces, struct{ prefix, has string }{"refs/remotes/origin/", "origin has a branch %s"})
+// OriginBranchClash is BranchClash for origin's branches as last fetched,
+// which a branch made here could not be pushed beside. The copy here may
+// be of one deleted on origin since: originClash asks origin.
+func OriginBranchClash(repo, branch string) error {
+	if name := clashIn(repo, "refs/remotes/origin/", branch); name != "" {
+		return clashErr(fmt.Sprintf("origin has a branch %s", name), name, branch)
 	}
-	for _, sp := range spaces {
-		// A pattern matches the ref of its name and those under it: the
-		// branch's own folder, and each folder above it.
-		args := []string{"for-each-ref", "--format=%(refname)"}
-		parts := strings.Split(branch, "/")
-		for i := 1; i <= len(parts); i++ {
-			args = append(args, sp.prefix+strings.Join(parts[:i], "/"))
+	return nil
+}
+
+// originClash is OriginBranchClash with origin asked whether it still has
+// the branch in the way: one it has not is let go of here, as remoteBranch
+// does its own, and the next looked at. Origin out of reach, nothing is
+// said: the branch can be made here all the same, and a push will say.
+func originClash(repo, branch string) error {
+	for range 10 {
+		name := clashIn(repo, "refs/remotes/origin/", branch)
+		if name == "" {
+			return nil
 		}
-		out, err := git(repo, args...)
+		out, err := gitOrigin(repo, "ls-remote", "origin", "refs/heads/"+name)
 		if err != nil {
-			continue
+			return nil
 		}
-		for _, ref := range strings.Split(out, "\n") {
-			name, ok := strings.CutPrefix(strings.TrimSpace(ref), sp.prefix)
-			if !ok || name == branch || name == "HEAD" {
-				continue
+		for _, l := range strings.Split(out, "\n") {
+			if f := strings.Fields(l); len(f) == 2 && f[1] == "refs/heads/"+name {
+				return clashErr(fmt.Sprintf("origin has a branch %s", name), name, branch)
 			}
-			has := fmt.Sprintf(sp.has, name)
-			if rest, ok := strings.CutPrefix(branch, name+"/"); ok {
-				return fmt.Errorf("%s, so no branch can be named %s/…; pick another name, such as %s-%s", has, name, name, rest)
-			}
-			if strings.HasPrefix(name, branch+"/") {
-				return fmt.Errorf("%s, so no branch can be named %s; pick another name", has, branch)
-			}
+		}
+		if _, err := git(repo, "update-ref", "-d", "refs/remotes/origin/"+name); err != nil {
+			return nil
 		}
 	}
 	return nil
+}
+
+// clashIn is the name of a ref under prefix in the way of branch: one
+// that is a folder of its name, or has it for a folder. "" for none.
+func clashIn(repo, prefix, branch string) string {
+	// A pattern matches the ref of its name and those under it: the
+	// branch's own folder, and each folder above it.
+	args := []string{"for-each-ref", "--format=%(refname)"}
+	parts := strings.Split(branch, "/")
+	for i := 1; i <= len(parts); i++ {
+		args = append(args, prefix+strings.Join(parts[:i], "/"))
+	}
+	out, err := git(repo, args...)
+	if err != nil {
+		return ""
+	}
+	for _, ref := range strings.Split(out, "\n") {
+		name, ok := strings.CutPrefix(strings.TrimSpace(ref), prefix)
+		if ok && name != branch && name != "HEAD" && (strings.HasPrefix(branch, name+"/") || strings.HasPrefix(name, branch+"/")) {
+			return name
+		}
+	}
+	return ""
+}
+
+// clashErr says that branch cannot be made for name in its way, as has
+// says where it is.
+func clashErr(has, name, branch string) error {
+	if rest, ok := strings.CutPrefix(branch, name+"/"); ok {
+		return fmt.Errorf("%s, so no branch can be named %s/…; pick another name, such as %s-%s", has, name, name, rest)
+	}
+	return fmt.Errorf("%s, so no branch can be named %s; pick another name", has, branch)
 }
 
 // Plan is the set of worktrees a new tab will get, worked out before
@@ -397,7 +431,12 @@ func planItem(r Repo, path, branch, on string) (PlanItem, error) {
 	// own of it none on origin, though one here may stand in the way of
 	// checking it out.
 	if it.Mode != "local" {
-		if err := branchClash(r.Path, branch, it.Mode == "new"); err != nil {
+		if err := BranchClash(r.Path, branch); err != nil {
+			return it, fmt.Errorf("%s: %w", r.Name, err)
+		}
+	}
+	if it.Mode == "new" {
+		if err := originClash(r.Path, branch); err != nil {
 			return it, fmt.Errorf("%s: %w", r.Name, err)
 		}
 	}
