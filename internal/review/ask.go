@@ -10,7 +10,7 @@ import (
 	"fmt"
 	"strings"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 )
 
 // AgentMsg asks nerdr to put Text to the agent working in Dir. nerdr

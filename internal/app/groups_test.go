@@ -1,13 +1,12 @@
 package app
 
 import (
+	"image/color"
 	"strings"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
-	"github.com/muesli/termenv"
 
 	"github.com/nerdr-dev/nerdr/internal/core"
 	"github.com/nerdr-dev/nerdr/internal/term"
@@ -15,10 +14,10 @@ import (
 
 func TestWalkingTabsKeepsThePrefix(t *testing.T) {
 	m := testModel(t) // login, logout in app; parse in lib
-	right := tea.KeyMsg{Type: tea.KeyRight}
+	right := tea.KeyPressMsg{Code: tea.KeyRight}
 
 	// The arrows start on the tab row: ← → walk app's tabs, and stay in app.
-	m.handleKey(tea.KeyMsg{Type: tea.KeyCtrlQ})
+	m.handleKey(tea.KeyPressMsg{Code: 'q', Mod: tea.ModCtrl})
 	if m.onGroups {
 		t.Fatal("the arrows start on the tab row")
 	}
@@ -32,7 +31,7 @@ func TestWalkingTabsKeepsThePrefix(t *testing.T) {
 	}
 
 	// ↑ to the group row: → goes to the next repository.
-	m.handleKey(tea.KeyMsg{Type: tea.KeyUp})
+	m.handleKey(tea.KeyPressMsg{Code: tea.KeyUp})
 	m.handleKey(right)
 	if !m.onGroups || m.Cur().Name != "parse" {
 		t.Fatalf("on %s: → on the group row goes to lib", m.Cur().Name)
@@ -43,15 +42,15 @@ func TestWalkingTabsKeepsThePrefix(t *testing.T) {
 	}
 
 	// ↓ back to the tab row, without going anywhere.
-	m.handleKey(tea.KeyMsg{Type: tea.KeyDown})
+	m.handleKey(tea.KeyPressMsg{Code: tea.KeyDown})
 	if m.onGroups || m.Cur().Name != "login" {
 		t.Fatalf("↓ moves to the tab row without going anywhere: on %s", m.Cur().Name)
 	}
-	m.handleKey(tea.KeyMsg{Type: tea.KeyLeft})
+	m.handleKey(tea.KeyPressMsg{Code: tea.KeyLeft})
 	if m.Cur().Name != "logout" {
 		t.Fatalf("on %s: ← goes to the previous tab", m.Cur().Name)
 	}
-	m.handleKey(tea.KeyMsg{Type: tea.KeyEnter})
+	m.handleKey(tea.KeyPressMsg{Code: tea.KeyEnter})
 	if m.prefix || m.nav || m.Cur().Name != "logout" {
 		t.Fatalf("enter stays: on %s, prefix %v", m.Cur().Name, m.prefix)
 	}
@@ -59,24 +58,24 @@ func TestWalkingTabsKeepsThePrefix(t *testing.T) {
 	// A tab alone in its repository: the arrows go to the next repository
 	// at once, and from the tab row too.
 	m.selectTab(2) // parse
-	m.handleKey(tea.KeyMsg{Type: tea.KeyCtrlQ})
+	m.handleKey(tea.KeyPressMsg{Code: 'q', Mod: tea.ModCtrl})
 	if !m.onGroups {
 		t.Fatal("a lone tab starts on the group row")
 	}
-	m.handleKey(tea.KeyMsg{Type: tea.KeyEnter})
-	m.handleKey(tea.KeyMsg{Type: tea.KeyCtrlQ})
-	m.handleKey(tea.KeyMsg{Type: tea.KeyDown})
+	m.handleKey(tea.KeyPressMsg{Code: tea.KeyEnter})
+	m.handleKey(tea.KeyPressMsg{Code: 'q', Mod: tea.ModCtrl})
+	m.handleKey(tea.KeyPressMsg{Code: tea.KeyDown})
 	m.handleKey(right)
 	if m.Cur().GroupName() == "lib" || !m.onGroups {
 		t.Fatalf("on %s: ← → from a lone tab go to the next repository", m.Cur().Name)
 	}
-	m.handleKey(tea.KeyMsg{Type: tea.KeyEnter})
+	m.handleKey(tea.KeyPressMsg{Code: tea.KeyEnter})
 	m.selectTab(0)
 
 	// A command after walking runs for the tab walked to: x asks to close
 	// it, without enter and the prefix again first.
-	m.handleKey(tea.KeyMsg{Type: tea.KeyCtrlQ})
-	m.handleKey(tea.KeyMsg{Type: tea.KeyLeft})
+	m.handleKey(tea.KeyPressMsg{Code: 'q', Mod: tea.ModCtrl})
+	m.handleKey(tea.KeyPressMsg{Code: tea.KeyLeft})
 	m.handleKey(keyMsg("x"))
 	if m.prefix || m.nav || m.dialog == nil {
 		t.Fatalf("x after walking closes the tab: prefix %v, %T", m.prefix, m.dialog)
@@ -86,8 +85,8 @@ func TestWalkingTabsKeepsThePrefix(t *testing.T) {
 
 	// So does a command in a group: i opens the group, i again the tab's
 	// branches — for the tab walked to.
-	m.handleKey(tea.KeyMsg{Type: tea.KeyCtrlQ})
-	m.handleKey(tea.KeyMsg{Type: tea.KeyRight})
+	m.handleKey(tea.KeyPressMsg{Code: 'q', Mod: tea.ModCtrl})
+	m.handleKey(tea.KeyPressMsg{Code: tea.KeyRight})
 	walked := m.Cur()
 	m.handleKey(keyMsg("g"))
 	if !m.prefix || m.keyGroup != "g" || m.nav {
@@ -102,9 +101,9 @@ func TestWalkingTabsKeepsThePrefix(t *testing.T) {
 
 	// esc in a group goes back to the prefix's own keys; a key the group
 	// does not have ends it, and is not typed to the agent.
-	m.handleKey(tea.KeyMsg{Type: tea.KeyCtrlQ})
+	m.handleKey(tea.KeyPressMsg{Code: 'q', Mod: tea.ModCtrl})
 	m.handleKey(keyMsg("l"))
-	m.handleKey(tea.KeyMsg{Type: tea.KeyEsc})
+	m.handleKey(tea.KeyPressMsg{Code: tea.KeyEscape})
 	if !m.prefix || m.keyGroup != "" {
 		t.Fatalf("esc in a group: prefix %v, group %q", m.prefix, m.keyGroup)
 	}
@@ -115,8 +114,8 @@ func TestWalkingTabsKeepsThePrefix(t *testing.T) {
 	}
 
 	// Any other key ends the walk and goes to the agent.
-	m.handleKey(tea.KeyMsg{Type: tea.KeyCtrlQ})
-	m.handleKey(tea.KeyMsg{Type: tea.KeyLeft})
+	m.handleKey(tea.KeyPressMsg{Code: 'q', Mod: tea.ModCtrl})
+	m.handleKey(tea.KeyPressMsg{Code: tea.KeyLeft})
 	m.handleKey(keyMsg("y"))
 	if m.prefix || m.nav || m.dialog != nil {
 		t.Fatalf("typing ends the walk: prefix %v, %T", m.prefix, m.dialog)
@@ -124,7 +123,7 @@ func TestWalkingTabsKeepsThePrefix(t *testing.T) {
 
 	// The wheel over the tab row goes across groups too.
 	m.selectTab(1) // logout
-	m.Update(tea.MouseMsg{X: 5, Y: m.tabRow(), Button: tea.MouseButtonWheelDown, Action: tea.MouseActionPress})
+	m.Update(tea.MouseWheelMsg{X: 5, Y: m.tabRow(), Button: tea.MouseWheelDown})
 	if m.Cur().Name != "parse" {
 		t.Fatalf("on %s", m.Cur().Name)
 	}
@@ -134,12 +133,12 @@ func TestWalkingTabsKeepsThePrefix(t *testing.T) {
 // repositories, gone with one, and put away and back with the prefix and z b.
 func TestRepositoryRow(t *testing.T) {
 	m := testModel(t) // login, logout in app; parse in lib
-	bars := func() []string { return strings.Split(ansi.Strip(m.View()), "\n")[:2] }
+	bars := func() []string { return strings.Split(ansi.Strip(m.View().Content), "\n")[:2] }
 	if m.barRows() != 2 || !strings.Contains(bars()[0], "lib") || !strings.Contains(bars()[1], "login") {
 		t.Fatalf("two repositories, two rows: %q", bars())
 	}
 
-	m.handleKey(tea.KeyMsg{Type: tea.KeyCtrlQ})
+	m.handleKey(tea.KeyPressMsg{Code: 'q', Mod: tea.ModCtrl})
 	m.handleKey(keyMsg("l"))
 	m.handleKey(keyMsg("b"))
 	row := bars()[0]
@@ -150,7 +149,7 @@ func TestRepositoryRow(t *testing.T) {
 		t.Fatalf("the agent has the row: %dx%d", w, h)
 	}
 
-	m.handleKey(tea.KeyMsg{Type: tea.KeyCtrlQ})
+	m.handleKey(tea.KeyPressMsg{Code: 'q', Mod: tea.ModCtrl})
 	m.handleKey(keyMsg("l"))
 	m.handleKey(keyMsg("b"))
 	if m.barRows() != 2 {
@@ -168,21 +167,25 @@ func TestRepositoryRow(t *testing.T) {
 // TestRepositoryRowBackground covers the repository row's own, darker
 // background, which keeps it apart from the tab row under it.
 func TestRepositoryRowBackground(t *testing.T) {
-	was := lipgloss.ColorProfile()
-	lipgloss.SetColorProfile(termenv.ANSI256)
-	t.Cleanup(func() { lipgloss.SetColorProfile(was) })
 	m := testModel(t) // login, logout in app; parse in lib
-	rows := strings.SplitN(m.View(), "\n", 3)
-	repo, tabs := "48;5;"+groupBarBg, "48;5;"+string(tabBarBg)
+	rows := strings.SplitN(m.View().Content, "\n", 3)
+	repo, tabs := "48;5;"+groupBarBg, "48;5;"+tabBarBgCode
 	if strings.Contains(rows[0], tabs) || !strings.Contains(rows[0], repo) {
 		t.Fatalf("the repository row should be on its own background: %q", rows[0])
 	}
-	if !strings.Contains(rows[0], "48;5;"+string(groupActiveBg)) || !strings.Contains(rows[1], "48;5;"+string(tabActiveBg)) {
+	if !strings.Contains(rows[0], bgParams(groupActiveBg)) || !strings.Contains(rows[1], bgParams(tabActiveBg)) {
 		t.Fatalf("the active repository and tab should be blue: %q", rows[:2])
 	}
 	if strings.Contains(rows[1], repo) {
 		t.Fatalf("the tab row should keep the bars' background: %q", rows[1])
 	}
+}
+
+// bgParams is the parameters of the SGR sequence that sets c as the
+// background.
+func bgParams(c color.Color) string {
+	s := ansi.Style{}.BackgroundColor(c).String()
+	return strings.TrimSuffix(strings.TrimPrefix(s, "\x1b["), "m")
 }
 
 func TestRepoListCountsTheLights(t *testing.T) {

@@ -3,7 +3,7 @@ package app
 import (
 	"github.com/nerdr-dev/nerdr/internal/core"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 )
 
 // fromCore is a Cmd of core's, to run in the TUI's event loop.

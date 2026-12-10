@@ -11,8 +11,8 @@ import (
 	"github.com/nerdr-dev/nerdr/internal/core"
 	"github.com/nerdr-dev/nerdr/skills"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 )
 
@@ -59,7 +59,7 @@ type skillsView struct {
 func (m *Model) panelSkills() bool { return m.panelShown() && m.review.Skills() }
 
 // skillsKey handles a key while the skills have the keyboard.
-func (m *Model) skillsKey(msg tea.KeyMsg) tea.Cmd {
+func (m *Model) skillsKey(msg tea.KeyPressMsg) tea.Cmd {
 	v := &m.skills
 	switch msg.String() {
 	case "esc", "q":
@@ -92,7 +92,7 @@ func (m *Model) skillsKey(msg tea.KeyMsg) tea.Cmd {
 			v.cursor = min(v.cursor+1, len(skills.All())-1)
 		}
 		v.scroll = 0
-	case " ":
+	case "space":
 		switch v.list {
 		case listOther:
 			m.toast("nerdr can only turn its own skills on and off.")

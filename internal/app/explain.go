@@ -3,7 +3,7 @@ package app
 import (
 	"github.com/nerdr-dev/nerdr/internal/review"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 )
 
 // explainDialog shows, whole, what the agent recorded to explain a file in
@@ -11,7 +11,7 @@ import (
 // Any key closes it.
 type explainDialog struct{ e review.ExplainMsg }
 
-func (d *explainDialog) key(m *Model, msg tea.KeyMsg) tea.Cmd {
+func (d *explainDialog) key(m *Model, msg tea.KeyPressMsg) tea.Cmd {
 	m.dialog = nil
 	return nil
 }

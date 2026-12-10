@@ -7,9 +7,9 @@ import (
 	"github.com/nerdr-dev/nerdr/internal/core"
 	"github.com/nerdr-dev/nerdr/internal/fleet"
 
-	"github.com/charmbracelet/bubbles/textinput"
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	"charm.land/bubbles/v2/textinput"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 )
 
@@ -39,7 +39,7 @@ type searchDialog struct {
 }
 
 func (m *Model) openSearch() tea.Cmd {
-	in := textinput.New()
+	in := newInput()
 	in.Prompt = "search: "
 	in.Placeholder = "words said in a conversation…"
 	in.Focus()
@@ -101,7 +101,7 @@ func (d *searchDialog) find(m *Model) tea.Cmd {
 	return m.doOn(d.mc, core.SearchConversations{Job: d.nextJob(m), Words: d.words})
 }
 
-func (d *searchDialog) key(m *Model, msg tea.KeyMsg) tea.Cmd {
+func (d *searchDialog) key(m *Model, msg tea.KeyPressMsg) tea.Cmd {
 	switch msg.String() {
 	case "esc", "ctrl+c":
 		m.dialog = nil
@@ -127,7 +127,7 @@ func (d *searchDialog) key(m *Model, msg tea.KeyMsg) tea.Cmd {
 	}
 	var cmd tea.Cmd
 	before := d.input.Value()
-	d.input, cmd = d.input.Update(msg)
+	d.input, cmd = d.input.Update(m.typed(msg))
 	if d.input.Value() != before && !d.reading {
 		cmd = tea.Batch(cmd, d.find(m))
 	}

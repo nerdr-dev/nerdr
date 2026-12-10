@@ -7,7 +7,7 @@ import (
 	"github.com/nerdr-dev/nerdr/internal/core"
 	"github.com/nerdr-dev/nerdr/internal/state"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 )
 
@@ -25,7 +25,7 @@ func sideNames(m *Model) (string, string) {
 
 // bodyRow is the first row of the body as drawn, without its styling.
 func bodyRow(m *Model) string {
-	return strings.Split(ansi.Strip(m.View()), "\n")[m.barRows()+2]
+	return strings.Split(ansi.Strip(m.View().Content), "\n")[m.barRows()+2]
 }
 
 func wantSides(t *testing.T, m *Model, left, right, active string) {
@@ -77,8 +77,8 @@ func TestSplit(t *testing.T) {
 	wantSides(t, m, "login", "logout", "logout")
 
 	// A click on the left gives it the keyboard.
-	m.Update(tea.MouseMsg{X: 2, Y: m.barRows() + 3, Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
-	m.Update(tea.MouseMsg{X: 2, Y: m.barRows() + 3, Button: tea.MouseButtonLeft, Action: tea.MouseActionRelease})
+	m.Update(tea.MouseClickMsg{X: 2, Y: m.barRows() + 3, Button: tea.MouseLeft})
+	m.Update(tea.MouseReleaseMsg{X: 2, Y: m.barRows() + 3, Button: tea.MouseLeft})
 	wantSides(t, m, "login", "logout", "login")
 
 	m.runCommand("l s")

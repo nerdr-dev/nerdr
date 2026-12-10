@@ -9,8 +9,8 @@ import (
 	"github.com/nerdr-dev/nerdr/internal/term"
 	"github.com/nerdr-dev/nerdr/internal/workspace"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 )
 
@@ -106,7 +106,7 @@ func (w *wizard) shownPRs() []core.PREntry {
 
 // prsKey handles a key while the cursor is in the pull requests. Others
 // go to the branch name, narrowing the list.
-func (w *wizard) prsKey(m *Model, msg tea.KeyMsg) (tea.Cmd, bool) {
+func (w *wizard) prsKey(m *Model, msg tea.KeyPressMsg) (tea.Cmd, bool) {
 	shown := w.shownPRs()
 	// Not j and k: letters narrow the list.
 	switch msg.String() {
@@ -134,7 +134,7 @@ func (w *wizard) prsKey(m *Model, msg tea.KeyMsg) (tea.Cmd, bool) {
 	}
 	cmd := w.focusField(fieldBranch)
 	var typed tea.Cmd
-	w.branch, typed = w.branch.Update(msg)
+	w.branch, typed = w.branch.Update(m.typed(msg))
 	w.pulls.cursor, w.useExisting = 0, false
 	return tea.Batch(cmd, typed), true
 }

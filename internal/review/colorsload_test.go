@@ -8,9 +8,6 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/charmbracelet/lipgloss"
-	"github.com/muesli/termenv"
-
 	"github.com/nerdr-dev/nerdr/internal/git"
 )
 
@@ -111,8 +108,6 @@ func TestLoadsWhileColoursChange(t *testing.T) {
 // a row and after every reset, so code with no colour of its own is not
 // the terminal's: dark on a light terminal.
 func TestPaneSetsTextColour(t *testing.T) {
-	defer lipgloss.SetColorProfile(lipgloss.ColorProfile())
-	lipgloss.SetColorProfile(termenv.TrueColor)
 	defer useDiffColors(DiffColors[0])
 	useDiffColors("github")
 	set := "\x1b[48;2;13;17;23;38;2;240;246;252m"

@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/nerdr-dev/nerdr/internal/core"
 )
@@ -23,7 +23,7 @@ func TestSidebarShowsReposOverTabs(t *testing.T) {
 	if m.barRows() != 1 {
 		t.Fatalf("one row over the sidebar and the body, not %d", m.barRows())
 	}
-	lines := strings.Split(ansi.Strip(m.View()), "\n")
+	lines := strings.Split(ansi.Strip(m.View().Content), "\n")
 	if len(lines) != 30 {
 		t.Fatalf("%d lines for a window 30 rows tall", len(lines))
 	}
@@ -52,31 +52,31 @@ func TestSidebarShowsReposOverTabs(t *testing.T) {
 
 func TestSidebarArrows(t *testing.T) {
 	m := sideModel(t)
-	m.handleKey(tea.KeyMsg{Type: tea.KeyCtrlQ})
+	m.handleKey(tea.KeyPressMsg{Code: 'q', Mod: tea.ModCtrl})
 	if m.onGroups {
 		t.Fatal("the arrows start on the tabs")
 	}
-	m.handleKey(tea.KeyMsg{Type: tea.KeyDown})
+	m.handleKey(tea.KeyPressMsg{Code: tea.KeyDown})
 	if m.Cur().Name != "logout" || !m.prefix {
 		t.Fatalf("on %s, prefix %v: ↓ goes to the next tab and keeps the prefix", m.Cur().Name, m.prefix)
 	}
-	m.handleKey(tea.KeyMsg{Type: tea.KeyUp})
+	m.handleKey(tea.KeyPressMsg{Code: tea.KeyUp})
 	if m.Cur().Name != "login" {
 		t.Fatalf("on %s: ↑ goes to the tab before", m.Cur().Name)
 	}
-	m.handleKey(tea.KeyMsg{Type: tea.KeyLeft})
+	m.handleKey(tea.KeyPressMsg{Code: tea.KeyLeft})
 	if !m.onGroups || m.Cur().Name != "login" {
 		t.Fatalf("← goes to the repositories without going anywhere: on %s", m.Cur().Name)
 	}
-	m.handleKey(tea.KeyMsg{Type: tea.KeyDown})
+	m.handleKey(tea.KeyPressMsg{Code: tea.KeyDown})
 	if m.Cur().Name != "parse" {
 		t.Fatalf("on %s: ↓ in the repositories goes to lib", m.Cur().Name)
 	}
-	m.handleKey(tea.KeyMsg{Type: tea.KeyRight})
+	m.handleKey(tea.KeyPressMsg{Code: tea.KeyRight})
 	if m.onGroups {
 		t.Fatal("→ goes back to the tabs")
 	}
-	m.handleKey(tea.KeyMsg{Type: tea.KeyEnter})
+	m.handleKey(tea.KeyPressMsg{Code: tea.KeyEnter})
 	if m.prefix || m.nav {
 		t.Fatal("enter stays")
 	}
@@ -84,12 +84,12 @@ func TestSidebarArrows(t *testing.T) {
 
 func TestSidebarClicks(t *testing.T) {
 	m := sideModel(t)
-	clickOn(t, m, "lib (1)", tea.MouseButtonLeft)
+	clickOn(t, m, "lib (1)", tea.MouseLeft)
 	if m.Cur().Name != "parse" {
 		t.Fatalf("on %s: a click on lib goes there", m.Cur().Name)
 	}
-	clickOn(t, m, "app (2)", tea.MouseButtonLeft)
-	clickOn(t, m, "2:logout", tea.MouseButtonLeft)
+	clickOn(t, m, "app (2)", tea.MouseLeft)
+	clickOn(t, m, "2:logout", tea.MouseLeft)
 	if m.Cur().Name != "logout" {
 		t.Fatalf("on %s: a click on logout goes there", m.Cur().Name)
 	}
@@ -98,7 +98,7 @@ func TestSidebarClicks(t *testing.T) {
 func TestSidebarToggle(t *testing.T) {
 	m := testModel(t)
 	w, _ := m.agentArea()
-	m.handleKey(tea.KeyMsg{Type: tea.KeyCtrlQ})
+	m.handleKey(tea.KeyPressMsg{Code: 'q', Mod: tea.ModCtrl})
 	m.handleKey(keyMsg("l"))
 	m.handleKey(keyMsg("t"))
 	if !m.sideBar || m.sideW() == 0 {
@@ -112,7 +112,7 @@ func TestSidebarToggle(t *testing.T) {
 func TestSmallSidebar(t *testing.T) {
 	m := sideModel(t)
 	wide := m.sideW()
-	m.handleKey(tea.KeyMsg{Type: tea.KeyCtrlQ})
+	m.handleKey(tea.KeyPressMsg{Code: 'q', Mod: tea.ModCtrl})
 	m.handleKey(keyMsg("l"))
 	m.handleKey(keyMsg("m"))
 	if !m.sideSmall || m.sideW() != railW+1 || m.sideW() >= wide {
@@ -121,7 +121,7 @@ func TestSmallSidebar(t *testing.T) {
 	if w, _ := m.agentArea(); w != m.width-m.sideW()-m.railCols() {
 		t.Fatalf("the agent has %d columns, the window less the small sidebar and the F-keys %d", w, m.width-m.sideW()-m.railCols())
 	}
-	screen := ansi.Strip(m.View())
+	screen := ansi.Strip(m.View().Content)
 	if strings.Contains(screen, "login") && strings.Contains(screen, "1:login") {
 		t.Fatalf("the small sidebar has no names:\n%s", screen)
 	}
@@ -139,7 +139,7 @@ func TestSmallSidebar(t *testing.T) {
 	if len(lights) != 4 {
 		t.Fatalf("%d lights, not 4:\n%s", len(lights), screen)
 	}
-	m.Update(tea.MouseMsg{X: 2, Y: lights[1], Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
+	m.Update(tea.MouseClickMsg{X: 2, Y: lights[1], Button: tea.MouseLeft})
 	m.View()
 	if m.Cur().Name != "parse" {
 		t.Fatalf("on %s: a click on lib's light goes there", m.Cur().Name)
@@ -147,15 +147,15 @@ func TestSmallSidebar(t *testing.T) {
 
 	// The prefix shows the names over the agent, without resizing it.
 	w, _ := m.agentArea()
-	m.handleKey(tea.KeyMsg{Type: tea.KeyCtrlQ})
-	if peek := ansi.Strip(m.View()); !strings.Contains(peek, "1:parse") {
+	m.handleKey(tea.KeyPressMsg{Code: 'q', Mod: tea.ModCtrl})
+	if peek := ansi.Strip(m.View().Content); !strings.Contains(peek, "1:parse") {
 		t.Fatalf("the prefix shows the wide sidebar:\n%s", peek)
 	}
 	if nw, _ := m.agentArea(); nw != w {
 		t.Fatal("the agent keeps its size while the sidebar is shown wide")
 	}
-	m.handleKey(tea.KeyMsg{Type: tea.KeyEsc})
-	if s := ansi.Strip(m.View()); strings.Contains(s, "1:parse") {
+	m.handleKey(tea.KeyPressMsg{Code: tea.KeyEscape})
+	if s := ansi.Strip(m.View().Content); strings.Contains(s, "1:parse") {
 		t.Fatalf("small again after the prefix:\n%s", s)
 	}
 }
@@ -172,7 +172,7 @@ func TestSidebarDetailsOnTheTabsLine(t *testing.T) {
 	}
 	m.Update(tea.WindowSizeMsg{Width: 120, Height: 30})
 	var side []string
-	for _, l := range strings.Split(ansi.Strip(m.View()), "\n") {
+	for _, l := range strings.Split(ansi.Strip(m.View().Content), "\n") {
 		side = append(side, ansi.Truncate(l, m.sideW(), ""))
 	}
 	all := strings.Join(side, "\n")
@@ -190,7 +190,7 @@ func TestSidebarDetailsOnTheTabsLine(t *testing.T) {
 		}
 	}
 	scanned(m)
-	clickOn(t, m, "+ new repo", tea.MouseButtonLeft)
+	clickOn(t, m, "+ new repo", tea.MouseLeft)
 	if w, ok := m.dialog.(*wizard); !ok || w.step != stepNewRepo {
 		t.Fatalf("+ new repo opened %T", m.dialog)
 	}
@@ -201,22 +201,22 @@ func TestSidebarDetailsOnTheTabsLine(t *testing.T) {
 // until enter leaves it.
 func TestWalkHintSaysThePrefixIsOn(t *testing.T) {
 	m := sideModel(t)
-	m.handleKey(tea.KeyMsg{Type: tea.KeyCtrlQ})
-	m.handleKey(tea.KeyMsg{Type: tea.KeyDown})
-	if v := ansi.Strip(m.View()); !strings.Contains(v, "ctrl+q is still on") || !strings.Contains(v, "stay in this tab") {
+	m.handleKey(tea.KeyPressMsg{Code: 'q', Mod: tea.ModCtrl})
+	m.handleKey(tea.KeyPressMsg{Code: tea.KeyDown})
+	if v := ansi.Strip(m.View().Content); !strings.Contains(v, "ctrl+q is still on") || !strings.Contains(v, "stay in this tab") {
 		t.Fatalf("walking, the screen should say the prefix is still on:\n%s", v)
 	}
 	// The prefix again: every key, the prefix still on; an arrow walks on.
-	m.handleKey(tea.KeyMsg{Type: tea.KeyCtrlQ})
-	if v := ansi.Strip(m.View()); !m.prefix || !strings.Contains(v, "Keys after ctrl+q") || strings.Contains(v, "is still on") {
+	m.handleKey(tea.KeyPressMsg{Code: 'q', Mod: tea.ModCtrl})
+	if v := ansi.Strip(m.View().Content); !m.prefix || !strings.Contains(v, "Keys after ctrl+q") || strings.Contains(v, "is still on") {
 		t.Fatalf("the prefix again should bring back every key (prefix %v):\n%s", m.prefix, v)
 	}
-	m.handleKey(tea.KeyMsg{Type: tea.KeyDown})
-	if v := ansi.Strip(m.View()); !m.prefix || !strings.Contains(v, "is still on") {
+	m.handleKey(tea.KeyPressMsg{Code: tea.KeyDown})
+	if v := ansi.Strip(m.View().Content); !m.prefix || !strings.Contains(v, "is still on") {
 		t.Fatalf("an arrow should walk on with the corner box:\n%s", v)
 	}
-	m.handleKey(tea.KeyMsg{Type: tea.KeyEnter})
-	if v := ansi.Strip(m.View()); strings.Contains(v, "is still on") {
+	m.handleKey(tea.KeyPressMsg{Code: tea.KeyEnter})
+	if v := ansi.Strip(m.View().Content); strings.Contains(v, "is still on") {
 		t.Fatalf("after enter the box should be gone:\n%s", v)
 	}
 }
@@ -227,9 +227,9 @@ func TestWalkHintOff(t *testing.T) {
 	m := sideModel(t)
 	no := false
 	m.home().Core.Cfg.PrefixHint = &no
-	m.handleKey(tea.KeyMsg{Type: tea.KeyCtrlQ})
-	m.handleKey(tea.KeyMsg{Type: tea.KeyDown})
-	m.handleKey(tea.KeyMsg{Type: tea.KeyCtrlQ})
+	m.handleKey(tea.KeyPressMsg{Code: 'q', Mod: tea.ModCtrl})
+	m.handleKey(tea.KeyPressMsg{Code: tea.KeyDown})
+	m.handleKey(tea.KeyPressMsg{Code: 'q', Mod: tea.ModCtrl})
 	if m.prefix || m.nav {
 		t.Fatalf("the prefix again, the hint off, should end the walk: prefix %v, nav %v", m.prefix, m.nav)
 	}
@@ -239,17 +239,17 @@ func TestWalkHintOff(t *testing.T) {
 // reaches nothing under it.
 func TestWalkHintTakesClicks(t *testing.T) {
 	m := sideModel(t)
-	m.handleKey(tea.KeyMsg{Type: tea.KeyCtrlQ})
-	m.handleKey(tea.KeyMsg{Type: tea.KeyDown})
+	m.handleKey(tea.KeyPressMsg{Code: 'q', Mod: tea.ModCtrl})
+	m.handleKey(tea.KeyPressMsg{Code: tea.KeyDown})
 	tab := m.Cur()
-	for y, line := range strings.Split(ansi.Strip(m.View()), "\n") {
+	for y, line := range strings.Split(ansi.Strip(m.View().Content), "\n") {
 		if i := strings.Index(line, "stay in this tab"); i >= 0 {
 			if m.zoneAt(ansi.StringWidth(line[:i]), y) < 0 {
 				t.Fatal("the box should be an area of its own, over what is under it")
 			}
 		}
 	}
-	if cmd := clickOn(t, m, "stay in this tab", tea.MouseButtonLeft); cmd != nil {
+	if cmd := clickOn(t, m, "stay in this tab", tea.MouseLeft); cmd != nil {
 		if msg := cmd(); msg != nil {
 			t.Fatalf("a click on the box should do nothing under it, got %T", msg)
 		}

@@ -3,7 +3,7 @@ package review
 import (
 	"strings"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 )
 
 // Lines of the diff are chosen by dragging over them with the mouse, and

@@ -12,8 +12,8 @@ import (
 	"github.com/nerdr-dev/nerdr/internal/fleet"
 	"github.com/nerdr-dev/nerdr/internal/usage"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 )
 
 // The usage dialog, the prefix and u: how much of the agents' accounts'
@@ -83,7 +83,7 @@ func (m *Model) onUsage(ev core.UsageMsg) {
 	}
 }
 
-func (d *usageDialog) key(m *Model, msg tea.KeyMsg) tea.Cmd {
+func (d *usageDialog) key(m *Model, msg tea.KeyPressMsg) tea.Cmd {
 	switch msg.String() {
 	case "r":
 		return m.readUsage(d)

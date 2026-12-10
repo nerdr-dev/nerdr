@@ -3,17 +3,7 @@ package review
 import (
 	"strings"
 	"testing"
-
-	"github.com/charmbracelet/lipgloss"
-	"github.com/muesli/termenv"
 )
-
-func init() {
-	// go test's stdout isn't a terminal, so lipgloss would otherwise strip
-	// all ANSI colour codes; force a colour profile so these tests exercise
-	// the same rendering path a real terminal does.
-	lipgloss.SetColorProfile(termenv.TrueColor)
-}
 
 func TestHighlightSourceColorsKnownLanguage(t *testing.T) {
 	src := "export function helper() {\n  return 1;\n}\n"

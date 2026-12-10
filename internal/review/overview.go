@@ -5,7 +5,7 @@ package review
 import (
 	"sync"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 )
 
 // ovItem is a single entry in the global worktree overview.
@@ -104,7 +104,7 @@ func (m *Model) onOverviewList(msg ovListMsg) tea.Cmd {
 	}
 }
 
-func (m Model) handleOverviewKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
+func (m Model) handleOverviewKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	switch msg.String() {
 	case "q", "ctrl+c":
 		return m, m.quit()

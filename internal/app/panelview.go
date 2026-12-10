@@ -45,11 +45,11 @@ func (m *Model) panelBody(w, h int) []string {
 	// Core may have changed it since Update, on its own goroutine.
 	if !m.reviewReuse || m.fleet.Gen() != m.reviewGen || m.reviewView == "" || m.review.BranchPR() {
 		m.review = m.reviewSet(m.review, w)
-		m.reviewView = m.review.View()
+		m.reviewView = m.review.View().Content
 		m.reviewGen = m.fleet.Gen()
 		m.reviewSeq++
 	} else if reuseCheck {
-		if v := m.reviewSet(m.review, w).View(); v != m.reviewView {
+		if v := m.reviewSet(m.review, w).View().Content; v != m.reviewView {
 			panic(fmt.Sprintf("review panel reused, but it has changed:\n--- reused\n%s\n--- now\n%s", ansi.Strip(m.reviewView), ansi.Strip(v)))
 		}
 	}

@@ -5,7 +5,7 @@ import (
 	"github.com/nerdr-dev/nerdr/internal/fleet"
 	"github.com/nerdr-dev/nerdr/internal/review"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 )
 
 // The global plugins' dialog, behind the prefix and v only: the global
@@ -58,7 +58,7 @@ func (m *Model) showGlobal() tea.Cmd {
 		m.closePanelDialog()
 	}
 	if m.scrolling {
-		m.scrollKey(tea.KeyMsg{Type: tea.KeyEsc})
+		m.scrollKey(tea.KeyPressMsg{Code: tea.KeyEscape})
 	}
 	m.plugins.uiFocus = ""
 	if !m.global.ready {
@@ -129,15 +129,15 @@ func (m *Model) globalNextMachine() bool {
 // dialog's are; a click outside closes it.
 func (m *Model) globalMouse(ev tea.MouseMsg) tea.Cmd {
 	x, y, w, h := m.dlgRect()
-	if ev.X < x || ev.X >= x+w || ev.Y < y || ev.Y >= y+h {
-		if ev.Action == tea.MouseActionPress && ev.Button == tea.MouseButtonLeft {
+	if ev.Mouse().X < x || ev.Mouse().X >= x+w || ev.Mouse().Y < y || ev.Mouse().Y >= y+h {
+		if leftClick(ev) {
 			m.leaveGlobal()
 			return m.resize()
 		}
 		return nil
 	}
-	ev.X, ev.Y = ev.X-x, ev.Y-y
-	if ev.Action == tea.MouseActionPress && ev.Button == tea.MouseButtonLeft {
+	ev = mouseAt(ev, ev.Mouse().X-x, ev.Mouse().Y-y)
+	if leftClick(ev) {
 		m.drag = dragReview
 	}
 	rm, cmd := m.review.Update(ev)

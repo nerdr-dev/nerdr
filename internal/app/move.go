@@ -12,8 +12,8 @@ import (
 	"github.com/nerdr-dev/nerdr/internal/fleet"
 	"github.com/nerdr-dev/nerdr/internal/move"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 )
 
 // A tab can be moved to another machine of the fleet's (a m): its branch
@@ -424,7 +424,7 @@ func (d *moveDialog) hidden(m *Model) bool {
 	return !d.shown && r != nil && (r.stage == moveChecking || r.stage == moveLooking)
 }
 
-func (d *moveDialog) key(m *Model, msg tea.KeyMsg) tea.Cmd {
+func (d *moveDialog) key(m *Model, msg tea.KeyPressMsg) tea.Cmd {
 	r := m.moving
 	if r == nil {
 		m.dialog = nil

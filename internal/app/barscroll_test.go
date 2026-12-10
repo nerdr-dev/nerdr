@@ -10,7 +10,7 @@ import (
 	"github.com/nerdr-dev/nerdr/internal/state"
 	"github.com/nerdr-dev/nerdr/internal/workspace"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 )
 
@@ -56,7 +56,7 @@ func manyTabs(t *testing.T, w int) *Model {
 }
 
 func tabRowText(m *Model) string {
-	return strings.Split(ansi.Strip(m.View()), "\n")[m.tabRow()]
+	return strings.Split(ansi.Strip(m.View().Content), "\n")[m.tabRow()]
 }
 
 func TestTabRowScrollsToTheActiveTab(t *testing.T) {
@@ -101,7 +101,7 @@ func TestHiddenMarkerShowsTheKeenestLight(t *testing.T) {
 		t.Fatal("no tabs hidden at 120 columns")
 	}
 	// The marker's tip names what the light is; a click goes to that tab.
-	clickOn(t, m, "▸", tea.MouseButtonLeft)
+	clickOn(t, m, "▸", tea.MouseLeft)
 	if m.Active != 8 {
 		t.Fatalf("a click on the right marker went to tab %d, want the blocked one, 8", m.Active)
 	}
@@ -171,7 +171,7 @@ func TestRepositoriesLeaveRoomForMessages(t *testing.T) {
 	m := New(cfg, t.TempDir(), nil, state.Session{Tabs: tabs})
 	m.Update(tea.WindowSizeMsg{Width: 120, Height: 30})
 	m.toast("making a-long-branch-name in the background: its tab opens beside yours when it is ready")
-	row := strings.Split(ansi.Strip(m.View()), "\n")[0]
+	row := strings.Split(ansi.Strip(m.View().Content), "\n")[0]
 	at := strings.Index(row, " making ")
 	if at < 0 {
 		t.Fatalf("the message is not shown: %q", row)

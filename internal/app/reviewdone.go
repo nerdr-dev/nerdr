@@ -2,13 +2,14 @@ package app
 
 import (
 	"fmt"
+	"image/color"
 	"strings"
 
 	"github.com/nerdr-dev/nerdr/internal/core"
 	"github.com/nerdr-dev/nerdr/internal/state"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 )
 
@@ -27,7 +28,7 @@ type reviewDoneDialog struct {
 
 func (rd *reviewDoneDialog) asks() bool { return rd.d.Msg.Text != "" }
 
-func (rd *reviewDoneDialog) key(m *Model, msg tea.KeyMsg) tea.Cmd {
+func (rd *reviewDoneDialog) key(m *Model, msg tea.KeyPressMsg) tea.Cmd {
 	page := max(rd.shown-1, 1)
 	switch k := msg.String(); k {
 	case "up", "k":
@@ -75,7 +76,7 @@ func verdictStyle(approved bool) lipgloss.Style {
 	return lipgloss.NewStyle().Foreground(verdictColour(approved)).Bold(true)
 }
 
-func verdictColour(approved bool) lipgloss.Color {
+func verdictColour(approved bool) color.Color {
 	if approved {
 		return lipgloss.Color("42")
 	}
@@ -119,7 +120,7 @@ func (rd *reviewDoneDialog) view(m *Model, w, h int) string {
 	}
 	body = append(body, foot...)
 	return lipgloss.NewStyle().Border(lipgloss.ThickBorder()).BorderForeground(colour).
-		Padding(1, 2).Width(inner + 4).Render(strings.Join(body, "\n"))
+		Padding(1, 2).Width(inner + 6).Render(strings.Join(body, "\n"))
 }
 
 // reviewPeek is a small card of the review done in the tab walked to,
@@ -147,13 +148,13 @@ func (m *Model) reviewPeek(t *core.Tab, d *state.ReviewDone, w int) string {
 	}
 	body = append(body, dim(ansi.Truncate(open, inner, "…")))
 	return lipgloss.NewStyle().Border(lipgloss.NormalBorder()).BorderForeground(colour).
-		Padding(0, 1).Width(inner + 2).Render(strings.Join(body, "\n"))
+		Padding(0, 1).Width(inner + 4).Render(strings.Join(body, "\n"))
 }
 
 // reviewMark is the ⚑ or ✓ on t's entry in the tab row and the sidebar
 // while a review done in it waits to be told of, on background bg; "" when
 // none does.
-func (m *Model) reviewMark(t *core.Tab, bg lipgloss.Color) string {
+func (m *Model) reviewMark(t *core.Tab, bg color.Color) string {
 	_, d := t.ReviewToTell()
 	if d == nil {
 		return ""

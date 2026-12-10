@@ -42,14 +42,14 @@ func TestCallsDialog(t *testing.T) {
 		t.Fatalf("the tab's calls: %+v", mine)
 	}
 	cmd := m.run("g l", keyMsg("l"))
-	if view := ansi.Strip(m.View()); !strings.Contains(view, "asking this machine's core") {
+	if view := ansi.Strip(m.View().Content); !strings.Contains(view, "asking this machine's core") {
 		t.Fatalf("no dialog waiting for core:\n%s", view)
 	}
 	m.Update(cmd()) // core's answer
 	// The tab's own commands: those of all are the whole package's tests',
 	// of which its one git diff may not be among the most.
 	m.dialog.(*callsDialog).pick = tb.Name
-	view := ansi.Strip(m.View())
+	view := ansi.Strip(m.View().Content)
 	if !strings.Contains(view, "git, gh and glab calls") || !strings.Contains(view, "elsewhere") || !strings.Contains(view, "git diff") {
 		t.Fatalf("no dialog:\n%s", view)
 	}

@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 
 	"github.com/nerdr-dev/nerdr/internal/forge"
 )
@@ -137,7 +137,7 @@ func TestClickInTheZoomedDiff(t *testing.T) {
 	if lay.zoom.w == 0 {
 		t.Fatal("no zoomed pane")
 	}
-	m = m.send(tea.MouseMsg{X: lay.zoom.x + 5, Y: lay.zoom.y + 2, Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
+	m = m.send(tea.MouseClickMsg{X: lay.zoom.x + 5, Y: lay.zoom.y + 2, Button: tea.MouseLeft})
 	if m.diffCursor != 50 {
 		t.Fatalf("the first row shown is line 50, the cursor went to %d", m.diffCursor)
 	}
@@ -153,7 +153,7 @@ func TestClickInTheScrolledOverview(t *testing.T) {
 	m.ovCursor = 80
 	lay := m.layout(m.width, m.height)
 	innerH := lay.overview.h - 3 - hintRows
-	m = m.send(tea.MouseMsg{X: 5, Y: lay.overview.y + 2, Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
+	m = m.send(tea.MouseClickMsg{X: 5, Y: lay.overview.y + 2, Button: tea.MouseLeft})
 	if want := 80 - innerH + 1; m.ovCursor != want {
 		t.Fatalf("the first row shown is item %d, the cursor went to %d", want, m.ovCursor)
 	}

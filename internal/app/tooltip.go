@@ -3,8 +3,8 @@ package app
 import (
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 )
 
@@ -71,12 +71,12 @@ func (m *Model) tipAt(x, y int) string {
 // the wait for it; anything else — a click, the wheel — puts it away
 // until the pointer comes to another.
 func (m *Model) hoverMouse(ev tea.MouseMsg) tea.Cmd {
-	m.hover.x, m.hover.y = ev.X, ev.Y
+	m.hover.x, m.hover.y = ev.Mouse().X, ev.Mouse().Y
 	if !plainMotion(ev) {
 		m.hideTip()
 		return nil
 	}
-	tip := m.tipAt(ev.X, ev.Y)
+	tip := m.tipAt(ev.Mouse().X, ev.Mouse().Y)
 	if tip == m.hover.tip {
 		return nil
 	}
@@ -104,7 +104,7 @@ func (m *Model) onTip(msg tipMsg) {
 // plainMotion reports whether ev is the pointer moving with no button
 // held.
 func plainMotion(ev tea.MouseMsg) bool {
-	return ev.Action == tea.MouseActionMotion && ev.Button == tea.MouseButtonNone
+	return moved(ev) && ev.Mouse().Button == tea.MouseNone
 }
 
 var tipStyle = lipgloss.NewStyle().Background(lipgloss.Color("237")).Foreground(lipgloss.Color("252"))

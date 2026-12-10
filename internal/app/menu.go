@@ -4,8 +4,8 @@ import (
 	"path/filepath"
 	"strings"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/nerdr-dev/nerdr/internal/core"
 )
@@ -44,7 +44,7 @@ type anchored interface {
 
 func (mu *menu) anchor() (int, int) { return mu.x, mu.y }
 
-func (mu *menu) key(m *Model, msg tea.KeyMsg) tea.Cmd {
+func (mu *menu) key(m *Model, msg tea.KeyPressMsg) tea.Cmd {
 	k := msg.String()
 	switch k {
 	case "esc", "q", "ctrl+c":
@@ -66,7 +66,7 @@ func (mu *menu) key(m *Model, msg tea.KeyMsg) tea.Cmd {
 			mu.move(-1)
 		}
 		return nil
-	case "enter", " ":
+	case "enter", "space":
 		return mu.activate(m, mu.hi)
 	}
 	for i, it := range mu.items {
@@ -158,9 +158,9 @@ func (mu *menu) view(m *Model, w, h int) string {
 		}
 		rows = append(rows, m.zone(row, func(m *Model, ev tea.MouseMsg) tea.Cmd {
 			switch {
-			case ev.Action == tea.MouseActionMotion:
+			case moved(ev):
 				mu.hi = i
-			case ev.Action == tea.MouseActionPress && ev.Button == tea.MouseButtonLeft:
+			case leftClick(ev):
 				return mu.activate(m, i)
 			}
 			return nil
@@ -309,50 +309,50 @@ func listJump(k string, at, n int) (int, bool) {
 }
 
 // keyMsg is the key named k, as bubbletea would report it.
-func keyMsg(k string) tea.KeyMsg {
+func keyMsg(k string) tea.KeyPressMsg {
 	switch k {
 	case "enter":
-		return tea.KeyMsg{Type: tea.KeyEnter}
+		return tea.KeyPressMsg{Code: tea.KeyEnter}
 	case "esc":
-		return tea.KeyMsg{Type: tea.KeyEsc}
+		return tea.KeyPressMsg{Code: tea.KeyEscape}
 	case "tab":
-		return tea.KeyMsg{Type: tea.KeyTab}
+		return tea.KeyPressMsg{Code: tea.KeyTab}
 	case "space", " ":
-		return tea.KeyMsg{Type: tea.KeySpace, Runes: []rune{' '}}
+		return tea.KeyPressMsg{Code: tea.KeySpace, Text: " "}
 	case "up":
-		return tea.KeyMsg{Type: tea.KeyUp}
+		return tea.KeyPressMsg{Code: tea.KeyUp}
 	case "shift+tab":
-		return tea.KeyMsg{Type: tea.KeyShiftTab}
+		return tea.KeyPressMsg{Code: tea.KeyTab, Mod: tea.ModShift}
 	case "down", "↑↓": // a hint for two keys, clicked, is the second
-		return tea.KeyMsg{Type: tea.KeyDown}
+		return tea.KeyPressMsg{Code: tea.KeyDown}
 	case "- +":
-		return tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'+'}}
+		return tea.KeyPressMsg{Code: '+', Text: "+"}
 	case "left":
-		return tea.KeyMsg{Type: tea.KeyLeft}
+		return tea.KeyPressMsg{Code: tea.KeyLeft}
 	case "right", "← →":
-		return tea.KeyMsg{Type: tea.KeyRight}
+		return tea.KeyPressMsg{Code: tea.KeyRight}
 	case "shift+left":
-		return tea.KeyMsg{Type: tea.KeyShiftLeft}
+		return tea.KeyPressMsg{Code: tea.KeyLeft, Mod: tea.ModShift}
 	case "shift+right":
-		return tea.KeyMsg{Type: tea.KeyShiftRight}
+		return tea.KeyPressMsg{Code: tea.KeyRight, Mod: tea.ModShift}
 	case "pgup":
-		return tea.KeyMsg{Type: tea.KeyPgUp}
+		return tea.KeyPressMsg{Code: tea.KeyPgUp}
 	case "pgdown":
-		return tea.KeyMsg{Type: tea.KeyPgDown}
+		return tea.KeyPressMsg{Code: tea.KeyPgDown}
 	case "home":
-		return tea.KeyMsg{Type: tea.KeyHome}
+		return tea.KeyPressMsg{Code: tea.KeyHome}
 	case "end":
-		return tea.KeyMsg{Type: tea.KeyEnd}
+		return tea.KeyPressMsg{Code: tea.KeyEnd}
 	case "ctrl+c":
-		return tea.KeyMsg{Type: tea.KeyCtrlC}
+		return tea.KeyPressMsg{Code: 'c', Mod: tea.ModCtrl}
 	case "delete":
-		return tea.KeyMsg{Type: tea.KeyDelete}
+		return tea.KeyPressMsg{Code: tea.KeyDelete}
 	case "ctrl+o":
-		return tea.KeyMsg{Type: tea.KeyCtrlO}
+		return tea.KeyPressMsg{Code: 'o', Mod: tea.ModCtrl}
 	case "ctrl+x":
-		return tea.KeyMsg{Type: tea.KeyCtrlX}
+		return tea.KeyPressMsg{Code: 'x', Mod: tea.ModCtrl}
 	case "alt+x":
-		return tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'x'}, Alt: true}
+		return tea.KeyPressMsg{Code: 'x', Mod: tea.ModAlt}
 	}
-	return tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(k)}
+	return tea.KeyPressMsg{Code: []rune(k)[0], Text: k}
 }

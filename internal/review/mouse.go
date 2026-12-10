@@ -1,8 +1,8 @@
 package review
 
 import (
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 )
 
 // rect is a pane's place on screen, in terminal cells.
@@ -110,27 +110,31 @@ func (m *Model) handleMouse(msg tea.MouseMsg) tea.Cmd {
 	}
 	l := m.layout(W, H)
 
+	ev := msg.Mouse()
+	_, click := msg.(tea.MouseClickMsg)
+	_, release := msg.(tea.MouseReleaseMsg)
+	_, motion := msg.(tea.MouseMotionMsg)
 	switch {
-	case msg.Button == tea.MouseButtonWheelUp:
-		return m.wheel(l, msg.X, msg.Y, -wheelRows)
-	case msg.Button == tea.MouseButtonWheelDown:
-		return m.wheel(l, msg.X, msg.Y, wheelRows)
-	case msg.Action == tea.MouseActionRelease:
+	case ev.Button == tea.MouseWheelUp:
+		return m.wheel(l, ev.X, ev.Y, -wheelRows)
+	case ev.Button == tea.MouseWheelDown:
+		return m.wheel(l, ev.X, ev.Y, wheelRows)
+	case release:
 		m.dragging = scrollNone
 		return m.endSelect()
-	case msg.Action == tea.MouseActionMotion && m.dragging != scrollNone:
-		return m.dragScrollbar(m.dragging, m.dragRect, m.dragHeader, msg.Y)
-	case msg.Action == tea.MouseActionMotion && m.selecting:
-		m.extendSelect(msg.Y)
-	case msg.Button == tea.MouseButtonLeft && msg.Action == tea.MouseActionPress:
+	case motion && m.dragging != scrollNone:
+		return m.dragScrollbar(m.dragging, m.dragRect, m.dragHeader, ev.Y)
+	case motion && m.selecting:
+		m.extendSelect(ev.Y)
+	case ev.Button == tea.MouseLeft && click:
 		m.dragging = scrollNone
 		m.diffSel, m.selecting = lineSpan{}, false
-		if p, r, header := m.onScrollbar(l, msg.X, msg.Y); p != scrollNone {
+		if p, r, header := m.onScrollbar(l, ev.X, ev.Y); p != scrollNone {
 			m.dragging, m.dragRect, m.dragHeader = p, r, header
-			return m.dragScrollbar(p, r, header, msg.Y)
+			return m.dragScrollbar(p, r, header, ev.Y)
 		}
-		cmd := m.click(l, msg.X, msg.Y)
-		m.startSelect(l, msg.X, msg.Y)
+		cmd := m.click(l, ev.X, ev.Y)
+		m.startSelect(l, ev.X, ev.Y)
 		return cmd
 	}
 	return nil

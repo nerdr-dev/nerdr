@@ -10,7 +10,7 @@ import (
 	"github.com/nerdr-dev/nerdr/internal/hooks"
 	"github.com/nerdr-dev/nerdr/internal/term"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 )
 
@@ -50,7 +50,7 @@ func TestSwitchAsksWhetherToWaitForAHandoff(t *testing.T) {
 	if cmd := m.pickAgent(tb, agents.OpenCode); cmd != nil {
 		t.Fatal("switched without asking")
 	}
-	view := ansi.Strip(m.View())
+	view := ansi.Strip(m.View().Content)
 	if !strings.Contains(view, "Switch now: opencode reads claude's conversation") || !strings.Contains(view, "Ask claude for a handoff first") {
 		t.Fatalf("no choice:\n%s", view)
 	}
@@ -83,7 +83,7 @@ func TestSwitchWaitsForTheHandoff(t *testing.T) {
 	if len(tb.Messages) != 2 || !strings.Contains(tb.Messages[0].Text, "handoff -") || tb.Messages[1].Text != "later work" {
 		t.Fatalf("the request goes ahead of the queue: %+v", tb.Messages)
 	}
-	if view := ansi.Strip(m.View()); !strings.Contains(view, "waiting for claude's handoff to opencode") {
+	if view := ansi.Strip(m.View().Content); !strings.Contains(view, "waiting for claude's handoff to opencode") {
 		t.Fatalf("the panel does not say it is waiting:\n%s", view)
 	}
 
@@ -152,8 +152,8 @@ func TestHandoffSentUnasked(t *testing.T) {
 	if tb.Agent != agents.Claude || tb.HandoffReady == nil {
 		t.Fatal("an unasked handoff should be kept, not switch")
 	}
-	if _, ok := m.dialog.(*menu); !ok || !strings.Contains(ansi.Strip(m.View()), "gets the handoff it wrote") {
-		t.Fatalf("the switch is not offered:\n%s", ansi.Strip(m.View()))
+	if _, ok := m.dialog.(*menu); !ok || !strings.Contains(ansi.Strip(m.View().Content), "gets the handoff it wrote") {
+		t.Fatalf("the switch is not offered:\n%s", ansi.Strip(m.View().Content))
 	}
 	m.dialog = nil
 	l := launched(t, m.pickAgent(tb, agents.OpenCode))
@@ -179,7 +179,7 @@ func TestCancelTheSwitch(t *testing.T) {
 	tb.Messages = nil
 	m.home().Core.AskHandoff(tb, agents.OpenCode)
 	m.openSwitchAgent()
-	if view := ansi.Strip(m.View()); !strings.Contains(view, "Switch now") || !strings.Contains(view, "Cancel the switch") {
+	if view := ansi.Strip(m.View().Content); !strings.Contains(view, "Switch now") || !strings.Contains(view, "Cancel the switch") {
 		t.Fatalf("no way out of waiting:\n%s", view)
 	}
 	m.Update(keyMsg("2"))

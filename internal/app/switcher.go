@@ -5,9 +5,9 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/charmbracelet/bubbles/textinput"
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	"charm.land/bubbles/v2/textinput"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/nerdr-dev/nerdr/internal/core"
 )
 
@@ -22,7 +22,7 @@ func (m *Model) openSwitcher() tea.Cmd {
 	if len(m.fleet.Tabs()) == 0 {
 		return nil
 	}
-	in := textinput.New()
+	in := newInput()
 	in.Prompt = "tab: "
 	in.Placeholder = "type to filter…"
 	in.Focus()
@@ -89,7 +89,7 @@ func fuzzy(q, s string) (int, bool) {
 	return score, qi == len(qr)
 }
 
-func (s *switcher) key(m *Model, msg tea.KeyMsg) tea.Cmd {
+func (s *switcher) key(m *Model, msg tea.KeyPressMsg) tea.Cmd {
 	hits := s.matches(m)
 	switch msg.String() {
 	case "esc", "ctrl+c":
@@ -110,7 +110,7 @@ func (s *switcher) key(m *Model, msg tea.KeyMsg) tea.Cmd {
 		return nil
 	}
 	var cmd tea.Cmd
-	s.input, cmd = s.input.Update(msg)
+	s.input, cmd = s.input.Update(m.typed(msg))
 	s.cursor = 0
 	return cmd
 }
@@ -152,7 +152,7 @@ func (m *Model) openRename() tea.Cmd {
 	if t == nil {
 		return nil
 	}
-	in := textinput.New()
+	in := newInput()
 	in.Prompt = "name: "
 	in.SetValue(t.Name)
 	in.CharLimit = 60
@@ -162,7 +162,7 @@ func (m *Model) openRename() tea.Cmd {
 	return nil
 }
 
-func (r *renamer) key(m *Model, msg tea.KeyMsg) tea.Cmd {
+func (r *renamer) key(m *Model, msg tea.KeyPressMsg) tea.Cmd {
 	switch msg.String() {
 	case "esc", "ctrl+c":
 		m.dialog = nil
@@ -175,7 +175,7 @@ func (r *renamer) key(m *Model, msg tea.KeyMsg) tea.Cmd {
 		return nil
 	}
 	var cmd tea.Cmd
-	r.input, cmd = r.input.Update(msg)
+	r.input, cmd = r.input.Update(m.typed(msg))
 	return cmd
 }
 
@@ -192,7 +192,7 @@ type groupRenamer struct {
 }
 
 func (m *Model) openGroupRename(g string) tea.Cmd {
-	in := textinput.New()
+	in := newInput()
 	in.Prompt = "group: "
 	in.Placeholder = core.MultiGroup
 	if g != core.MultiGroup {
@@ -205,7 +205,7 @@ func (m *Model) openGroupRename(g string) tea.Cmd {
 	return nil
 }
 
-func (r *groupRenamer) key(m *Model, msg tea.KeyMsg) tea.Cmd {
+func (r *groupRenamer) key(m *Model, msg tea.KeyPressMsg) tea.Cmd {
 	switch msg.String() {
 	case "esc", "ctrl+c":
 		m.dialog = nil
@@ -216,7 +216,7 @@ func (r *groupRenamer) key(m *Model, msg tea.KeyMsg) tea.Cmd {
 		return nil
 	}
 	var cmd tea.Cmd
-	r.input, cmd = r.input.Update(msg)
+	r.input, cmd = r.input.Update(m.typed(msg))
 	return cmd
 }
 

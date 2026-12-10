@@ -2,13 +2,14 @@ package app
 
 import (
 	"fmt"
+	"image/color"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/nerdr-dev/nerdr/internal/core"
 )
@@ -210,7 +211,7 @@ func (m *Model) sideToggle(small bool) string {
 // railEntry is one entry of the small sidebar: a light, with the active
 // one's background, and after it mark, when there is one, where the space
 // would be.
-func (m *Model) railEntry(active, walking bool, s core.Status, of string, mark func(lipgloss.Color) string) string {
+func (m *Model) railEntry(active, walking bool, s core.Status, of string, mark func(color.Color) string) string {
 	bg := lipgloss.Color("")
 	if active {
 		bg = tabActiveBg
@@ -266,12 +267,12 @@ func (m *Model) repoList(w, h int, small bool) []string {
 		s = m.tip(s, g+": "+tip+" · click: go there · right-click: more")
 		lines = append(lines, m.zone(s, func(m *Model, ev tea.MouseMsg) tea.Cmd {
 			switch {
-			case ev.Action != tea.MouseActionPress:
+			case !pressed(ev):
 				return nil
-			case ev.Button == tea.MouseButtonLeft:
+			case ev.Mouse().Button == tea.MouseLeft:
 				return m.selectGroup(g)
-			case ev.Button == tea.MouseButtonRight:
-				return m.openGroupMenu(g, ev.X, ev.Y+1)
+			case ev.Mouse().Button == tea.MouseRight:
+				return m.openGroupMenu(g, ev.Mouse().X, ev.Mouse().Y+1)
 			}
 			return nil
 		}))
@@ -322,7 +323,7 @@ func (m *Model) tabList(w, h int, small bool) []string {
 		var s string
 		if small {
 			s = m.railEntry(active, walking, t.Lit(), strconv.Itoa(n+1)+":"+t.Name,
-				func(bg lipgloss.Color) string { return m.reviewMark(t, bg) })
+				func(bg color.Color) string { return m.reviewMark(t, bg) })
 		} else {
 			extra := m.sideDetails(t, active)
 			bg := entryBg(active, walking)
@@ -442,7 +443,7 @@ func (m *Model) sideEntry(w int, active, walking bool, s core.Status, of, name, 
 
 // entryBg is the background of a list's entry: the bars' active one for
 // the active entry, blue while the arrows walk its list.
-func entryBg(active, walking bool) lipgloss.Color {
+func entryBg(active, walking bool) color.Color {
 	switch {
 	case active && walking:
 		return navActiveBg
@@ -511,7 +512,7 @@ func (m *Model) sideWheel(ev tea.MouseMsg) tea.Cmd {
 	if !isWheel(ev) || !m.wheelStep() {
 		return nil
 	}
-	y := ev.Y - m.barRows()
+	y := ev.Mouse().Y - m.barRows()
 	rh := m.sideRepoH(m.bodyH(), m.sideSmall)
 	if y < rh {
 		return m.stepGroup(wheelDir(ev))

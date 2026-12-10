@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/nerdr-dev/nerdr/internal/forge"
@@ -166,12 +166,12 @@ func TestMenuSwitchesModes(t *testing.T) {
 	send := func(key string) {
 		var msg tea.Msg
 		if len(key) > 1 {
-			msg = tea.KeyMsg{Type: tea.KeyF2}
+			msg = tea.KeyPressMsg{Code: tea.KeyF2}
 			if key == "f1" {
-				msg = tea.KeyMsg{Type: tea.KeyF1}
+				msg = tea.KeyPressMsg{Code: tea.KeyF1}
 			}
 		} else {
-			msg = tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(key)}
+			msg = tea.KeyPressMsg{Code: []rune(key)[0], Text: key}
 		}
 		m = m.send(msg)
 	}
@@ -297,14 +297,14 @@ func TestStalePRReloadIsIgnored(t *testing.T) {
 // you stand on: its PR's header, then its conversation.
 func TestPRScreenShowsOnlyTheWorktreesPR(t *testing.T) {
 	m := prModel(samplePR())
-	got := stripANSI(m.View())
+	got := stripANSI(m.View().Content)
 	for _, want := range []string{"#7 Tighten access control", "CI / lint", "This needs a test"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("the PR screen lacks %q:\n%s", want, got)
 		}
 	}
 	m.prOK, m.prMsg = false, "no pull requests found for branch \"x\""
-	if got := stripANSI(m.View()); !strings.Contains(got, "no pull requests found") {
+	if got := stripANSI(m.View().Content); !strings.Contains(got, "no pull requests found") {
 		t.Errorf("without a PR the screen should say why:\n%s", got)
 	}
 }
@@ -324,8 +324,8 @@ func TestConvNavigationStepsBlockByBlock(t *testing.T) {
 	if len(entries) != 3 {
 		t.Fatalf("expected 3 blocks, got %d", len(entries))
 	}
-	send := func(k tea.KeyType) {
-		m = m.send(tea.KeyMsg{Type: k})
+	send := func(k rune) {
+		m = m.send(tea.KeyPressMsg{Code: k})
 	}
 	send(tea.KeyDown)
 	if m.prConvCursor != 1 {
@@ -365,13 +365,13 @@ func TestReplyKeysAskTheWorktreesAgent(t *testing.T) {
 			m.prConvCursor = i
 		}
 	}
-	_, cmd := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("a")})
+	_, cmd := m.Update(tea.KeyPressMsg{Code: 'a', Text: "a"})
 	one := agentText(t, cmd)
 	if one.Dir != "/wt" || !strings.Contains(one.Text, "This needs a test") ||
 		!strings.Contains(one.Text, "do not answer these") || !strings.Contains(one.Text, "do not post") {
 		t.Errorf("a: %#v", one)
 	}
-	_, cmd = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("A")})
+	_, cmd = m.Update(tea.KeyPressMsg{Code: 'A', Text: "A"})
 	all := agentText(t, cmd)
 	if !strings.Contains(all.Text, "[1] review by alice") || !strings.Contains(all.Text, "[2] comment by bob") {
 		t.Errorf("A: %#v", all)
@@ -379,7 +379,7 @@ func TestReplyKeysAskTheWorktreesAgent(t *testing.T) {
 
 	// On a failing check there is nothing to reply to.
 	m.prConvCursor = 0
-	if _, cmd := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("a")}); cmd != nil {
+	if _, cmd := m.Update(tea.KeyPressMsg{Code: 'a', Text: "a"}); cmd != nil {
 		t.Error("a on a check should not ask the agent anything")
 	}
 }
@@ -401,7 +401,7 @@ func TestFixAsksTheAgentWithTheLog(t *testing.T) {
 	pass := samplePR()
 	pass.Checks = []forge.Check{{Name: "ok", Status: "SUCCESS"}}
 	m = prModel(pass)
-	if _, cmd := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("f")}); cmd != nil {
+	if _, cmd := m.Update(tea.KeyPressMsg{Code: 'f', Text: "f"}); cmd != nil {
 		t.Error("f with every check green should do nothing")
 	}
 }
@@ -423,8 +423,7 @@ func TestPRScreenHasAnOpenInBrowserButton(t *testing.T) {
 	}
 	l := m.layout(120, 40)
 	click := func(row int) tea.Cmd {
-		return m.handleMouse(tea.MouseMsg{X: l.prConv.x + 3, Y: l.prConv.y + 2 + row,
-			Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
+		return m.handleMouse(tea.MouseClickMsg{X: l.prConv.x + 3, Y: l.prConv.y + 2 + row, Button: tea.MouseLeft})
 	}
 	if click(button) == nil {
 		t.Error("a click on the button should open the PR")
@@ -494,7 +493,7 @@ func TestWidePRScreenHasTwoColumns(t *testing.T) {
 	m := prModel(samplePR())
 	m.width = 200
 	var title, comment string
-	for _, l := range strings.Split(stripANSI(m.View()), "\n") {
+	for _, l := range strings.Split(stripANSI(m.View().Content), "\n") {
 		if strings.Contains(l, "#7 Tighten access control") {
 			title = l
 		}
@@ -503,7 +502,7 @@ func TestWidePRScreenHasTwoColumns(t *testing.T) {
 		}
 	}
 	if title == "" || comment == "" || !strings.Contains(title, "│") {
-		t.Fatalf("no two columns:\n%s", stripANSI(m.View()))
+		t.Fatalf("no two columns:\n%s", stripANSI(m.View().Content))
 	}
 	if strings.Index(comment, "CI / lint") < prSplit(200) {
 		t.Errorf("the conversation should be in the right column: %q", comment)
@@ -519,8 +518,7 @@ func TestWidePRScreenHasTwoColumns(t *testing.T) {
 		t.Fatalf("no button on the left: %#v", side)
 	}
 	l := m.layout(200, 40)
-	if m.handleMouse(tea.MouseMsg{X: l.prConv.x + 3, Y: l.prConv.y + 2 + button,
-		Button: tea.MouseButtonLeft, Action: tea.MouseActionPress}) == nil {
+	if m.handleMouse(tea.MouseClickMsg{X: l.prConv.x + 3, Y: l.prConv.y + 2 + button, Button: tea.MouseLeft}) == nil {
 		t.Error("a click on the button on the left should open the PR")
 	}
 	if BranchWidth(200) >= 200/2 || BranchWidth(120) != 117 {

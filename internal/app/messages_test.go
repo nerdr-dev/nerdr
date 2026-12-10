@@ -14,7 +14,7 @@ import (
 	"github.com/nerdr-dev/nerdr/internal/term"
 	"github.com/nerdr-dev/nerdr/skills"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 )
 
@@ -39,7 +39,7 @@ func TestMessagesWaitUnlessTicked(t *testing.T) {
 	m.openMessage(false)
 	d = m.dialog.(*messageDialog)
 	d.input.SetValue("then run the tests")
-	d.key(m, tea.KeyMsg{Type: tea.KeyTab})
+	d.key(m, tea.KeyPressMsg{Code: tea.KeyTab})
 	d.key(m, keyMsg("enter"))
 	if len(login.Messages) != 2 || !login.Messages[1].Auto || login.NextAuto() != 1 {
 		t.Fatalf("tab ticks it: %+v", login.Messages)
@@ -67,11 +67,11 @@ func TestMessagesScreen(t *testing.T) {
 	login := m.Cur()
 	login.Messages = []state.Message{{Text: "first"}, {Text: "second"}, {Text: "third", Auto: true}}
 
-	m.Update(tea.KeyMsg{Type: tea.KeyF3})
+	m.Update(tea.KeyPressMsg{Code: tea.KeyF3})
 	if !m.panelMessages() || m.focus != core.FocusReview {
 		t.Fatalf("F3 opens F3 with the keyboard: shown %v, focus %v", m.panelMessages(), m.focus)
 	}
-	if !strings.Contains(ansi.Strip(m.View()), "second") {
+	if !strings.Contains(ansi.Strip(m.View().Content), "second") {
 		t.Fatal("the messages are drawn")
 	}
 	if m.msgCursor != core.NoMessage {
@@ -141,14 +141,14 @@ func TestF4AgainTakesTheKeyboard(t *testing.T) {
 	m := testModel(t)
 	login := m.Cur()
 	login.Messages = []state.Message{{Text: "first"}, {Text: "second"}}
-	f3 := tea.KeyMsg{Type: tea.KeyF3}
+	f3 := tea.KeyPressMsg{Code: tea.KeyF3}
 
 	m.Update(f3)
 	if m.focus != core.FocusReview || !m.panelMessages() {
 		t.Fatalf("F3 opens the messages with the keyboard: focus %v", m.focus)
 	}
-	m.Update(tea.KeyMsg{Type: tea.KeyDown})
-	m.Update(tea.KeyMsg{Type: tea.KeyEsc})
+	m.Update(tea.KeyPressMsg{Code: tea.KeyDown})
+	m.Update(tea.KeyPressMsg{Code: tea.KeyEscape})
 	if m.focus != core.FocusAgent || m.panelMessages() {
 		t.Fatalf("esc gives the agent the keyboard, the dialog closing: focus %v", m.focus)
 	}
@@ -167,7 +167,7 @@ func TestF4AgainTakesTheKeyboard(t *testing.T) {
 func TestF4LeavesTheScrollback(t *testing.T) {
 	m := testModel(t)
 	m.scrolling = true
-	m.Update(tea.KeyMsg{Type: tea.KeyF3})
+	m.Update(tea.KeyPressMsg{Code: tea.KeyF3})
 	if m.scrolling || !m.panelMessages() || m.focus != core.FocusReview {
 		t.Fatalf("scrolling %v, messages %v, focus %v", m.scrolling, m.panelMessages(), m.focus)
 	}
@@ -189,7 +189,7 @@ func TestLongMessage(t *testing.T) {
 	toClipboard = func(s string) bool { copied = s; return true }
 	defer func() { toClipboard = was }()
 
-	m.Update(tea.KeyMsg{Type: tea.KeyF3})
+	m.Update(tea.KeyPressMsg{Code: tea.KeyF3})
 	m.Update(keyMsg("j"))
 	m.Update(keyMsg("j"))
 	body := ansi.Strip(strings.Join(m.messagesBody(login, 60, 20), "\n"))
@@ -221,11 +221,11 @@ func TestLongMessage(t *testing.T) {
 func TestSkillsScreen(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	m := testModel(t)
-	m.Update(tea.KeyMsg{Type: tea.KeyF4})
+	m.Update(tea.KeyPressMsg{Code: tea.KeyF4})
 	if !m.panelSkills() || m.focus != core.FocusReview {
 		t.Fatalf("F4 opens the skills with the keyboard: shown %v, focus %v", m.panelSkills(), m.focus)
 	}
-	view := ansi.Strip(m.View())
+	view := ansi.Strip(m.View().Content)
 	for _, want := range []string{"skills", "nerdr-explain", "nerdr-handoff", "nerdr-spinoff", "nerdr-tools", "✗"} {
 		if !strings.Contains(view, want) {
 			t.Fatalf("the screen lacks %q:\n%s", want, view)
@@ -250,7 +250,7 @@ func TestSkillsScreen(t *testing.T) {
 	if !strings.Contains(body, "available to claude") || !strings.Contains(body, "~/.claude/skills/nerdr-spinoff") {
 		t.Fatalf("once installed:\n%s", body)
 	}
-	m.Update(tea.KeyMsg{Type: tea.KeyEsc})
+	m.Update(tea.KeyPressMsg{Code: tea.KeyEscape})
 	if m.focus != core.FocusAgent || m.panelSkills() {
 		t.Fatalf("esc gives the agent the keyboard, the dialog closing: focus %v", m.focus)
 	}
@@ -298,12 +298,12 @@ func TestSkillsWheel(t *testing.T) {
 	m.handleKey(keyMsg("f4"))
 	m.View()
 	x := m.sideW() + m.mainW() - 5
-	m.Update(tea.MouseMsg{X: x, Y: m.barRows() + 3, Button: tea.MouseButtonWheelDown, Action: tea.MouseActionPress})
+	m.Update(tea.MouseWheelMsg{X: x, Y: m.barRows() + 3, Button: tea.MouseWheelDown})
 	if m.skills.scroll != 3 {
 		t.Fatalf("scroll %d after a notch down, want 3", m.skills.scroll)
 	}
 	for range 3 {
-		m.Update(tea.MouseMsg{X: x, Y: m.barRows() + 3, Button: tea.MouseButtonWheelUp, Action: tea.MouseActionPress})
+		m.Update(tea.MouseWheelMsg{X: x, Y: m.barRows() + 3, Button: tea.MouseWheelUp})
 	}
 	if m.skills.scroll != 0 {
 		t.Fatalf("scroll %d after notches up, want 0", m.skills.scroll)

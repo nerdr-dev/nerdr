@@ -204,7 +204,7 @@ func TestSpinoffUnwaitIsOfItsWait(t *testing.T) {
 	old := tb.SpinoffWait.WaitID
 	other := *tb.SpinoffWait
 	other.Wait, other.WaitID = true, ""
-	d.key(m, keyMsg("2")) // stopped here
+	d.key(m, keyMsg("2"))    // stopped here
 	other.Do(&m.home().Core) // and set again by another client
 	if tb.SpinoffWait == nil || tb.SpinoffWait.WaitID == old {
 		t.Fatalf("the other wait: %+v", tb.SpinoffWait)

@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 )
 
@@ -12,7 +12,7 @@ import (
 // line in a group lists the group's keys.
 func TestPaletteAndGroupHint(t *testing.T) {
 	m := testModel(t)
-	m.handleKey(tea.KeyMsg{Type: tea.KeyCtrlQ})
+	m.handleKey(tea.KeyPressMsg{Code: 'q', Mod: tea.ModCtrl})
 	m.handleKey(keyMsg(":"))
 	if _, ok := m.dialog.(*palette); !ok {
 		t.Fatalf(": opened %T", m.dialog)
@@ -20,15 +20,15 @@ func TestPaletteAndGroupHint(t *testing.T) {
 	for _, r := range "settings" {
 		m.Update(keyMsg(string(r)))
 	}
-	if view := ansi.Strip(m.View()); !strings.Contains(view, "ctrl+q s") {
+	if view := ansi.Strip(m.View().Content); !strings.Contains(view, "ctrl+q s") {
 		t.Fatalf("the palette does not show the keys:\n%s", view)
 	}
 	m.Update(keyMsg("esc"))
 
-	m.handleKey(tea.KeyMsg{Type: tea.KeyCtrlQ})
+	m.handleKey(tea.KeyPressMsg{Code: 'q', Mod: tea.ModCtrl})
 	m.handleKey(keyMsg("l"))
 	m.prefixAt = m.prefixAt.Add(-hintDelay)
-	if view := ansi.Strip(m.View()); !strings.Contains(view, "Swap sides") || strings.Contains(view, "New tab") {
+	if view := ansi.Strip(m.View().Content); !strings.Contains(view, "Swap sides") || strings.Contains(view, "New tab") {
 		t.Fatalf("the hint in l lists the layout group's keys only:\n%s", view)
 	}
 }

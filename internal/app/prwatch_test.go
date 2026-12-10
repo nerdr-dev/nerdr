@@ -13,7 +13,7 @@ import (
 	"github.com/nerdr-dev/nerdr/internal/state"
 	"github.com/nerdr-dev/nerdr/internal/workspace"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 )
 
@@ -404,7 +404,7 @@ func TestBranchesOnF3(t *testing.T) {
 	if !m.panelBranchPR() {
 		t.Fatal("F2 should show the branch's PR")
 	}
-	view := ansi.Strip(m.View())
+	view := ansi.Strip(m.View().Content)
 	for _, want := range []string{"c commit", "p push", "P push + open PR"} {
 		if !strings.Contains(view, want) {
 			t.Fatalf("no %q on F2:\n%s", want, view)
@@ -459,7 +459,7 @@ func TestIssuesOnF3(t *testing.T) {
 	if !m.panelIssues() {
 		t.Fatal("tab should go on to the issues")
 	}
-	if view := ansi.Strip(m.View()); !strings.Contains(view, "issues assigned to me") || !strings.Contains(view, "a all open") {
+	if view := ansi.Strip(m.View().Content); !strings.Contains(view, "issues assigned to me") || !strings.Contains(view, "a all open") {
 		t.Fatalf("no issues on F2:\n%s", view)
 	}
 	m.handleKey(keyMsg("tab"))
@@ -556,7 +556,7 @@ func TestF3ListsTheReposBranches(t *testing.T) {
 	m.handleKey(keyMsg("right"))
 	m.handleKey(keyMsg("["))
 	m.handleKey(keyMsg("up"))
-	if v := ansi.Strip(m.View()); !strings.Contains(v, "↑↓ repository · enter comments") {
+	if v := ansi.Strip(m.View().Content); !strings.Contains(v, "↑↓ repository · enter comments") {
 		t.Fatalf("no hint for the list:\n%s", v)
 	}
 	m.handleKey(keyMsg("down"))
@@ -664,7 +664,7 @@ func TestEscLeavesBranchPR(t *testing.T) {
 	if !m.panelBranchPR() || m.focus != core.FocusReview {
 		t.Fatal("F2 should show the branch's PR, with the keyboard")
 	}
-	rm, cmd := m.review.Update(tea.KeyMsg{Type: tea.KeyEsc})
+	rm, cmd := m.review.Update(tea.KeyPressMsg{Code: tea.KeyEscape})
 	m.review = rm.(review.Model)
 	if cmd == nil {
 		t.Fatal("esc on F2's branch view did nothing")

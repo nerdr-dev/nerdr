@@ -6,8 +6,8 @@ import (
 	"github.com/nerdr-dev/nerdr/internal/core"
 	"github.com/nerdr-dev/nerdr/internal/state"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 )
 
@@ -28,13 +28,13 @@ func (m *Model) panelMessages() bool { return m.panelShown() && m.review.Message
 // openMessages shows the messages in the review panel, with the keyboard.
 func (m *Model) openMessages() tea.Cmd {
 	m.saved.on = false
-	cmd := m.reviewKey(tea.KeyMsg{Type: tea.KeyF3})
+	cmd := m.reviewKey(tea.KeyPressMsg{Code: tea.KeyF3})
 	m.setFocus(core.FocusReview)
 	return tea.Batch(cmd, m.resize())
 }
 
 // messagesKey handles a key while the messages have the keyboard.
-func (m *Model) messagesKey(msg tea.KeyMsg) tea.Cmd {
+func (m *Model) messagesKey(msg tea.KeyPressMsg) tea.Cmd {
 	t := m.CurAgent()
 	k := msg.String()
 	switch k {
@@ -92,7 +92,7 @@ func (m *Model) messagesKey(msg tea.KeyMsg) tea.Cmd {
 			m.msgCursor++
 			return m.do(core.MoveMessage{M: m.machineOf(o).Core.MsgRefOf(o, r), By: 1})
 		}
-	case " ", "x":
+	case "space", "x":
 		switch {
 		case has && r.A == nil:
 			m.tabOn().Core.InactiveToast(o.Inactive[r.I])

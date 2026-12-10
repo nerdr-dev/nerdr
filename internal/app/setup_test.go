@@ -18,7 +18,7 @@ import (
 	"github.com/nerdr-dev/nerdr/internal/workspace"
 	"github.com/nerdr-dev/nerdr/skills"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 )
 

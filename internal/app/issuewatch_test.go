@@ -12,7 +12,7 @@ import (
 	"github.com/nerdr-dev/nerdr/internal/state"
 	"github.com/nerdr-dev/nerdr/internal/workspace"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 )
 
 // issueLook is a look at the issues assigned to you as fetchMyIssues makes
@@ -184,11 +184,11 @@ func TestIssueListFilters(t *testing.T) {
 	if len(d.entries) != 2 {
 		t.Fatalf("assigned to me, everywhere: %d", len(d.entries))
 	}
-	d.key(m, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("t")})
+	d.key(m, tea.KeyPressMsg{Code: 't', Text: "t"})
 	if !d.here || len(d.entries) != 1 || d.entries[0].Issue.Number != 1 || !strings.Contains(d.title(), "in a") {
 		t.Fatalf("assigned to me, in the tab: %+v %q", d.entries, d.title())
 	}
-	d.key(m, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("a")})
+	d.key(m, tea.KeyPressMsg{Code: 'a', Text: "a"})
 	if len(d.entries) != 2 || d.entries[1].Issue.Number != 5 {
 		t.Fatalf("all open, in the tab: %+v", d.entries)
 	}

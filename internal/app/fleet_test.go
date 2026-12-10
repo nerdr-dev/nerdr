@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 	"golang.org/x/sys/unix"
 
@@ -289,11 +289,11 @@ func TestFleetTakenOverIsGrey(t *testing.T) {
 	goTo(m, 1)
 	pump(t, m, told, "box taken over", func(v string) bool { return strings.Contains(v, "r take it back") })
 
-	m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("r")})
+	m.Update(tea.KeyPressMsg{Code: 'r', Text: "r"})
 	if _, ok := m.dialog.(takeBack); !ok {
 		t.Fatalf("dialog %T", m.dialog)
 	}
-	_, cmd := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("y")})
+	_, cmd := m.Update(tea.KeyPressMsg{Code: 'y', Text: "y"})
 	if cmd == nil {
 		t.Fatal("not connecting again")
 	}
@@ -428,7 +428,7 @@ func TestFleetNewTabOnChosenMachine(t *testing.T) {
 		return on == "" && slices.Contains(repos, hereRoot) && strings.Contains(v, "New tab · on this machine")
 	})
 
-	_, cmd = m.Update(tea.KeyMsg{Type: tea.KeyCtrlO})
+	_, cmd = m.Update(tea.KeyPressMsg{Code: 'o', Mod: tea.ModCtrl})
 	if cmd != nil {
 		m.Update(cmd())
 	}
@@ -490,8 +490,8 @@ func TestFleetNewTabMachineList(t *testing.T) {
 		locked(m, func() { in = m.dialog.(*wizard).onMachines })
 		return in
 	}
-	key := func(k tea.KeyType) {
-		_, cmd := m.Update(tea.KeyMsg{Type: k})
+	key := func(k rune) {
+		_, cmd := m.Update(tea.KeyPressMsg{Code: k})
 		if cmd != nil {
 			m.Update(cmd())
 		}
@@ -534,7 +534,7 @@ func TestFleetSidebarMachines(t *testing.T) {
 		m.sideBar = true
 		m.resize()
 	})
-	v := ansi.Strip(m.View())
+	v := ansi.Strip(m.View().Content)
 	rows := strings.Split(v, "\n")
 	boxY := -1
 	for y, r := range rows {
@@ -548,7 +548,7 @@ func TestFleetSidebarMachines(t *testing.T) {
 	if strings.Contains(rows[0], " box ") {
 		t.Fatalf("box in the row on top: %q", rows[0])
 	}
-	m.Update(tea.MouseMsg{X: 2, Y: boxY, Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
+	m.Update(tea.MouseClickMsg{X: 2, Y: boxY, Button: tea.MouseLeft})
 	locked(m, func() {
 		d, ok := m.dialog.(*machinesDialog)
 		if !ok || m.fleet.Machines()[d.cursor].Name != "box" {
@@ -574,7 +574,7 @@ func TestFleetDialogFollowsTheActiveTab(t *testing.T) {
 			t.Fatalf("settings of %q", d.mc.Name)
 		}
 	})
-	_, cmd := m.Update(tea.KeyMsg{Type: tea.KeyCtrlO})
+	_, cmd := m.Update(tea.KeyPressMsg{Code: 'o', Mod: tea.ModCtrl})
 	if cmd != nil {
 		m.Update(cmd())
 	}
@@ -584,10 +584,10 @@ func TestFleetDialogFollowsTheActiveTab(t *testing.T) {
 			t.Fatalf("after ctrl+o: %T", m.dialog)
 		}
 	})
-	if v := ansi.Strip(m.View()); !strings.Contains(v, "Settings · on this machine") {
+	if v := ansi.Strip(m.View().Content); !strings.Contains(v, "Settings · on this machine") {
 		t.Fatalf("title:\n%s", v)
 	}
-	m.Update(tea.KeyMsg{Type: tea.KeyEsc})
+	m.Update(tea.KeyPressMsg{Code: tea.KeyEscape})
 	locked(m, func() {
 		if m.dialog != nil || m.dialogOn().Name != "box" {
 			t.Fatalf("closed: %T, on %q", m.dialog, m.dialogOn().Name)
@@ -736,7 +736,7 @@ func TestFleetLoginShowsStars(t *testing.T) {
 	if got := last(); got != "box's password: *****" {
 		t.Fatalf("erased: %q", got)
 	}
-	if v := ansi.Strip(m.View()); !strings.Contains(v, "box's password: *****") || strings.Contains(v, "blåb") {
+	if v := ansi.Strip(m.View().Content); !strings.Contains(v, "box's password: *****") || strings.Contains(v, "blåb") {
 		t.Fatalf("shown:\n%s", v)
 	}
 	d.write([]byte("\r"))

@@ -12,9 +12,9 @@ import (
 	"github.com/nerdr-dev/nerdr/internal/spinoff"
 	"github.com/nerdr-dev/nerdr/internal/workspace"
 
-	"github.com/charmbracelet/bubbles/textinput"
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	"charm.land/bubbles/v2/textinput"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 )
 
 // An agent asked to split its work up sends the parts with `nerdr spinoff`
@@ -108,7 +108,7 @@ func (m *Model) openSpinoff(t *core.Tab) tea.Cmd {
 		m.unpark(d)
 	}
 	d := &spinoffDialog{t: t, err: gone}
-	d.branch = textinput.New()
+	d.branch = newInput()
 	d.branch.Prompt = "branch: "
 	d.branch.CharLimit = 100
 	if !d.reset(m) {
@@ -351,7 +351,7 @@ func (d *spinoffDialog) pickRepos() bool { return len(d.repos) > 1 }
 
 func (d *spinoffDialog) part() spinoff.Part { return d.t.Spinoff.Next[0] }
 
-func (d *spinoffDialog) key(m *Model, msg tea.KeyMsg) tea.Cmd {
+func (d *spinoffDialog) key(m *Model, msg tea.KeyPressMsg) tea.Cmd {
 	if m.fleet.TabIndex(d.t) < 0 || d.t.Spinoff == nil || len(d.t.Spinoff.Next) == 0 {
 		m.dialog = nil
 		return nil
@@ -386,7 +386,7 @@ func (d *spinoffDialog) key(m *Model, msg tea.KeyMsg) tea.Cmd {
 }
 
 // edit takes key msg in the dialog, not waiting.
-func (d *spinoffDialog) edit(m *Model, msg tea.KeyMsg) tea.Cmd {
+func (d *spinoffDialog) edit(m *Model, msg tea.KeyPressMsg) tea.Cmd {
 	switch msg.String() {
 	case "esc", "ctrl+c":
 		// Skips every part left, rather than putting them off: put off,
@@ -438,7 +438,7 @@ func (d *spinoffDialog) edit(m *Model, msg tea.KeyMsg) tea.Cmd {
 		return m.spinoffSkip(d.t, false)
 	case "enter":
 		return m.spinoffMake(d)
-	case " ":
+	case "space":
 		// No branch name has a space: it is for the repositories.
 		if d.onRepos {
 			d.tick(d.repoAt)
@@ -446,7 +446,7 @@ func (d *spinoffDialog) edit(m *Model, msg tea.KeyMsg) tea.Cmd {
 		}
 	}
 	var cmd tea.Cmd
-	d.branch, cmd = d.branch.Update(msg)
+	d.branch, cmd = d.branch.Update(m.typed(msg))
 	return cmd
 }
 

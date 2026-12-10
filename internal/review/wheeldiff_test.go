@@ -7,7 +7,7 @@ import (
 	"sync/atomic"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	"github.com/nerdr-dev/nerdr/internal/git"
 )
 
@@ -49,7 +49,7 @@ func TestWheelReadsTheDiffWhereItStops(t *testing.T) {
 	n.Store(0)
 	var cmds []tea.Cmd
 	for range 10 {
-		nm, cmd := m.Update(tea.MouseMsg{X: x, Y: y, Button: tea.MouseButtonWheelDown, Action: tea.MouseActionPress})
+		nm, cmd := m.Update(tea.MouseWheelMsg{X: x, Y: y, Button: tea.MouseWheelDown})
 		m = nm.(Model)
 		cmds = append(cmds, cmd)
 	}

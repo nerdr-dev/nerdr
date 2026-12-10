@@ -966,11 +966,11 @@ func (c Config) PrefixByte() (byte, error) {
 }
 
 // PrefixKey is the prefix as bubbletea names the key, for comparing with
-// what it reports: ctrl+space arrives as ctrl+@.
+// what it reports: ctrl+@ arrives as ctrl+space.
 func (c Config) PrefixKey() string {
 	k := strings.ToLower(strings.TrimSpace(c.Prefix))
-	if k == "ctrl+space" {
-		return "ctrl+@"
+	if k == "ctrl+@" {
+		return "ctrl+space"
 	}
 	return k
 }

@@ -17,7 +17,7 @@ import (
 	"github.com/nerdr-dev/nerdr/internal/state"
 	"github.com/nerdr-dev/nerdr/internal/workspace"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 )
 
@@ -122,14 +122,14 @@ func pumpUntil(t *testing.T, m *Model, told chan any, what string, ok func() boo
 }
 
 func pressKey(m *Model, k string) {
-	var msg tea.KeyMsg
+	var msg tea.KeyPressMsg
 	switch k {
 	case "enter":
-		msg = tea.KeyMsg{Type: tea.KeyEnter}
+		msg = tea.KeyPressMsg{Code: tea.KeyEnter}
 	case "esc":
-		msg = tea.KeyMsg{Type: tea.KeyEsc}
+		msg = tea.KeyPressMsg{Code: tea.KeyEscape}
 	default:
-		msg = tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(k)}
+		msg = tea.KeyPressMsg{Code: []rune(k)[0], Text: k}
 	}
 	_, cmd := m.Update(msg)
 	if cmd != nil {
@@ -414,17 +414,17 @@ func TestFleetMoveWaitsBeforeShowingSteps(t *testing.T) {
 	m.moving = &moveRun{name: "login", from: m.home(), to: m.home(), stage: moveChecking}
 	for _, st := range []moveStage{moveChecking, moveLooking} {
 		m.moving.stage = st
-		if v := ansi.Strip(m.View()); strings.Contains(v, "Move login") {
+		if v := ansi.Strip(m.View().Content); strings.Contains(v, "Move login") {
 			t.Fatalf("stage %d drawn before moveWait:\n%s", st, v)
 		}
 	}
 	m.moving.stage = moveAsking
-	if v := ansi.Strip(m.View()); !strings.Contains(v, "Move login") {
+	if v := ansi.Strip(m.View().Content); !strings.Contains(v, "Move login") {
 		t.Fatalf("the question not drawn at once:\n%s", v)
 	}
 	m.moving.stage = moveLooking
 	m.Update(moveShowMsg{d})
-	if v := ansi.Strip(m.View()); !strings.Contains(v, "Looking at what would go") {
+	if v := ansi.Strip(m.View().Content); !strings.Contains(v, "Looking at what would go") {
 		t.Fatalf("a slow step not drawn after moveWait:\n%s", v)
 	}
 }

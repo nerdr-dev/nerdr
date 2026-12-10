@@ -18,9 +18,8 @@ import (
 
 	"github.com/nerdr-dev/nerdr/internal/linecomments"
 
-	"github.com/charmbracelet/bubbles/textinput"
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 )
 
 // commentMark is what a comment's row starts with, and what marks a file
@@ -202,11 +201,11 @@ func (m *Model) editComment(c linecomments.Comment) tea.Cmd {
 }
 
 func (m *Model) openCommentInput(d commentDraft, text string) tea.Cmd {
-	in := textinput.New()
+	in := newInput()
 	in.Prompt = commentMark + " " + printableLine(d.c.Where()) + ": "
 	in.Placeholder = "your comment · enter keeps it · esc cancels"
 	in.CharLimit = linecomments.MaxText
-	in.Width = max(m.width-lipgloss.Width(in.Prompt)-2, 20)
+	in.SetWidth(max(m.width-lipgloss.Width(in.Prompt)-2, 20))
 	in.SetValue(text)
 	m.commentInput = in
 	m.commentDraft = &d
@@ -215,9 +214,9 @@ func (m *Model) openCommentInput(d commentDraft, text string) tea.Cmd {
 	return m.commentInput.Focus()
 }
 
-// handleCommentKey is a key while a comment is written.
-func (m Model) handleCommentKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
-	switch msg.String() {
+// handleCommentKey is a key, or a paste, while a comment is written.
+func (m Model) handleCommentKey(msg tea.Msg) (tea.Model, tea.Cmd) {
+	switch keyString(msg) {
 	case "esc", "ctrl+c":
 		m.closeCommentInput()
 		return m, nil
@@ -584,4 +583,12 @@ func (m *Model) onCommentsSent(msg CommentsSentMsg) {
 // commentBar is the comment being written, in the status row.
 func (m Model) commentBar(W int) string {
 	return fit(m.commentInput.View(), W)
+}
+
+// keyString is the key msg is, "" for a paste: pasted text is no key.
+func keyString(msg tea.Msg) string {
+	if k, ok := msg.(tea.KeyPressMsg); ok {
+		return k.String()
+	}
+	return ""
 }

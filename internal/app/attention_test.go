@@ -14,8 +14,8 @@ import (
 	"github.com/nerdr-dev/nerdr/internal/state"
 	"github.com/nerdr-dev/nerdr/internal/workspace"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 )
 
@@ -225,9 +225,9 @@ func TestLeavingAsksNothing(t *testing.T) {
 	login, logout := m.home().Core.Tabs[0], m.home().Core.Tabs[1]
 	m.entered = login
 
-	m.Update(tea.KeyMsg{Type: tea.KeyCtrlQ})
-	m.Update(tea.KeyMsg{Type: tea.KeyDown}) // to the tab row
-	m.Update(tea.KeyMsg{Type: tea.KeyRight})
+	m.Update(tea.KeyPressMsg{Code: 'q', Mod: tea.ModCtrl})
+	m.Update(tea.KeyPressMsg{Code: tea.KeyDown}) // to the tab row
+	m.Update(tea.KeyPressMsg{Code: tea.KeyRight})
 	if m.dialog != nil || m.Cur() != logout {
 		t.Fatalf("no dialog on leaving: %T, on %s", m.dialog, m.Cur().Name)
 	}
@@ -459,7 +459,7 @@ func TestSentDialogListsTheLatestFirst(t *testing.T) {
 	if i, j := strings.Index(view, "❯ "), strings.Index(view, "make the login"); i < 0 || j < i || !strings.Contains(view[i:j], "yes") {
 		t.Fatalf("the latest first, picked: %s", view)
 	}
-	d.key(m, tea.KeyMsg{Type: tea.KeyDown})
+	d.key(m, tea.KeyPressMsg{Code: tea.KeyDown})
 	view = ansi.Strip(d.view(m, 80, 40))
 	if !strings.Contains(view, "and add a test") {
 		t.Fatalf("the one picked in full, its own lines kept: %s", view)
@@ -474,13 +474,13 @@ func TestSentDialogListsTheLatestFirst(t *testing.T) {
 	if strings.Contains(view, "line 11 ") || !strings.Contains(view, "20 rows more") {
 		t.Fatalf("under the list, the first rows and how many more: %s", view)
 	}
-	d.key(m, tea.KeyMsg{Type: tea.KeyEnter})
-	d.key(m, tea.KeyMsg{Type: tea.KeyEnd})
+	d.key(m, tea.KeyPressMsg{Code: tea.KeyEnter})
+	d.key(m, tea.KeyPressMsg{Code: tea.KeyEnd})
 	view = ansi.Strip(d.view(m, 80, 20))
 	if !d.full || !strings.Contains(view, "line 30 ") || !strings.Contains(view, "of 30") {
 		t.Fatalf("enter shows it alone, scrolled to its end: %s", view)
 	}
-	d.key(m, tea.KeyMsg{Type: tea.KeyEsc})
+	d.key(m, tea.KeyPressMsg{Code: tea.KeyEscape})
 	if d.full || m.dialog == nil {
 		t.Fatal("esc goes back to the list, not out")
 	}
@@ -489,7 +489,7 @@ func TestSentDialogListsTheLatestFirst(t *testing.T) {
 	if len(d.list) != 1 || d.pick != 0 {
 		t.Fatalf("the log's list takes the place of nerdr's: %+v at %d", d.list, d.pick)
 	}
-	d.key(m, tea.KeyMsg{Type: tea.KeyEsc})
+	d.key(m, tea.KeyPressMsg{Code: tea.KeyEscape})
 	if m.dialog != nil {
 		t.Fatal("esc closes it")
 	}
@@ -515,15 +515,15 @@ func TestSentDialogWaitsForClaudesLog(t *testing.T) {
 	if !ok || !d.hidden() {
 		t.Fatalf("the dialog should wait for the log: %T", m.dialog)
 	}
-	if strings.Contains(ansi.Strip(m.View()), "Sent to") {
+	if strings.Contains(ansi.Strip(m.View().Content), "Sent to") {
 		t.Fatal("not drawn while the log is read")
 	}
-	d.key(m, tea.KeyMsg{Type: tea.KeyDown})
+	d.key(m, tea.KeyPressMsg{Code: tea.KeyDown})
 	if m.dialog == nil || d.pick != 0 {
 		t.Fatal("a key before it is drawn does nothing")
 	}
 	m.onSent(core.PromptsMsg{Job: d.job, List: []agents.Prompt{{Text: "typed in claude itself"}}})
-	if d.hidden() || !strings.Contains(ansi.Strip(m.View()), "typed in claude itself") {
+	if d.hidden() || !strings.Contains(ansi.Strip(m.View().Content), "typed in claude itself") {
 		t.Fatal("drawn once the log is read, from it")
 	}
 
@@ -531,10 +531,10 @@ func TestSentDialogWaitsForClaudesLog(t *testing.T) {
 	m.openSentOf(tb)
 	d = m.dialog.(*sentDialog)
 	m.Update(sentShowMsg{d})
-	if d.hidden() || !strings.Contains(ansi.Strip(m.View()), "prompt 11") {
+	if d.hidden() || !strings.Contains(ansi.Strip(m.View().Content), "prompt 11") {
 		t.Fatal("drawn from nerdr's list once sentWait has passed")
 	}
-	d.key(m, tea.KeyMsg{Type: tea.KeyEsc})
+	d.key(m, tea.KeyPressMsg{Code: tea.KeyEscape})
 	if m.dialog != nil {
 		t.Fatal("esc closes it")
 	}

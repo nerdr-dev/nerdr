@@ -10,8 +10,8 @@ import (
 	"github.com/nerdr-dev/nerdr/internal/term"
 	"github.com/nerdr-dev/nerdr/internal/workspace"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 )
 
@@ -90,7 +90,7 @@ func (d *prList) pointAt(t *core.Tab) {
 	d.apply(d.entries, d.errs)
 }
 
-func (d *prList) key(m *Model, msg tea.KeyMsg) tea.Cmd {
+func (d *prList) key(m *Model, msg tea.KeyPressMsg) tea.Cmd {
 	if at, ok := listJump(msg.String(), d.cursor, len(d.entries)); ok {
 		d.cursor, d.want = at, nil
 		return nil
@@ -132,7 +132,7 @@ func (d *prList) key(m *Model, msg tea.KeyMsg) tea.Cmd {
 // Any key closes it.
 type prTitleDialog struct{ e core.PREntry }
 
-func (d *prTitleDialog) key(m *Model, msg tea.KeyMsg) tea.Cmd {
+func (d *prTitleDialog) key(m *Model, msg tea.KeyPressMsg) tea.Cmd {
 	m.dialog = nil
 	return nil
 }

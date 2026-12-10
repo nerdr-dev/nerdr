@@ -14,8 +14,7 @@ import (
 	"syscall"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/x/ansi"
+	tea "charm.land/bubbletea/v2"
 	"golang.org/x/term"
 
 	"github.com/nerdr-dev/nerdr/internal/app"
@@ -119,14 +118,12 @@ func runClient(start bool, remote string) error {
 		conn.Close("")
 		return err
 	}
+	// The alternate screen, focus reports and the mouse are the model's
+	// View's.
 	opts := []tea.ProgramOption{
-		tea.WithAltScreen(),
 		tea.WithInput(router.Reader()),
-		tea.WithReportFocus(),
+		tea.WithOutput(input.Output{File: os.Stdout}),
 		tea.WithFPS(cfg.FPS),
-	}
-	if *cfg.Mouse {
-		opts = append(opts, tea.WithMouseCellMotion())
 	}
 	model.SetRedial(redial)
 	model.SetCoreHost(host)
@@ -162,9 +159,8 @@ func runClient(start bool, remote string) error {
 		p.Kill()
 	}()
 
-	_, _ = os.Stdout.WriteString(ansi.ResetModeAutoWrap)
 	_, err = p.Run()
-	_, _ = os.Stdout.WriteString(ansi.SetModeAutoWrap + app.PointerReset)
+	_, _ = os.Stdout.WriteString(app.PointerReset)
 	if serr := state.SaveClient(model.ClientLayout(key)); serr != nil {
 		fmt.Fprintln(os.Stderr, "nerdr: could not keep the layout:", serr)
 	}

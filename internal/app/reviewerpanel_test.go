@@ -15,7 +15,7 @@ import (
 	"github.com/nerdr-dev/nerdr/internal/state"
 	"github.com/nerdr-dev/nerdr/internal/term"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 )
 
@@ -30,7 +30,7 @@ func TestReviewPaneOffersAgents(t *testing.T) {
 	if p.Kind != core.PaneReview || p.Of != tb || m.focus != core.FocusAgent {
 		t.Fatalf("t r should open a review pane with the keyboard: %+v", p)
 	}
-	view := ansi.Strip(m.View())
+	view := ansi.Strip(m.View().Content)
 	first := string(m.reviewKinds(tb)[0])
 	if first == "" || !strings.Contains(view, "Review claude's work") || !strings.Contains(view, "1  "+first) {
 		t.Fatalf("the pane should list the agents, %s first:\n%s", first, view)
@@ -103,14 +103,14 @@ func TestReviewPaneShowsTheReviewer(t *testing.T) {
 		t.Fatalf("the reviewer is sized %d×%d, its pane has room for %d×%d", w, h, pw, ph)
 	}
 	deadline := time.Now().Add(3 * time.Second)
-	for !strings.Contains(ansi.Strip(m.View()), "looking-at-the-diff") {
+	for !strings.Contains(ansi.Strip(m.View().Content), "looking-at-the-diff") {
 		if time.Now().After(deadline) {
-			t.Fatalf("the reviewer's screen is not shown:\n%s", ansi.Strip(m.View()))
+			t.Fatalf("the reviewer's screen is not shown:\n%s", ansi.Strip(m.View().Content))
 		}
 		time.Sleep(20 * time.Millisecond)
 	}
-	clickOn(t, m, "+ reviewer", tea.MouseButtonLeft)
-	view := ansi.Strip(m.View())
+	clickOn(t, m, "+ reviewer", tea.MouseLeft)
+	view := ansi.Strip(m.View().Content)
 	if !strings.Contains(view, "beside code") || strings.Contains(view, "  codex ·") || m.keyPane() != nil {
 		t.Fatalf("+ reviewer should list the other agents, with the keyboard:\n%s", view)
 	}
@@ -118,7 +118,7 @@ func TestReviewPaneShowsTheReviewer(t *testing.T) {
 	if m.keyPane() != pane {
 		t.Fatal("esc should go back to the reviewer")
 	}
-	clickOn(t, m, "stop the review", tea.MouseButtonLeft)
+	clickOn(t, m, "stop the review", tea.MouseLeft)
 	if tb.Review != nil || len(tb.Panes()) != 1 {
 		t.Fatalf("the button should stop the review and close its pane: %d panes", len(tb.Panes()))
 	}

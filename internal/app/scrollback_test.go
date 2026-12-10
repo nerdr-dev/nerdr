@@ -8,7 +8,7 @@ import (
 	"github.com/nerdr-dev/nerdr/internal/core"
 	"github.com/nerdr-dev/nerdr/internal/term"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 )
 
@@ -30,13 +30,13 @@ func TestScrollbackOfAFullScreenAgent(t *testing.T) {
 		}
 	}
 	time.Sleep(50 * time.Millisecond) // stty
-	m.Update(tea.KeyMsg{Type: tea.KeyCtrlQ})
+	m.Update(tea.KeyPressMsg{Code: 'q', Mod: tea.ModCtrl})
 	m.Update(keyMsg("b"))
-	if !m.scrolling || !strings.Contains(ansi.Strip(m.View()), "own screen") {
+	if !m.scrolling || !strings.Contains(ansi.Strip(m.View().Content), "own screen") {
 		t.Fatalf("b should scroll the agent's own screen: scrolling %v", m.scrolling)
 	}
-	m.Update(tea.KeyMsg{Type: tea.KeyUp})
-	m.Update(tea.KeyMsg{Type: tea.KeyPgUp})
+	m.Update(tea.KeyPressMsg{Code: tea.KeyUp})
+	m.Update(tea.KeyPressMsg{Code: tea.KeyPgUp})
 	deadline := time.Now().Add(2 * time.Second)
 	for !(strings.Contains(pane.Snapshot().Screen, "^[[A") && strings.Contains(pane.Snapshot().Screen, "^[[5~")) {
 		if time.Now().After(deadline) {

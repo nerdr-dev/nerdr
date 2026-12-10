@@ -6,8 +6,8 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/rivo/uniseg"
 )
@@ -195,8 +195,8 @@ func (m *Model) selRows(s *textSel, from, to int) []string {
 		}
 		s.zones[len(m.zoneFns)] = i
 		out = append(out, m.area(padTo(row, wide), func(m *Model, ev tea.MouseMsg) tea.Cmd {
-			if ev.Action == tea.MouseActionPress && ev.Button == tea.MouseButtonLeft {
-				p, _ := s.pointAt(m, ev.X, ev.Y)
+			if leftClick(ev) {
+				p, _ := s.pointAt(m, ev.Mouse().X, ev.Mouse().Y)
 				s.on, s.from, s.to = true, p, p
 				m.textSel, m.drag = s, dragText
 			}
@@ -284,12 +284,12 @@ func (s *textSel) selected() string {
 // the button is let go.
 func (m *Model) dragText(ev tea.MouseMsg) {
 	s := m.textSel
-	p, past := s.pointAt(m, ev.X, ev.Y)
+	p, past := s.pointAt(m, ev.Mouse().X, ev.Mouse().Y)
 	if past != 0 && s.scroll != nil {
 		s.scroll(past)
 	}
 	s.to = p
-	if ev.Action == tea.MouseActionRelease {
+	if released(ev) {
 		text := s.selected()
 		s.on, m.textSel, m.drag = false, nil, dragNone
 		m.copyText(text)

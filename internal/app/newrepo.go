@@ -7,9 +7,9 @@ import (
 	"github.com/nerdr-dev/nerdr/internal/core"
 	"github.com/nerdr-dev/nerdr/internal/forge"
 
-	"github.com/charmbracelet/bubbles/textinput"
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	"charm.land/bubbles/v2/textinput"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 )
 
 // The new-tab dialog can make a repository to work on, or clone one, into
@@ -36,7 +36,7 @@ type newRepoForm struct {
 // clone one; gh is whether core has the gh CLI.
 func (w *wizard) openNewRepo(clone, gh bool) tea.Cmd {
 	f := newRepoForm{clone: clone, gh: gh}
-	f.input = textinput.New()
+	f.input = newInput()
 	f.input.CharLimit = 300
 	if clone {
 		f.input.Prompt = "clone: "
@@ -49,7 +49,7 @@ func (w *wizard) openNewRepo(clone, gh bool) tea.Cmd {
 	return w.newRepo.input.Focus()
 }
 
-func (w *wizard) newRepoKey(m *Model, msg tea.KeyMsg) tea.Cmd {
+func (w *wizard) newRepoKey(m *Model, msg tea.KeyPressMsg) tea.Cmd {
 	f := &w.newRepo
 	switch k := msg.String(); k {
 	case "esc":
@@ -68,7 +68,7 @@ func (w *wizard) newRepoKey(m *Model, msg tea.KeyMsg) tea.Cmd {
 		return nil
 	case "enter":
 		return w.makeRepo(m)
-	case " ":
+	case "space":
 		if f.field == 1 {
 			f.onGitHub = !f.onGitHub
 			return nil
@@ -78,7 +78,7 @@ func (w *wizard) newRepoKey(m *Model, msg tea.KeyMsg) tea.Cmd {
 		return nil
 	}
 	var cmd tea.Cmd
-	f.input, cmd = f.input.Update(msg)
+	f.input, cmd = f.input.Update(m.typed(msg))
 	return cmd
 }
 

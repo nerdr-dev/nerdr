@@ -11,7 +11,7 @@ import (
 	"github.com/nerdr-dev/nerdr/internal/walkthrough"
 	"github.com/nerdr-dev/nerdr/internal/why"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 )
 
 // loadFiles reads the file list again in the background, overtaking a
@@ -313,8 +313,9 @@ func (m *Model) startFilter() {
 	m.filterInput.Focus()
 }
 
-func (m Model) handleFilterKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
-	switch msg.String() {
+// handleFilterKey is a key, or a paste, while the filter is typed.
+func (m Model) handleFilterKey(msg tea.Msg) (tea.Model, tea.Cmd) {
+	switch keyString(msg) {
 	case "esc":
 		m.filtering = false
 		m.filter = ""

@@ -6,7 +6,7 @@ import (
 	"sync/atomic"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 
 	"github.com/nerdr-dev/nerdr/internal/analysis"
 	"github.com/nerdr-dev/nerdr/internal/forge"
@@ -138,14 +138,14 @@ func TestUpdateReadsNothingOnTheSpot(t *testing.T) {
 	m = m.send(tea.WindowSizeMsg{Width: 120, Height: 40})
 	m = openFileDiff(t, m, "lib.ts")
 
-	key := func(k string) tea.KeyMsg {
+	key := func(k string) tea.KeyPressMsg {
 		switch k {
 		case "down":
-			return tea.KeyMsg{Type: tea.KeyDown}
+			return tea.KeyPressMsg{Code: tea.KeyDown}
 		case "enter":
-			return tea.KeyMsg{Type: tea.KeyEnter}
+			return tea.KeyPressMsg{Code: tea.KeyEnter}
 		}
-		return tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(k)}
+		return tea.KeyPressMsg{Code: []rune(k)[0], Text: k}
 	}
 	step := func(what string, msg tea.Msg) {
 		t.Helper()
@@ -209,7 +209,7 @@ func TestADiffTakingAWhileSaysSo(t *testing.T) {
 		t.Fatal("an overtaken load is not the one taking a while")
 	}
 	m = m.send(diffSlowMsg{token: m.diffToken})
-	if !m.diffSlow || !strings.Contains(stripANSI(m.View()), m.spinner.View()) {
+	if !m.diffSlow || !strings.Contains(stripANSI(m.View().Content), m.spinner.View()) {
 		t.Fatal("a load taking a while shows a spinner")
 	}
 	path, _ := m.currentFile()

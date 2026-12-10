@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/nerdr-dev/nerdr/internal/core"
@@ -47,7 +47,7 @@ func TestQuitHereLeavesServers(t *testing.T) {
 			t.Fatalf("no %q in the dialog:\n%s", want, view)
 		}
 	}
-	m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("l")})
+	m.Update(tea.KeyPressMsg{Code: 'l', Text: "l"})
 	if !quitting(here) {
 		t.Fatal("this machine's core was not quit")
 	}
@@ -74,7 +74,7 @@ func TestQuitNamesTheServer(t *testing.T) {
 	if strings.Contains(view, "quit here") {
 		t.Fatalf("quit here offered with no machine here:\n%s", view)
 	}
-	m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("l")})
+	m.Update(tea.KeyPressMsg{Code: 'l', Text: "l"})
 	if m.dialog == nil || quitting(c) {
 		t.Fatal("l did something with no quit here offered")
 	}
@@ -100,7 +100,7 @@ func TestQuitHereInProcess(t *testing.T) {
 	if strings.Contains(view, "close") || !strings.Contains(view, "those on box work on.") {
 		t.Fatalf("the dialog:\n%s", view)
 	}
-	_, stop := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("l")})
+	_, stop := m.Update(tea.KeyPressMsg{Code: 'l', Text: "l"})
 	if stop == nil {
 		t.Fatal("quit here did not stop this machine's agents")
 	}
@@ -115,7 +115,7 @@ func TestQuitHereInProcess(t *testing.T) {
 func TestQuitYIsNotAClientsKey(t *testing.T) {
 	m, c, _, _ := remoteTUI(t, "sh", "-c", "sleep 30")
 	quitDialog(t, m)
-	m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("y")})
+	m.Update(tea.KeyPressMsg{Code: 'y', Text: "y"})
 	if m.dialog == nil || quitting(c) {
 		t.Fatal("y closed the dialog or quit the core")
 	}
@@ -146,7 +146,7 @@ func TestQuitConfirmLeavesServerBack(t *testing.T) {
 		}
 		m.fleet.Named("box").Away = false
 	})
-	_, stop := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	_, stop := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	if stop == nil {
 		t.Fatal("enter did not quit")
 	}

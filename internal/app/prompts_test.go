@@ -7,7 +7,7 @@ import (
 
 	"github.com/nerdr-dev/nerdr/internal/prompts"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 )
 
@@ -43,7 +43,7 @@ func TestSavedPromptPicked(t *testing.T) {
 	m.runCommand("p")
 	d = m.dialog.(*promptPicker)
 	for _, r := range "push" {
-		d.key(m, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{r}})
+		d.key(m, tea.KeyPressMsg{Code: r, Text: string(r)})
 	}
 	if hits := d.matches(m); len(hits) != 1 || hits[0] != 0 {
 		t.Fatalf("typing finds it: %v", hits)
@@ -73,7 +73,7 @@ func TestSavedPromptWritten(t *testing.T) {
 		t.Fatal("ctrl+n writes a new one, sent with enter to start with")
 	}
 	e.text.input.SetValue("run the tests")
-	e.key(m, tea.KeyMsg{Type: tea.KeyTab})
+	e.key(m, tea.KeyPressMsg{Code: tea.KeyTab})
 	e.key(m, keyMsg("enter"))
 	if _, ok := m.dialog.(*promptPicker); !ok {
 		t.Fatal("saved, the list is back")
@@ -89,7 +89,7 @@ func TestSavedPromptWritten(t *testing.T) {
 	if !m.saved.on {
 		t.Fatal("→ in F3 shows the saved prompts")
 	}
-	if view := ansi.Strip(m.View()); !strings.Contains(view, "saved prompts") || !strings.Contains(view, "run the tests") {
+	if view := ansi.Strip(m.View().Content); !strings.Contains(view, "saved prompts") || !strings.Contains(view, "run the tests") {
 		t.Fatalf("F3 lists them:\n%s", view)
 	}
 	m.handleKey(keyMsg(" "))
@@ -115,7 +115,7 @@ func TestSavedPromptWritten(t *testing.T) {
 	if !m.saved.on {
 		t.Fatal("tab in F3 shows the saved prompts")
 	}
-	m.handleKey(tea.KeyMsg{Type: tea.KeyShiftTab})
+	m.handleKey(tea.KeyPressMsg{Code: tea.KeyTab, Mod: tea.ModShift})
 	if m.saved.on {
 		t.Fatal("shift+tab goes back to the tasks")
 	}

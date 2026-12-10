@@ -17,7 +17,7 @@ import (
 	"github.com/nerdr-dev/nerdr/internal/state"
 	"github.com/nerdr-dev/nerdr/internal/workspace"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 )
 
@@ -42,7 +42,7 @@ func TestOneAgentHasNoRow(t *testing.T) {
 	if m.rowShown(tb) {
 		t.Fatal("no row over a lone agent")
 	}
-	view := ansi.Strip(m.View())
+	view := ansi.Strip(m.View().Content)
 	for _, want := range []string{"+terminal", "+agent", "+review"} {
 		if !strings.Contains(view, want) {
 			t.Fatalf("no %q on the screen:\n%s", want, view)
@@ -69,7 +69,7 @@ func TestPanesFoldTheOldestWhenNarrow(t *testing.T) {
 	if m.paneShown(tb, agent) || !m.paneShown(tb, first) || !m.paneShown(tb, second) {
 		t.Fatal("the agent, used longest ago, should be minimised; the two terminals shown")
 	}
-	if v := ansi.Strip(m.View()); !strings.Contains(v, "claude □") {
+	if v := ansi.Strip(m.View().Content); !strings.Contains(v, "claude □") {
 		t.Fatalf("the row should show the agent minimised:\n%s", v)
 	}
 	m.goToPane(tb, agent)
@@ -100,7 +100,7 @@ func TestMinimiseAndClose(t *testing.T) {
 	if m.pl(tb.Panes()[0]).small {
 		t.Fatal("the last pane shown stays")
 	}
-	clickOn(t, m, "terminal □", tea.MouseButtonLeft)
+	clickOn(t, m, "terminal □", tea.MouseLeft)
 	if m.pl(sh).small || m.focused(tb) != sh {
 		t.Fatal("a click on it in the row should bring it back, with the keyboard")
 	}
@@ -288,7 +288,7 @@ func TestAgentsAreNumbered(t *testing.T) {
 	if tb.Num != 1 || two.Num != 2 || three.Num != 3 {
 		t.Fatalf("numbers %d, %d, %d", tb.Num, two.Num, three.Num)
 	}
-	if v := ansi.Strip(m.View()); !strings.Contains(v, "1:claude") || !strings.Contains(v, "3:codex") {
+	if v := ansi.Strip(m.View().Content); !strings.Contains(v, "1:claude") || !strings.Contains(v, "3:codex") {
 		t.Fatalf("the row should number the agents:\n%s", v)
 	}
 	m.home().Core.ClosePane(tb, two.PaneOf(), nil)
@@ -506,7 +506,7 @@ func TestNewPanesGoLastAndMove(t *testing.T) {
 	if len(ps) != 4 || ps[2] != sh || ps[3] != m.focused(tb) || ps[3].A.Num != 3 {
 		t.Fatal("the new agent should go last, after the terminal")
 	}
-	m.handleKey(tea.KeyMsg{Type: tea.KeyCtrlQ})
+	m.handleKey(tea.KeyPressMsg{Code: 'q', Mod: tea.ModCtrl})
 	m.handleKey(keyMsg("t"))
 	for range 3 {
 		m.handleKey(keyMsg("shift+left"))
@@ -531,12 +531,12 @@ func TestFramesNameThePanes(t *testing.T) {
 	m := paneModel(t)
 	tb := m.Cur()
 	m.runCommand("t t")
-	v := ansi.Strip(m.View())
+	v := ansi.Strip(m.View().Content)
 	if m.rowShown(tb) || !strings.Contains(v, "╭─ ") || !strings.Contains(v, "terminal") || strings.Contains(v, "□") {
 		t.Fatalf("two panes shown: named in their frames, no row:\n%s", v)
 	}
 	m.runCommand("t m")
-	v = ansi.Strip(m.View())
+	v = ansi.Strip(m.View().Content)
 	if !m.rowShown(tb) || !strings.Contains(v, "terminal □") || strings.Contains(v, "claude □") {
 		t.Fatalf("the row should have the minimised terminal alone:\n%s", v)
 	}
@@ -796,12 +796,10 @@ func TestDragTheDividerBetweenPanes(t *testing.T) {
 	}
 	gap := ax + cols[0].X + cols[0].W
 	y := m.barRows() + m.rowH(tb) + 3
-	mouse := func(x int, b tea.MouseButton, a tea.MouseAction) {
-		m.Update(tea.MouseMsg{X: x, Y: y, Button: b, Action: a})
-	}
-	mouse(gap, tea.MouseButtonLeft, tea.MouseActionPress)
-	mouse(gap-20, tea.MouseButtonLeft, tea.MouseActionMotion)
-	mouse(gap-20, tea.MouseButtonLeft, tea.MouseActionRelease)
+	mouse := func(x int, b tea.MouseButton) tea.Mouse { return tea.Mouse{X: x, Y: y, Button: b} }
+	m.Update(tea.MouseClickMsg(mouse(gap, tea.MouseLeft)))
+	m.Update(tea.MouseMotionMsg(mouse(gap-20, tea.MouseLeft)))
+	m.Update(tea.MouseReleaseMsg(mouse(gap-20, tea.MouseLeft)))
 
 	after := m.paneCols(tb, aw)
 	if after[0].W != cols[0].W-20 || after[1].W != cols[1].W+20 {
@@ -812,7 +810,7 @@ func TestDragTheDividerBetweenPanes(t *testing.T) {
 		t.Fatalf("the terminal is %d columns in a pane of %d", w, after[1].W)
 	}
 
-	mouse(ax+after[0].X+after[0].W, tea.MouseButtonRight, tea.MouseActionPress)
+	m.Update(tea.MouseClickMsg(mouse(ax+after[0].X+after[0].W, tea.MouseRight)))
 	if again := m.paneCols(tb, aw); again[0].W != cols[0].W {
 		t.Fatalf("a right-click should share the room evenly: %d, want %d", again[0].W, cols[0].W)
 	}
@@ -851,8 +849,8 @@ func TestTasksForTheTabsAgents(t *testing.T) {
 	m.openMessage(false)
 	d = m.dialog.(*messageDialog)
 	d.input.SetValue("only for two")
-	d.key(m, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("1"), Alt: true})
-	d.key(m, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("2"), Alt: true})
+	d.key(m, tea.KeyPressMsg{Code: '1', Mod: tea.ModAlt})
+	d.key(m, tea.KeyPressMsg{Code: '2', Mod: tea.ModAlt})
 	d.key(m, keyMsg("enter"))
 	if len(two.Messages) != 2 || len(tb.Messages) != 1 {
 		t.Fatalf("alt+2 picks agent 2: %+v", two.Messages)
@@ -868,8 +866,8 @@ func TestTasksForTheTabsAgents(t *testing.T) {
 		t.Fatalf("a new agent 2 is not the one they were for: %d %+v", again.Num, again.Messages)
 	}
 
-	m.Update(tea.KeyMsg{Type: tea.KeyF3})
-	if v := ansi.Strip(m.View()); !strings.Contains(v, "inactive") || !strings.Contains(v, "only for two") {
+	m.Update(tea.KeyPressMsg{Code: tea.KeyF3})
+	if v := ansi.Strip(m.View().Content); !strings.Contains(v, "inactive") || !strings.Contains(v, "only for two") {
 		t.Fatal("F3 shows the inactive tasks")
 	}
 	m.msgCursor = 2 // tb's one, then the two inactive: "only for two"
@@ -910,11 +908,11 @@ func TestCloseBusyTerminal(t *testing.T) {
 		time.Sleep(20 * time.Millisecond)
 	}
 	for _, key := range []string{"enter", "esc", "n"} {
-		clickOn(t, m, "×", tea.MouseButtonLeft)
+		clickOn(t, m, "×", tea.MouseLeft)
 		if m.dialog == nil {
 			t.Fatal("closing a busy terminal should ask first")
 		}
-		view := ansi.Strip(m.View())
+		view := ansi.Strip(m.View().Content)
 		if !strings.Contains(view, "Stop and close") || !strings.Contains(view, "Cancel") {
 			t.Fatalf("missing terminal close choices: %s", view)
 		}

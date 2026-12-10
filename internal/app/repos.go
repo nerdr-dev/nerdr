@@ -8,8 +8,8 @@ import (
 	"github.com/nerdr-dev/nerdr/internal/core"
 	"github.com/nerdr-dev/nerdr/internal/workspace"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 )
 
 // A tab's repositories can be added to and taken away after it is made
@@ -107,7 +107,7 @@ func (d *repoDialog) toggle() {
 	d.err = ""
 }
 
-func (d *repoDialog) key(m *Model, msg tea.KeyMsg) tea.Cmd {
+func (d *repoDialog) key(m *Model, msg tea.KeyPressMsg) tea.Cmd {
 	k := msg.String()
 	if d.busy != "" {
 		if k == "esc" || k == "ctrl+c" {
@@ -134,7 +134,7 @@ func (d *repoDialog) key(m *Model, msg tea.KeyMsg) tea.Cmd {
 		d.cursor = max(d.cursor-1, 0)
 	case "down", "j", "tab":
 		d.cursor = min(d.cursor+1, len(d.repos)-1)
-	case " ", "x":
+	case "space", "x":
 		d.toggle()
 	case "enter":
 		return d.check(m)

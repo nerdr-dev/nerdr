@@ -8,7 +8,7 @@ import (
 	"github.com/nerdr-dev/nerdr/internal/review"
 	"github.com/nerdr-dev/nerdr/internal/reviewsource"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 )
 
 // View panes are the review panel's code changes (F1) and plugins
@@ -360,10 +360,10 @@ func (m *Model) viewLines(t *core.Tab, p *core.PaneTab, w, h int) []string {
 // viewMouse is the mouse at (x, y) in view pane p of t, its frame
 // included: the panel's.
 func (m *Model) viewMouse(t *core.Tab, p *core.PaneTab, ev tea.MouseMsg, x, y int) tea.Cmd {
-	if ev.Action == tea.MouseActionPress && ev.Button == tea.MouseButtonLeft {
+	if leftClick(ev) {
 		m.drag, m.dragView = dragView, p
 	}
-	ev.X, ev.Y = x, y
+	ev = mouseAt(ev, x, y)
 	return m.inView(t, p, func() tea.Cmd {
 		rm, cmd := m.review.Update(ev)
 		m.review = rm.(review.Model)

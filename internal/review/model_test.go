@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 
 	"github.com/charmbracelet/x/ansi"
 	"github.com/nerdr-dev/nerdr/internal/git"
@@ -20,17 +20,17 @@ func TestFolderArrowNavigation(t *testing.T) {
 		m.tree = buildFolderTree([]git.FileStatus{{Path: "src/main.go", Code: " M"}})
 		folder := m.tree[0]
 		for _, step := range []struct {
-			key      tea.KeyMsg
+			key      tea.KeyPressMsg
 			expanded bool
 		}{
-			{tea.KeyMsg{Type: tea.KeyLeft}, false},
-			{tea.KeyMsg{Type: tea.KeyLeft}, false},
-			{tea.KeyMsg{Type: tea.KeyRight}, true},
-			{tea.KeyMsg{Type: tea.KeyRight}, true},
-			{tea.KeyMsg{Type: tea.KeyEnter}, false},
-			{tea.KeyMsg{Type: tea.KeyEnter}, true},
-			{tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'h'}}, false},
-			{tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'l'}}, true},
+			{tea.KeyPressMsg{Code: tea.KeyLeft}, false},
+			{tea.KeyPressMsg{Code: tea.KeyLeft}, false},
+			{tea.KeyPressMsg{Code: tea.KeyRight}, true},
+			{tea.KeyPressMsg{Code: tea.KeyRight}, true},
+			{tea.KeyPressMsg{Code: tea.KeyEnter}, false},
+			{tea.KeyPressMsg{Code: tea.KeyEnter}, true},
+			{tea.KeyPressMsg{Code: 'h', Text: "h"}, false},
+			{tea.KeyPressMsg{Code: 'l', Text: "l"}, true},
 		} {
 			next, _ := m.Update(step.key)
 			m = next.(Model)
@@ -181,7 +181,7 @@ func TestOverviewCountsInTheBackground(t *testing.T) {
 	parent := setupJumpRepo(t, map[string]string{"a.go": "package a\n"}, map[string]string{"b.go": "package b\n"})
 	m := pinned(t, filepath.Join(parent, "repo"))
 	cmd := m.toggleOverview()
-	if !m.overview || len(m.ovItems) != 0 || !strings.Contains(stripANSI(m.View()), "listing the worktrees") {
+	if !m.overview || len(m.ovItems) != 0 || !strings.Contains(stripANSI(m.View().Content), "listing the worktrees") {
 		t.Fatalf("expected the overview open, listing, got %+v", m.ovItems)
 	}
 	nm, cmd := m.Update(cmd())
@@ -296,15 +296,14 @@ func TestEmptyChangeOffersTheBranch(t *testing.T) {
 	m = pinNow(t, m, []Pin{{Repo: repo, Path: repo}})
 	m = m.send(tea.WindowSizeMsg{Width: 100, Height: 40})
 	m.refreshFiles()
-	if got := stripANSI(m.View()); !strings.Contains(got, "No uncommitted changes") ||
+	if got := stripANSI(m.View().Content); !strings.Contains(got, "No uncommitted changes") ||
 		!strings.Contains(got, "b: show the branch vs main") {
 		t.Fatalf("an empty change should explain itself:\n%s", got)
 	}
 
 	l := m.layout(100, 40)
 	_, button := m.emptyFiles()
-	cmd := m.handleMouse(tea.MouseMsg{X: l.files.x + 3, Y: l.files.y + 2 + m.filesHeader() + button,
-		Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
+	cmd := m.handleMouse(tea.MouseClickMsg{X: l.files.x + 3, Y: l.files.y + 2 + m.filesHeader() + button, Button: tea.MouseLeft})
 	m = m.settle(cmd)
 	if !m.showBase || len(m.files) != 1 || m.files[0].Path != "gone.sh" || m.files[0].Code[0] != 'D' {
 		t.Fatalf("the button should show the branch, deletion included: base %v files %v", m.showBase, m.files)

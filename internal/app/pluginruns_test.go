@@ -14,7 +14,7 @@ import (
 	"github.com/nerdr-dev/nerdr/internal/input"
 	"github.com/nerdr-dev/nerdr/internal/plugin"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 )
 
@@ -138,7 +138,7 @@ func TestPluginRunShown(t *testing.T) {
 	if m.viewOfScreen(tb, core.ViewPlugins) == nil || m.focused(tb) != tb.OwnPane() || m.focus != core.FocusAgent {
 		t.Fatalf("a run should open the plugins in a pane and leave the keyboard where it was: focus %v", m.focus)
 	}
-	if view := ansi.Strip(m.View()); !strings.Contains(view, "runs · ") {
+	if view := ansi.Strip(m.View().Content); !strings.Contains(view, "runs · ") {
 		t.Fatalf("F5 does not say it runs:\n%s", view)
 	}
 	out, exit := readRun(t, m, tb, run)
@@ -146,7 +146,7 @@ func TestPluginRunShown(t *testing.T) {
 		t.Fatalf("the command reads %q, exit %d", out, exit)
 	}
 	pumped(t, m, run)
-	view := ansi.Strip(m.View())
+	view := ansi.Strip(m.View().Content)
 	for _, want := range []string{"--repos api,web", "building", "step 2", "red", "exit 3", "back to"} {
 		if !strings.Contains(view, want) {
 			t.Fatalf("F5 does not show %q of the run:\n%s", want, view)
@@ -191,7 +191,7 @@ func TestPluginRunTellsTheScreen(t *testing.T) {
 	}
 	pumped(t, m, run)
 	for deadline := time.Now().Add(3 * time.Second); ; time.Sleep(20 * time.Millisecond) {
-		view := ansi.Strip(m.View())
+		view := ansi.Strip(m.View().Content)
 		if strings.Count(view, `event":"start`) == 1 && strings.Contains(view, `clean":true`) &&
 			strings.Contains(view, "done-it") && strings.Contains(view, `exit":0`) {
 			break
@@ -559,7 +559,6 @@ func TestPluginRunQuestionSaysTheSandbox(t *testing.T) {
 // with yes taken only once its end has been shown, and no control
 // character of a value reaches the terminal: each is drawn as its escape.
 func TestPluginRunQuestionShowsWholeValues(t *testing.T) {
-	plainStyles(t)
 	cfg := t.TempDir()
 	t.Setenv("XDG_CONFIG_HOME", cfg)
 	m := testModel(t)
@@ -638,7 +637,7 @@ func TestGlobalPluginRunOpensTheDialog(t *testing.T) {
 			if m.panelDlg || m.Cur() != tb {
 				t.Fatal("the global plugins should be their own dialog, the tab active underneath")
 			}
-			m.Update(tea.KeyMsg{Type: tea.KeyEsc})
+			m.Update(tea.KeyPressMsg{Code: tea.KeyEscape})
 			if m.global.shown {
 				t.Fatal("esc did not close the dialog")
 			}

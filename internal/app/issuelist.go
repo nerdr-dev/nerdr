@@ -9,8 +9,8 @@ import (
 	"github.com/nerdr-dev/nerdr/internal/core"
 	"github.com/nerdr-dev/nerdr/internal/workspace"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 )
 
@@ -96,7 +96,7 @@ func (d *issueList) fill(m *Model) {
 	}
 }
 
-func (d *issueList) key(m *Model, msg tea.KeyMsg) tea.Cmd {
+func (d *issueList) key(m *Model, msg tea.KeyPressMsg) tea.Cmd {
 	if at, ok := listJump(msg.String(), d.cursor, len(d.entries)); ok {
 		d.cursor = at
 		return nil

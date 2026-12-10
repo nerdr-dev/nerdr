@@ -2,12 +2,13 @@ package app
 
 import (
 	"fmt"
+	"image/color"
 	"strconv"
 	"strings"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/nerdr-dev/nerdr/internal/core"
 	"github.com/nerdr-dev/nerdr/internal/hooks"
@@ -40,7 +41,7 @@ var (
 	// toneColours are the colours of the panel rows that have a tone: an
 	// approval green as in its dialog, a review the orange of the review
 	// dialogs, the background the yellow of a working light.
-	toneColours = map[core.Tone]lipgloss.Color{
+	toneColours = map[core.Tone]color.Color{
 		core.ToneApproved:   verdictColour(true),
 		core.ToneReview:     verdictColour(false),
 		core.ToneBackground: lightColours[core.StWorking],

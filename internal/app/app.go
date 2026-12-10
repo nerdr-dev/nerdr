@@ -22,7 +22,7 @@ import (
 	"github.com/nerdr-dev/nerdr/internal/statedir"
 	"github.com/nerdr-dev/nerdr/internal/term"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 )
 
 // Model is the whole program's state. It is used through a pointer: the
@@ -298,6 +298,11 @@ type Model struct {
 	reviewFitOf reviewFitKey
 	mouse       mouseMode
 	drag        dragKind
+	// title is the terminal window's, for View.
+	title string
+	// pasted is the text of the paste being handled, as pasteKey; see
+	// typed and inputBytes.
+	pasted string
 	// dragTab and dragDiv are, while a divider between panes is dragged,
 	// its tab and which divider: the one after its dragDiv'th pane shown.
 	dragTab *core.Tab
@@ -495,7 +500,8 @@ func (m *Model) Init() tea.Cmd {
 	// A title of its own, which a terminal that names its tab after the
 	// program running in it can show in place of the one running last
 	// under nerdr: its shells and git.
-	cmds := []tea.Cmd{tea.SetWindowTitle("nerdr"), m.review.Init()}
+	m.title = "nerdr"
+	cmds := []tea.Cmd{m.review.Init()}
 	if m.home().Core.Cfg.Install == "" {
 		// The first start: where the worktrees, the skills and plugins and the notes
 		// go, before anything else. The new-tab dialog follows when there
@@ -534,7 +540,7 @@ func ofBubbleTea(msg tea.Msg) bool {
 
 // isKey reports whether msg is the key k.
 func isKey(msg tea.Msg, k string) bool {
-	km, ok := msg.(tea.KeyMsg)
+	km, ok := msg.(tea.KeyPressMsg)
 	return ok && km.String() == k
 }
 
@@ -642,7 +648,8 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	m.ensureViews()
 	later := m.later
 	m.later = nil
-	return m, tea.Batch(append(later, cmd, shown, m.syncMouse())...)
+	m.syncMouse()
+	return m, tea.Batch(append(later, cmd, shown)...)
 }
 
 // machineMsg is the machine msg is of, and msg itself: what a machine's
@@ -747,7 +754,7 @@ func (m *Model) updateOn(mc *fleet.Machine, msg tea.Msg) tea.Cmd {
 		// beside it: the screen is cleared, and the size asked for again
 		// once the resize has settled.
 		return tea.Batch(m.resize(), tea.ClearScreen, tea.Tick(core.ResizeSettle, func(time.Time) tea.Msg {
-			return tea.WindowSize()()
+			return tea.RequestWindowSize()
 		}))
 
 	case core.ScreensMsg:
@@ -820,9 +827,17 @@ func (m *Model) updateOn(mc *fleet.Machine, msg tea.Msg) tea.Cmd {
 		}
 		return nil
 
-	case tea.KeyMsg:
+	case tea.KeyPressMsg:
 		m.hideTip()
 		return m.handleKey(msg)
+
+	case tea.PasteMsg:
+		// A paste goes where a key would, as pasteKey: into a dialog's
+		// text, say, or on to an agent.
+		m.hideTip()
+		m.pasted = msg.Content
+		defer func() { m.pasted = "" }()
+		return m.handleKey(tea.KeyPressMsg{Code: pasteKey})
 
 	case tea.MouseMsg:
 		return m.handleMouse(msg)

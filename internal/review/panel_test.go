@@ -9,7 +9,7 @@ import (
 	"github.com/nerdr-dev/nerdr/internal/git"
 	"github.com/nerdr-dev/nerdr/internal/proc"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 )
 
 func TestDiffLeavesOutGitsHeader(t *testing.T) {
@@ -57,7 +57,7 @@ func TestPanelBesideAnAgent(t *testing.T) {
 	m = pinNow(t, m, []Pin{{Repo: repo, Path: repo}})
 	m = m.SetShared(map[string][]string{SharedKey(repo, "a.go"): {"login"}})
 
-	view := stripANSI(m.View())
+	view := stripANSI(m.View().Content)
 	rows := strings.Split(view, "\n")
 	if len(rows) != 30 {
 		t.Fatalf("%d rows, want 30:\n%s", len(rows), view)
@@ -132,7 +132,7 @@ func TestExplainAsksTheAgent(t *testing.T) {
 	m := NewEmbedded(Local{})
 	m.worktrees = []git.Worktree{{Path: "/a"}}
 	m.wtIdx, m.focus = 0, focusFiles
-	E := tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("E")}
+	E := tea.KeyPressMsg{Code: 'E', Text: "E"}
 	_, cmd := m.Update(E)
 	if cmd == nil {
 		t.Fatal("E sends nothing")
@@ -152,14 +152,14 @@ func TestExplainAsksTheAgent(t *testing.T) {
 // through the whole file and the old code, back to the diff.
 func TestQuestionMarkIsHelpAndVStepsTheDiff(t *testing.T) {
 	m := NewEmbedded(Local{})
-	_, cmd := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("?")})
+	_, cmd := m.Update(tea.KeyPressMsg{Code: '?', Text: "?"})
 	if cmd == nil {
 		t.Fatal("? asks for nothing")
 	}
 	if _, ok := cmd().(HelpMsg); !ok {
 		t.Fatalf("?: %#v", cmd())
 	}
-	v := tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("v")}
+	v := tea.KeyPressMsg{Code: 'v', Text: "v"}
 	for _, want := range []diffMode{diffModeNewFull, diffModeOld, diffModeHunk} {
 		m = m.send(v)
 		if m.diffMode != want {

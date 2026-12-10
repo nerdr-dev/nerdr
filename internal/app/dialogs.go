@@ -9,15 +9,16 @@ import (
 	"github.com/nerdr-dev/nerdr/internal/term"
 	"github.com/nerdr-dev/nerdr/internal/workspace"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	"charm.land/bubbles/v2/textinput"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 )
 
 // dialog is a modal drawn over the tabs. It gets every key until it closes
 // itself by setting m.dialog to nil.
 type dialog interface {
-	key(m *Model, msg tea.KeyMsg) tea.Cmd
+	key(m *Model, msg tea.KeyPressMsg) tea.Cmd
 	view(m *Model, w, h int) string
 }
 
@@ -52,7 +53,7 @@ type confirm struct {
 	toEnd, seenEnd bool
 }
 
-func (c *confirm) key(m *Model, msg tea.KeyMsg) tea.Cmd {
+func (c *confirm) key(m *Model, msg tea.KeyPressMsg) tea.Cmd {
 	if c.defaultNo && msg.String() == "enter" {
 		m.dialog = nil
 		if c.no != nil {
@@ -72,7 +73,7 @@ func (c *confirm) key(m *Model, msg tea.KeyMsg) tea.Cmd {
 		case "pgup", "b":
 			c.scrollTo(c.top - page)
 			return nil
-		case "pgdown", " ", "f":
+		case "pgdown", "space", "f":
 			c.scrollTo(c.top + page)
 			return nil
 		case "home", "g":
@@ -267,7 +268,7 @@ func (c *closeTab) hidden() bool {
 	return !c.loaded && !c.shown
 }
 
-func (c *closeTab) key(m *Model, msg tea.KeyMsg) tea.Cmd {
+func (c *closeTab) key(m *Model, msg tea.KeyPressMsg) tea.Cmd {
 	k := msg.String()
 	if c.hidden() {
 		// Nothing is on the screen to answer yet: a key typed ahead is
@@ -528,7 +529,7 @@ func box(title string, lines []string, w int) string {
 		Border(lipgloss.RoundedBorder()).
 		BorderForeground(lipgloss.Color("63")).
 		Padding(0, 1).
-		Width(inner + 2)
+		Width(inner + 4) // the text, the padding and the border
 	head := lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("110")).Render(title)
 	return st.Render(head + "\n\n" + strings.Join(lines, "\n"))
 }
@@ -554,4 +555,17 @@ func pluralS(n int) string {
 		return ""
 	}
 	return "s"
+}
+
+// newInput is a text input drawn as bubbles v1 drew one: its prompt and
+// text in the terminal's own colours, a blurred one's too, and the cursor
+// the text reversed. v2's defaults colour them for a dark terminal.
+func newInput() textinput.Model {
+	in := textinput.New()
+	s := in.Styles()
+	s.Focused.Prompt, s.Blurred.Prompt = lipgloss.NewStyle(), lipgloss.NewStyle()
+	s.Blurred.Text = lipgloss.NewStyle()
+	s.Cursor.Color = lipgloss.NoColor{}
+	in.SetStyles(s)
+	return in
 }

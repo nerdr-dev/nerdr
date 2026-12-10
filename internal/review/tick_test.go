@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 )
 
 // TestTickReschedulesItself covers the polling loop surviving its own first
@@ -76,7 +76,7 @@ func TestBaseToggleDoesNotMarkEverythingAsJustTouched(t *testing.T) {
 	}
 
 	m.recent = map[string]int{}
-	send(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("b")})
+	send(tea.KeyPressMsg{Code: 'b', Text: "b"})
 
 	if !m.showBase || len(m.files) < 3 {
 		t.Fatalf("expected the base diff to list the branch's files, got showBase=%v files=%#v", m.showBase, m.files)
@@ -86,7 +86,7 @@ func TestBaseToggleDoesNotMarkEverythingAsJustTouched(t *testing.T) {
 	}
 
 	// And back: the worktree view must not light up either.
-	send(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("b")})
+	send(tea.KeyPressMsg{Code: 'b', Text: "b"})
 	if len(m.recent) != 0 {
 		t.Fatalf("toggling back marked %d files as just touched: %v", len(m.recent), m.recent)
 	}

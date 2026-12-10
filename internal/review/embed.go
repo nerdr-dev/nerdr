@@ -11,10 +11,10 @@ import (
 	"github.com/nerdr-dev/nerdr/internal/walkthrough"
 	"github.com/nerdr-dev/nerdr/internal/why"
 
-	"github.com/charmbracelet/bubbles/spinner"
-	"github.com/charmbracelet/bubbles/textinput"
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	"charm.land/bubbles/v2/spinner"
+	"charm.land/bubbles/v2/textinput"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 )
 
@@ -68,7 +68,7 @@ func NewEmbedded(src Source) Model {
 		diffLatest: &atomic.Int64{},
 		spinner:    spinner.New(spinner.WithSpinner(spinner.MiniDot)),
 	}
-	m.filterInput = textinput.New()
+	m.filterInput = newInput()
 	m.filterInput.Prompt = "/"
 	m.filterInput.Placeholder = "filter files…"
 	return m
@@ -613,3 +613,16 @@ func (m Model) hasFocus(f focus) bool {
 
 // SetUnseen marks content changed while the active tab was away, for this visit.
 func (m Model) SetUnseen(files map[string]map[string]bool) Model { m.unseen = files; return m }
+
+// newInput is a text input drawn as bubbles v1 drew one: its prompt and
+// text in the terminal's own colours, a blurred one's too, and the cursor
+// the text reversed. v2's defaults colour them for a dark terminal.
+func newInput() textinput.Model {
+	in := textinput.New()
+	s := in.Styles()
+	s.Focused.Prompt, s.Blurred.Prompt = lipgloss.NewStyle(), lipgloss.NewStyle()
+	s.Blurred.Text = lipgloss.NewStyle()
+	s.Cursor.Color = lipgloss.NoColor{}
+	in.SetStyles(s)
+	return in
+}

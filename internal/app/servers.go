@@ -7,8 +7,8 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/charmbracelet/bubbles/textinput"
-	tea "github.com/charmbracelet/bubbletea"
+	"charm.land/bubbles/v2/textinput"
+	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/creack/pty"
 
@@ -311,10 +311,10 @@ func (d *loginDialog) text(n int) []string {
 	return lines[max(len(lines)-n, 0):]
 }
 
-func (d *loginDialog) key(m *Model, msg tea.KeyMsg) tea.Cmd {
+func (d *loginDialog) key(m *Model, msg tea.KeyPressMsg) tea.Cmd {
 	// What is typed goes to ssh by the router; a key here slipped past it
 	// while it switched over.
-	if b := keyBytes(msg); len(b) > 0 {
+	if b := m.inputBytes(msg); len(b) > 0 {
 		d.write(b)
 	}
 	return nil
@@ -405,7 +405,7 @@ func (m *Model) openMachinesAt(mc *fleet.Machine) tea.Cmd {
 	return nil
 }
 
-func (d *machinesDialog) key(m *Model, msg tea.KeyMsg) tea.Cmd {
+func (d *machinesDialog) key(m *Model, msg tea.KeyPressMsg) tea.Cmd {
 	if d.adding {
 		return d.addKey(m, msg)
 	}
@@ -467,7 +467,7 @@ func (d *machinesDialog) startAdding() {
 		{"ssh:    ", "the host as ssh knows it; the name if empty"},
 		{"folder: ", "~"},
 	} {
-		in := textinput.New()
+		in := newInput()
 		in.Prompt, in.Placeholder, in.CharLimit = p.prompt, p.hold, 200
 		d.inputs[i] = in
 	}
@@ -476,7 +476,7 @@ func (d *machinesDialog) startAdding() {
 	d.inputs[0].Focus()
 }
 
-func (d *machinesDialog) addKey(m *Model, msg tea.KeyMsg) tea.Cmd {
+func (d *machinesDialog) addKey(m *Model, msg tea.KeyPressMsg) tea.Cmd {
 	switch msg.String() {
 	case "esc", "ctrl+c":
 		d.adding, d.err = false, ""
@@ -507,7 +507,7 @@ func (d *machinesDialog) addKey(m *Model, msg tea.KeyMsg) tea.Cmd {
 		return m.login(s)
 	}
 	var cmd tea.Cmd
-	d.inputs[d.field], cmd = d.inputs[d.field].Update(msg)
+	d.inputs[d.field], cmd = d.inputs[d.field].Update(m.typed(msg))
 	return cmd
 }
 

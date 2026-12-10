@@ -7,8 +7,8 @@ import (
 
 	"github.com/nerdr-dev/nerdr/internal/core"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 )
 
@@ -41,7 +41,7 @@ func TestMenusRemainReachableInSmallTerminal(t *testing.T) {
 			t.Fatalf("prefix help overflows screen:\n%s", box)
 		}
 		seen += ansi.Strip(box)
-		m.handleKey(tea.KeyMsg{Type: tea.KeyPgDown})
+		m.handleKey(tea.KeyPressMsg{Code: tea.KeyPgDown})
 	}
 	for _, g := range core.CommandGroups() {
 		for _, e := range g.Entries {

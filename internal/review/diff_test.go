@@ -5,8 +5,6 @@ import (
 	"testing"
 
 	chroma "github.com/alecthomas/chroma/v2"
-	"github.com/charmbracelet/lipgloss"
-	"github.com/muesli/termenv"
 
 	"github.com/nerdr-dev/nerdr/internal/analysis"
 )
@@ -169,8 +167,6 @@ func TestIncompleteReferencesShownInDiff(t *testing.T) {
 // syntax on the tint, the removed one's from the file before, and the
 // changed words keep their stronger tint.
 func TestChangedLinesSyntax(t *testing.T) {
-	defer lipgloss.SetColorProfile(lipgloss.ColorProfile())
-	lipgloss.SetColorProfile(termenv.TrueColor)
 	defer useDiffColors(DiffColors[0])
 	useDiffColors("github")
 	old := "package p\n\nvar a = 1\n"
