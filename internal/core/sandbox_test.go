@@ -224,3 +224,47 @@ func TestForgetSandboxed(t *testing.T) {
 		t.Fatal("found history to forget twice")
 	}
 }
+
+func TestForgetSandboxedSubfolder(t *testing.T) {
+	for _, mode := range []string{"menu", "cli"} {
+		t.Run(mode, func(t *testing.T) {
+			t.Setenv("XDG_STATE_HOME", t.TempDir())
+			root := t.TempDir()
+			repo := gitRepo(t, root, "repo").Path
+			sub := filepath.Join(repo, "sub")
+			if err := os.Mkdir(sub, 0700); err != nil {
+				t.Fatal(err)
+			}
+			nested := gitRepo(t, repo, "nested").Path
+			sess := state.Session{Root: root, SandboxHistoryVersion: 1, SandboxedDirs: map[string]bool{sub: true, nested: true}, SandboxedRepos: map[string]bool{repo: true}}
+			c := &Core{Root: root}
+			c.restoreSandboxed(sess)
+			if mode == "menu" {
+				if why := c.ForgetSandboxed(repo); why != "" {
+					t.Fatal(why)
+				}
+				var err error
+				sess, err = state.Load(root)
+				if err != nil {
+					t.Fatal(err)
+				}
+			} else {
+				if !ForgetSandboxedIn(&sess, repo) {
+					t.Fatal("no history cleared")
+				}
+				gitsafe.ForgetSandboxed(repo)
+			}
+			c.restoreSandboxed(sess)
+			if c.SandboxedDirs[sub] || gitsafe.RepoSandboxed(repo) {
+				t.Fatal("restored forgotten history")
+			}
+			if !c.SandboxedDirs[nested] || !gitsafe.RepoSandboxed(nested) {
+				t.Fatal("cleared independent nested repo")
+			}
+			c.markSandboxedDir(sub)
+			if !gitsafe.RepoSandboxed(repo) {
+				t.Fatal("new sandbox use not recorded")
+			}
+		})
+	}
+}

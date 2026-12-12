@@ -377,11 +377,26 @@ func TestWatchNewDataDir(t *testing.T) {
 				t.Fatal(err)
 			}
 			defer w.Close()
+			quiet(t, w, "setting up the notes watch")
 			for _, note := range []string{"first", "second"} {
 				if err := store.Append(store.Path(dir, "why.jsonl"), note); err != nil {
 					t.Fatal(err)
 				}
 				changed(t, w, note+" note")
+			}
+			notes := store.Dir(dir)
+			if filepath.IsAbs(setting) {
+				err = os.Rename(notes, notes+".old")
+			} else {
+				err = os.RemoveAll(notes)
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			select {
+			case <-w.done:
+			case <-time.After(3 * time.Second):
+				t.Fatal("missing notes directory did not trigger polling")
 			}
 		})
 	}
