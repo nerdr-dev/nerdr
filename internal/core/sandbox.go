@@ -148,7 +148,9 @@ func (m *Core) MarkSandboxed(t *Tab) {
 			o.Sandboxed = true
 		}
 	}
+	active := false
 	for _, a := range o.AgentsIn() {
+		active = active || a.InSandbox
 		if a.InSandbox || a.Sandboxed {
 			a.Sandboxed = true
 			o.Sandboxed = true
@@ -158,7 +160,10 @@ func (m *Core) MarkSandboxed(t *Tab) {
 		if m.SandboxedDirs == nil {
 			m.SandboxedDirs = map[string]bool{}
 		}
-		if o.Dir != "" {
+		// The container of several worktrees can belong to a different
+		// repository. Only fresh sandbox use should re-mark that container
+		// after the user cleared its history. Worktrees are marked below.
+		if o.Dir != "" && (active || len(o.Worktrees) == 0) {
 			m.markSandboxedDir(o.Dir)
 		}
 		for _, w := range o.Worktrees {

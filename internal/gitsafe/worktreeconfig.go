@@ -151,7 +151,14 @@ func SandboxDirOf(repo, path string) bool {
 	}
 	common := filepath.Join(clean(repo), ".git")
 	c, _ := commonOf(path)
-	return c != "" && (c == common || sameDir(c, common))
+	if c != "" {
+		return c == common || sameDir(c, common)
+	}
+	// The offline CLI has no Trust registrations. Discovery stops at the
+	// closest .git file. Verify that root against the main checkout's own
+	// worktree records without reading the file or crossing a nested repo.
+	d, ok := dirs(path)
+	return ok && d.gitDir == untrustedDir && Belongs(repo, d.work)
 }
 
 // ForgetSandboxed drops the sandbox history of the main checkout repo: the
