@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/fsnotify/fsnotify"
+	"github.com/nerdr-dev/nerdr/internal/store"
 )
 
 func repo(t *testing.T) (dir, common string) {
@@ -360,4 +361,45 @@ func TestFirstNoteThroughWorktreeAlias(t *testing.T) {
 	changed(t, w, "creating the notes directory")
 	write(t, file, "{}\n{}\n")
 	changed(t, w, "appending a second note")
+}
+
+func TestWatchNewDataDir(t *testing.T) {
+	for _, setting := range []string{filepath.Join(t.TempDir(), "notes"), "a/b"} {
+		t.Run(filepath.Base(setting), func(t *testing.T) {
+			dir, common := repo(t)
+			store.SetDataDir(setting)
+			defer store.SetDataDir("")
+			if err := store.ExcludeData(dir); err != nil {
+				t.Fatal(err)
+			}
+			w, err := New(dir, common)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer w.Close()
+			for _, note := range []string{"first", "second"} {
+				if err := store.Append(store.Path(dir, "why.jsonl"), note); err != nil {
+					t.Fatal(err)
+				}
+				changed(t, w, note+" note")
+			}
+		})
+	}
+}
+
+func TestWatchDoesNotCreateNotesThroughLink(t *testing.T) {
+	dir, common := repo(t)
+	outside := t.TempDir()
+	if err := os.Symlink(outside, filepath.Join(dir, "a")); err != nil {
+		t.Fatal(err)
+	}
+	store.SetDataDir("a/b")
+	defer store.SetDataDir("")
+	if w, err := New(dir, common); err == nil {
+		w.Close()
+		t.Fatal("accepted linked notes parent")
+	}
+	if _, err := os.Stat(filepath.Join(outside, "b")); !os.IsNotExist(err) {
+		t.Fatalf("unexpected outside directory: %v", err)
+	}
 }

@@ -456,3 +456,33 @@ func TestGitLayoutSymlinks(t *testing.T) {
 		})
 	}
 }
+
+// History must cover the parent when it is discovered, and the directory
+// itself if it later becomes a separate repository.
+func TestSandboxedBeforeNestedInit(t *testing.T) {
+	for _, early := range []bool{true, false} {
+		root := t.TempDir()
+		sub := filepath.Join(root, "sub")
+		if err := os.Mkdir(sub, 0700); err != nil {
+			t.Fatal(err)
+		}
+		if early {
+			run(t, root, "init", "-q")
+		}
+		Sandboxed(sub)
+		if !early {
+			run(t, root, "init", "-q")
+		}
+		if !RepoSandboxed(root) {
+			t.Fatal("missing parent history")
+		}
+		run(t, sub, "init", "-q")
+		if !RepoSandboxed(sub) || !RepoSandboxed(root) {
+			t.Fatalf("lost history after nested init (parent already present: %v)", early)
+		}
+		ForgetSandboxed(sub)
+		if RepoSandboxed(sub) || !RepoSandboxed(root) {
+			t.Fatal("forgetting nested history affected parent")
+		}
+	}
+}

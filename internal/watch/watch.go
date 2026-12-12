@@ -138,7 +138,13 @@ func (w *Watcher) addGitDirs(commonDir string) error {
 	if store.DataDir == "" {
 		w.notes = filepath.Join(commonDir, "nerdr")
 	} else {
-		w.notes = store.Dir(w.worktree)
+		// The parent of a configured folder may be outside the worktree
+		// or ignored by Git. Watch the folder itself from the first note.
+		var err error
+		w.notes, err = store.EnsureDir(w.worktree)
+		if err != nil {
+			return err
+		}
 	}
 	dirs := []string{commonDir}
 	if out, err := proc.Output(gitsafe.Command(w.worktree, "rev-parse", "--absolute-git-dir")); err == nil {

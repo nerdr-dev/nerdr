@@ -79,13 +79,15 @@ func Sandboxed(path string) {
 	if path == "" {
 		return
 	}
-	common := commonOf(path)
+	common, inherited := commonOf(path)
 	if common != "" {
 		rememberSandboxedRepository(common)
-		return
+		if !inherited {
+			return
+		}
 	}
-	// Keep only unresolved paths for the fallback: once repository
-	// provenance is known it does not depend on a surviving worktree.
+	// A directory under an unregistered parent may become a repository
+	// itself later. Keep tracking it just like an unresolved path.
 	wcMu.Lock()
 	sandboxedPaths[clean(path)] = true
 	wcMu.Unlock()
@@ -158,7 +160,7 @@ func ForgetSandboxed(repo string) {
 	// commonOf takes mu, which is never taken with wcMu held.
 	var gone []string
 	for _, p := range paths {
-		if c := commonOf(p); c != "" && (c == common || sameDir(c, common)) {
+		if c, _ := commonOf(p); c != "" && (c == common || sameDir(c, common)) {
 			gone = append(gone, p)
 		}
 	}
@@ -306,12 +308,14 @@ func repoSandboxed(common string) bool {
 		}
 	}
 	for _, p := range paths {
-		c := commonOf(p)
+		c, inherited := commonOf(p)
 		if c != "" && (c == common || sameDir(c, common)) {
 			rememberSandboxedRepository(common)
-			wcMu.Lock()
-			delete(sandboxedPaths, p)
-			wcMu.Unlock()
+			if !inherited {
+				wcMu.Lock()
+				delete(sandboxedPaths, p)
+				wcMu.Unlock()
+			}
 			return true
 		}
 	}
@@ -321,20 +325,21 @@ func repoSandboxed(common string) bool {
 // commonOf retains a registered repository even after its worktree is
 // gone. Otherwise use the same ancestor lookup as host Git, including
 // when the agent ran below an empty .git placeholder.
-func commonOf(path string) string {
+// inherited means only an unregistered ancestor supplied the repository.
+func commonOf(path string) (common string, inherited bool) {
 	mu.Lock()
 	for p := clean(path); ; p = filepath.Dir(p) {
 		if r, ok := trusted[p]; ok {
 			mu.Unlock()
-			return filepath.Join(r, ".git")
+			return filepath.Join(r, ".git"), false
 		}
 		if filepath.Dir(p) == p {
 			break
 		}
 	}
 	mu.Unlock()
-	_, common, _ := Dirs(path)
-	return common
+	_, common, _ = Dirs(path)
+	return common, common != "" && filepath.Dir(common) != clean(path)
 }
 
 // extensionOn reports whether common's config file turns
