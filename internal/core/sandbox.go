@@ -308,6 +308,22 @@ func sandboxHistoryOf(repo, dir string) bool {
 	return SamePath(dir, repo) || gitsafe.SandboxDirOf(repo, dir) || gitsafe.Belongs(repo, dir)
 }
 
+// clearTabDir removes the shared tab marker, which would otherwise mark
+// every member again on restore. If the folder belongs to a separate
+// outer checkout, preserve that repository's history independently.
+func clearTabDir(repo, dir string, dirs, repos map[string]bool) map[string]bool {
+	if repo != "" && dirs[dir] && !sandboxHistoryOf(repo, dir) {
+		if _, common, ok := gitsafe.Dirs(dir); ok {
+			if repos == nil {
+				repos = map[string]bool{}
+			}
+			repos[filepath.Dir(common)] = true
+		}
+	}
+	delete(dirs, dir)
+	return repos
+}
+
 // ForgetSandboxed drops the sandbox history of the main checkout repo, as
 // the user asked: nerdr fetches, pushes and runs hooks and setup there
 // again as in a repository no sandboxed agent has worked in. The tabs with
@@ -339,7 +355,7 @@ func (m *Core) ForgetSandboxed(repo string) (why string) {
 		for _, a := range o.AgentsIn() {
 			a.Sandboxed = false
 		}
-		delete(m.SandboxedDirs, o.Dir)
+		m.SandboxedRepos = clearTabDir(repo, o.Dir, m.SandboxedDirs, m.SandboxedRepos)
 		for _, w := range o.Worktrees {
 			delete(m.SandboxedDirs, w.Path)
 		}
@@ -383,7 +399,7 @@ func ForgetSandboxedIn(sess *state.Session, repo string) bool {
 			found = found || t.Agents[j].Sandboxed
 			t.Agents[j].Sandboxed = false
 		}
-		delete(sess.SandboxedDirs, t.Dir)
+		sess.SandboxedRepos = clearTabDir(repo, t.Dir, sess.SandboxedDirs, sess.SandboxedRepos)
 		for _, w := range t.Worktrees {
 			found = found || sess.SandboxedDirs[w.Path]
 			delete(sess.SandboxedDirs, w.Path)

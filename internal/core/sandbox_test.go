@@ -269,26 +269,33 @@ func TestForgetSandboxedSubfolder(t *testing.T) {
 	}
 }
 
+func sandboxedGroup(t *testing.T) (*Core, string, *Tab) {
+	t.Helper()
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	root := t.TempDir()
+	outer := gitRepo(t, root, "outer").Path
+	dir := filepath.Join(outer, "wts", "feat")
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	tab := &Tab{AgentState: Agent{Tab: state.Tab{Dir: dir}, InSandbox: true}}
+	for _, name := range []string{"a", "b"} {
+		r := gitRepo(t, root, name).Path
+		path := filepath.Join(dir, name)
+		gitIn(t, r, "worktree", "add", "-q", "--detach", path)
+		tab.Worktrees = append(tab.Worktrees, workspace.Worktree{Repo: r, Path: path})
+	}
+	c := &Core{Root: root, Tabs: []*Tab{tab}}
+	c.MarkSandboxed(tab)
+	tab.InSandbox = false
+	return c, outer, tab
+}
+
 func TestForgetSandboxedOuterRepo(t *testing.T) {
 	for _, mode := range []string{"menu", "cli"} {
 		t.Run(mode, func(t *testing.T) {
-			t.Setenv("XDG_STATE_HOME", t.TempDir())
-			root := t.TempDir()
-			outer := gitRepo(t, root, "outer").Path
-			dir := filepath.Join(outer, "wts", "feat")
-			if err := os.MkdirAll(dir, 0700); err != nil {
-				t.Fatal(err)
-			}
-			tab := &Tab{AgentState: Agent{Tab: state.Tab{Dir: dir}, InSandbox: true}}
-			for _, name := range []string{"a", "b"} {
-				r := gitRepo(t, root, name).Path
-				path := filepath.Join(dir, name)
-				gitIn(t, r, "worktree", "add", "-q", "--detach", path)
-				tab.Worktrees = append(tab.Worktrees, workspace.Worktree{Repo: r, Path: path})
-			}
-			c := &Core{Root: root, Tabs: []*Tab{tab}}
-			c.MarkSandboxed(tab)
-			tab.InSandbox = false
+			c, outer, tab := sandboxedGroup(t)
+			root, dir := c.Root, tab.Dir
 			if mode == "menu" {
 				if why := c.ForgetSandboxed(outer); why != "" {
 					t.Fatal(why)
@@ -342,5 +349,38 @@ func TestClearLinkedWorktreeSubfolder(t *testing.T) {
 	(&Core{}).restoreSandboxed(sess)
 	if gitsafe.RepoSandboxed(repo) {
 		t.Fatal("linked worktree history returned")
+	}
+}
+
+func TestForgetMemberKeepsOuterHistory(t *testing.T) {
+	for _, mode := range []string{"menu", "cli"} {
+		t.Run(mode, func(t *testing.T) {
+			c, outer, tab := sandboxedGroup(t)
+			root := c.Root
+			a, b := tab.Worktrees[0].Repo, tab.Worktrees[1].Repo
+			c.SaveSession()
+			if mode == "menu" {
+				if why := c.ForgetSandboxed(a); why != "" {
+					t.Fatal(why)
+				}
+			}
+			sess, err := state.Load(root)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if mode == "cli" && !ForgetSandboxedIn(&sess, a) {
+				t.Fatal("no history cleared")
+			}
+			// Simulate a fresh process without any in-memory history.
+			for _, r := range []string{outer, a, b} {
+				gitsafe.ForgetSandboxed(r)
+			}
+			restored := &Core{Root: root}
+			restored.restoreSandboxed(sess)
+			restored.MarkSandboxed(&Tab{AgentState: Agent{Tab: sess.Tabs[0]}})
+			if !gitsafe.RepoSandboxed(outer) || !gitsafe.RepoSandboxed(b) || gitsafe.RepoSandboxed(a) {
+				t.Fatalf("after restore: outer=%v a=%v b=%v", gitsafe.RepoSandboxed(outer), gitsafe.RepoSandboxed(a), gitsafe.RepoSandboxed(b))
+			}
+		})
 	}
 }
