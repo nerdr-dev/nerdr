@@ -268,3 +268,79 @@ func TestForgetSandboxedSubfolder(t *testing.T) {
 		})
 	}
 }
+
+func TestForgetSandboxedOuterRepo(t *testing.T) {
+	for _, mode := range []string{"menu", "cli"} {
+		t.Run(mode, func(t *testing.T) {
+			t.Setenv("XDG_STATE_HOME", t.TempDir())
+			root := t.TempDir()
+			outer := gitRepo(t, root, "outer").Path
+			dir := filepath.Join(outer, "wts", "feat")
+			if err := os.MkdirAll(dir, 0700); err != nil {
+				t.Fatal(err)
+			}
+			tab := &Tab{AgentState: Agent{Tab: state.Tab{Dir: dir}, InSandbox: true}}
+			for _, name := range []string{"a", "b"} {
+				r := gitRepo(t, root, name).Path
+				path := filepath.Join(dir, name)
+				gitIn(t, r, "worktree", "add", "-q", "--detach", path)
+				tab.Worktrees = append(tab.Worktrees, workspace.Worktree{Repo: r, Path: path})
+			}
+			c := &Core{Root: root, Tabs: []*Tab{tab}}
+			c.MarkSandboxed(tab)
+			tab.InSandbox = false
+			if mode == "menu" {
+				if why := c.ForgetSandboxed(outer); why != "" {
+					t.Fatal(why)
+				}
+			} else {
+				sess := state.Session{SandboxHistoryVersion: 1, Tabs: []state.Tab{tab.Tab}, SandboxedDirs: c.SandboxedDirs, SandboxedRepos: c.SandboxedRepos}
+				if !ForgetSandboxedIn(&sess, outer) {
+					t.Fatal("no history cleared")
+				}
+				gitsafe.ForgetSandboxed(outer)
+				c = &Core{Root: root}
+				c.restoreSandboxed(sess)
+				tab = &Tab{AgentState: Agent{Tab: sess.Tabs[0]}}
+			}
+			c.MarkSandboxed(tab)
+			if gitsafe.RepoSandboxed(outer) || c.SandboxedDirs[dir] {
+				t.Fatal("outer history returned")
+			}
+			for _, w := range tab.Worktrees {
+				if !tab.Sandboxed || !c.SandboxedDirs[w.Path] || !gitsafe.RepoSandboxed(w.Repo) {
+					t.Fatalf("lost history for %s", w.Path)
+				}
+			}
+			tab.InSandbox = true
+			c.MarkSandboxed(tab)
+			if !gitsafe.RepoSandboxed(outer) {
+				t.Fatal("new sandbox use not recorded")
+			}
+		})
+	}
+}
+
+func TestClearLinkedWorktreeSubfolder(t *testing.T) {
+	root := t.TempDir()
+	repo := gitRepo(t, root, "repo").Path
+	wt := filepath.Join(root, "wt")
+	gitIn(t, repo, "worktree", "add", "-q", "--detach", wt)
+	sub := filepath.Join(wt, "sub")
+	if err := os.Mkdir(sub, 0700); err != nil {
+		t.Fatal(err)
+	}
+	nested := gitRepo(t, wt, "nested").Path
+	if gitsafe.SandboxDirOf(repo, nested) {
+		t.Fatal("crossed an independent nested repository")
+	}
+	sess := state.Session{SandboxHistoryVersion: 1, SandboxedDirs: map[string]bool{sub: true}}
+	if !ForgetSandboxedIn(&sess, repo) || sess.SandboxedDirs[sub] {
+		t.Fatalf("remaining paths: %v", sess.SandboxedDirs)
+	}
+	gitsafe.Trust(repo, wt)
+	(&Core{}).restoreSandboxed(sess)
+	if gitsafe.RepoSandboxed(repo) {
+		t.Fatal("linked worktree history returned")
+	}
+}

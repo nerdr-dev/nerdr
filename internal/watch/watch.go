@@ -59,8 +59,9 @@ type Watcher struct {
 	worktree string
 	// gitDirs are the directories git keeps its own state in. Only the few
 	// files there that say the change moved are listened to; see relevant.
-	gitDirs map[string]bool
-	notes   string // where the why notes and reading order are kept; see internal/store
+	gitDirs     map[string]bool
+	noteParents map[string]bool // intermediate folders below the data anchor
+	notes       string          // where the why notes and reading order are kept; see internal/store
 	// dirs maps each actively watched worktree directory to the number of
 	// files counted in it; watched is the sum of 1+files across dirs (as
 	// kqueue counts them). Only run's goroutine changes both once run has
@@ -99,10 +100,17 @@ func New(path, commonDir string) (*Watcher, error) {
 	// Create configured folders before registering any watches, so setup
 	// itself cannot look like a change in the worktree.
 	if store.DataDir != "" {
-		w.notes, err = store.EnsureDir(path)
+		var anchor string
+		w.notes, anchor, err = store.EnsureDir(path)
 		if err != nil {
 			w.Close()
 			return nil, err
+		}
+		// A watch on the leaf follows it when an ancestor moves. Watch
+		// intermediate folders too so we can switch to polling instead.
+		w.noteParents = map[string]bool{}
+		for p := filepath.Dir(w.notes); p != anchor && p != filepath.Dir(p); p = filepath.Dir(p) {
+			w.noteParents[p] = true
 		}
 	}
 	counts, total, err := sourceDirs(ctx, path, ".")
@@ -163,6 +171,13 @@ func (w *Watcher) addGitDirs(commonDir string) error {
 	if !configured {
 		if _, err := os.Stat(w.notes); os.IsNotExist(err) {
 			return nil
+		}
+	}
+	for parent := range w.noteParents {
+		if _, watched := w.dirs[parent]; !watched {
+			if err := w.fs.Add(parent); err != nil {
+				return err
+			}
 		}
 	}
 	return w.fs.Add(w.notes)
@@ -240,7 +255,7 @@ func (w *Watcher) relevant(ev fsnotify.Event) bool {
 	dir = filepath.Clean(dir)
 	// A configured folder may have no watched parent to tell us when it
 	// comes back. End the watch so the review panel resumes polling.
-	if ev.Name == w.notes && (ev.Has(fsnotify.Remove) || ev.Has(fsnotify.Rename)) {
+	if (ev.Name == w.notes || w.noteParents[ev.Name]) && (ev.Has(fsnotify.Remove) || ev.Has(fsnotify.Rename)) {
 		w.Close()
 		return false
 	}
@@ -249,6 +264,11 @@ func (w *Watcher) relevant(ev fsnotify.Event) bool {
 		// or in the worktree where git ignores it (see store.ExcludeData).
 		_ = w.fs.Add(w.notes)
 		return true
+	}
+	if w.noteParents[dir] {
+		if _, source := w.dirs[dir]; !source {
+			return false
+		}
 	}
 	if w.gitDirs[dir] {
 		// Not index.lock and the like, git's scratch copies: the rename

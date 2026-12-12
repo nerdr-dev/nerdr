@@ -418,3 +418,34 @@ func TestWatchDoesNotCreateNotesThroughLink(t *testing.T) {
 		t.Fatalf("unexpected outside directory: %v", err)
 	}
 }
+
+func TestWatchNotesParentMoved(t *testing.T) {
+	for _, setting := range []string{filepath.Join(t.TempDir(), "notes"), "a/b/c"} {
+		t.Run(filepath.Base(setting), func(t *testing.T) {
+			dir, common := repo(t)
+			store.SetDataDir(setting)
+			defer store.SetDataDir("")
+			if err := store.ExcludeData(dir); err != nil {
+				t.Fatal(err)
+			}
+			w, err := New(dir, common)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer w.Close()
+			parent := filepath.Dir(store.Dir(dir))
+			if filepath.IsAbs(setting) {
+				write(t, filepath.Join(parent, "unrelated", "why.jsonl"), "{}\n")
+				quiet(t, w, "another repository changed")
+			}
+			if err := os.Rename(parent, parent+".old"); err != nil {
+				t.Fatal(err)
+			}
+			select {
+			case <-w.done:
+			case <-time.After(3 * time.Second):
+				t.Fatal("moving notes parent did not trigger polling")
+			}
+		})
+	}
+}
