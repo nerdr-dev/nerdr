@@ -47,12 +47,14 @@ package gitsafe
 import (
 	"context"
 	"errors"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 
 	"github.com/nerdr-dev/nerdr/internal/proc"
 	"github.com/nerdr-dev/nerdr/internal/safefile"
@@ -332,6 +334,33 @@ func quoteConfigParameter(s string) string {
 	return "'" + strings.ReplaceAll(s, "'", "'\\''") + "'"
 }
 
+// RecordDirs returns the worktree and common directories for metadata.
+// Only a caller CLI without a registration may ask Git to discover them.
+func RecordDirs(dir string) (work, common string) {
+	d, ok := dirs(dir)
+	if ok {
+		if d.gitDir == untrustedDir {
+			return "", ""
+		}
+		return d.work, d.common
+	}
+	mu.Lock()
+	caller := callerRepository
+	mu.Unlock()
+	if !caller {
+		return "", ""
+	}
+	out, err := proc.Output(Command(dir, "rev-parse", "--path-format=absolute", "--show-toplevel", "--git-common-dir"))
+	if err != nil {
+		return "", ""
+	}
+	work, common, ok = strings.Cut(strings.TrimSuffix(string(out), "\n"), "\n")
+	if !ok || strings.Contains(common, "\n") || !filepath.IsAbs(work) || !filepath.IsAbs(common) {
+		return "", ""
+	}
+	return work, common
+}
+
 // Dirs is the git directory of the worktree or main checkout dir is in,
 // and the repository's common one, as git would be told them; ok is false
 // when they are not known.
@@ -372,7 +401,17 @@ func dirs(dir string) (gitDirs, bool) {
 			g := filepath.Join(p, ".git")
 			if st, err := os.Lstat(g); err == nil {
 				if st.IsDir() {
-					return gitDirs{g, g, p}, true
+					if mainGitDir(g) {
+						return gitDirs{g, g, p}, true
+					}
+					// Empty placeholders are common in sandboxes. Keep looking
+					// for a parent, but never skip a partial or unreadable repo.
+					if emptyDir(g) {
+						if filepath.Dir(p) == p {
+							break
+						}
+						continue
+					}
 				}
 				// Never let Git follow an unregistered worktree's .git file
 				// (or symlink), including when called from a subdirectory.
@@ -393,11 +432,45 @@ func dirs(dir string) (gitDirs, bool) {
 	return d, true
 }
 
+// mainGitDir recognises the layout of a main checkout without running Git.
+func mainGitDir(g string) bool {
+	head, err := os.Lstat(filepath.Join(g, "HEAD"))
+	if err != nil {
+		return false
+	}
+	if head.Mode()&os.ModeSymlink != 0 {
+		// Git also supports a symbolic HEAD pointing at an unborn branch.
+		target, err := os.Readlink(filepath.Join(g, "HEAD"))
+		if err != nil || !strings.HasPrefix(target, "refs/") {
+			return false
+		}
+	} else if !head.Mode().IsRegular() || head.Size() == 0 {
+		return false
+	}
+	for _, name := range []string{"objects", "refs"} {
+		st, err := os.Stat(filepath.Join(g, name))
+		if err != nil || !st.IsDir() {
+			return false
+		}
+	}
+	return true
+}
+
+func emptyDir(path string) bool {
+	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_DIRECTORY|syscall.O_NOFOLLOW, 0)
+	if err != nil {
+		return false
+	}
+	defer f.Close()
+	_, err = f.Readdirnames(1)
+	return err == io.EOF
+}
+
 // resolve finds the git directories of path, a worktree of the main
 // checkout repo, from repo's side.
 func resolve(repo, path string) (gitDirs, error) {
 	common := filepath.Join(repo, ".git")
-	if st, err := os.Stat(common); err != nil || !st.IsDir() {
+	if st, err := os.Stat(common); err != nil || !st.IsDir() || !mainGitDir(common) {
 		return gitDirs{}, errors.New(repo + " is not a main checkout")
 	}
 	if path == repo || sameDir(path, repo) {

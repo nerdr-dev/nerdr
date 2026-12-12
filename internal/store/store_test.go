@@ -1,6 +1,8 @@
 package store
 
 import (
+	"crypto/sha256"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -32,13 +34,14 @@ func TestDirFollowsTheSetting(t *testing.T) {
 	if got, want := Dir(repo), filepath.Join(repo, ".nerdr"); got != want {
 		t.Errorf("relative: %s, want %s", got, want)
 	}
+	id := fmt.Sprintf("%x", sha256.Sum256([]byte(filepath.Join(repo, ".git"))))
 	SetDataDir("/srv/notes")
-	if got, want := Dir(repo), "/srv/notes/myrepo"; got != want {
-		t.Errorf("absolute: %s, want %s (named after the repository)", got, want)
+	if got, want := Dir(repo), filepath.Join("/srv/notes/repos", id); got != want {
+		t.Errorf("absolute: %s, want %s", got, want)
 	}
 	home, _ := os.UserHomeDir()
 	SetDataDir("~/notes")
-	if got, want := Dir(repo), filepath.Join(home, "notes", "myrepo"); got != want {
+	if got, want := Dir(repo), filepath.Join(home, "notes", "repos", id); got != want {
 		t.Errorf("~: %s, want %s", got, want)
 	}
 }
@@ -113,5 +116,106 @@ func TestReadLinesPassesOverALineTooLong(t *testing.T) {
 	ReadLines(path, func(b []byte) { got = append(got, string(b)) })
 	if len(got) != 2 || got[0] != "first" || got[1] != "last" {
 		t.Errorf("read %d lines, %.20q", len(got), got)
+	}
+}
+
+func TestAbsoluteDataIsolation(t *testing.T) {
+	a, b := gitRepo(t), gitRepo(t)
+	SetDataDir(t.TempDir())
+	defer SetDataDir("")
+	if err := Append(filepath.Join(DataDir, "myrepo", "why.jsonl"), "legacy"); err != nil {
+		t.Fatal(err)
+	}
+	if Dir(a) == "" || Dir(b) == "" || Dir(a) == Dir(b) {
+		t.Fatal("same-name repositories share records")
+	}
+	if err := Append(Path(a, "why.jsonl"), "only a"); err != nil {
+		t.Fatal(err)
+	}
+	ReadLines(Path(b, "why.jsonl"), func([]byte) { t.Error("read records from another repository") })
+	alias := filepath.Join(t.TempDir(), "alias")
+	if err := os.Symlink(a, alias); err != nil {
+		t.Fatal(err)
+	}
+	if Dir(alias) != Dir(a) {
+		t.Fatal("alias has different records")
+	}
+}
+
+func TestDirAfterInitAndNestedInit(t *testing.T) {
+	SetDataDir("./.nerdr")
+	defer SetDataDir("")
+	root := t.TempDir()
+	child := filepath.Join(root, "child")
+	if err := os.Mkdir(child, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if got := Dir(child); got != "" {
+		t.Fatalf("before init: %s", got)
+	}
+	for _, dir := range []string{root, child} {
+		if out, err := exec.Command("git", "init", "-q", dir).CombinedOutput(); err != nil {
+			t.Fatalf("%v: %s", err, out)
+		}
+		if got := Dir(child); got != filepath.Join(dir, ".nerdr") {
+			t.Fatalf("after init %s: %s", dir, got)
+		}
+		if got := CommonDir(child); got != filepath.Join(dir, ".git") {
+			t.Fatalf("wrong common dir %s", got)
+		}
+	}
+}
+
+func TestExcludeLiteralDataDir(t *testing.T) {
+	repo := gitRepo(t)
+	defer SetDataDir("")
+	for _, name := range []string{"./.nerdr", "nested/../[abc]*?", "notes with spaces"} {
+		SetDataDir(name)
+		if err := ExcludeData(repo); err != nil {
+			t.Fatal(err)
+		}
+		file := Path(repo, "why.jsonl")
+		if err := Append(file, "private"); err != nil {
+			t.Fatal(err)
+		}
+		if out, err := exec.Command("git", "-C", repo, "check-ignore", "--", file).CombinedOutput(); err != nil {
+			t.Errorf("%s visible: %v %s", name, err, out)
+		}
+	}
+	if err := exec.Command("git", "-C", repo, "check-ignore", "--", "abc/file").Run(); err == nil {
+		t.Error("pattern hid unrelated file")
+	}
+	for _, name := range []string{".", "../outside", "notes\nmore"} {
+		SetDataDir(name)
+		if ExcludeData(repo) == nil || Dir(repo) != "" {
+			t.Errorf("accepted %q", name)
+		}
+	}
+}
+
+func TestAppendReadableLimits(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "notes")
+	if err := Append(p, strings.Repeat("x", maxLine-3)); err != nil {
+		t.Fatal(err)
+	}
+	if err := Append(p, strings.Repeat("x", maxLine-2)); err == nil {
+		t.Fatal("accepted oversized line")
+	}
+	count := 0
+	ReadLines(p, func([]byte) { count++ })
+	if count != 1 {
+		t.Fatalf("read %d lines", count)
+	}
+	if err := os.Truncate(p, maxRecordsBytes-3); err != nil {
+		t.Fatal(err)
+	}
+	if err := Append(p, ""); err != nil {
+		t.Fatal(err)
+	}
+	if err := Append(p, ""); err == nil {
+		t.Fatal("accepted oversized file")
+	}
+	if st, err := os.Stat(p); err != nil || st.Size() != maxRecordsBytes {
+		t.Fatalf("size changed: %v %v", st, err)
 	}
 }

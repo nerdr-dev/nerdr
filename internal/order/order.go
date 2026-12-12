@@ -212,9 +212,7 @@ func LoadFile(path, branch string) Index { return load(path, branch, time.Time{}
 // long as its branch; once the change is merged, what it is for is in the
 // history, and why.jsonl keeps the reasons that still matter.
 //
-// With the notes of every repository in one folder (an absolute data_dir)
-// it does nothing: two repositories with the same name share a file there,
-// and one's branches are not the other's.
+// Preserve the documented opt-out from pruning for an absolute data_dir.
 func Prune(worktreePath string) (int, error) {
 	if filepath.IsAbs(store.DataDir) {
 		return 0, nil

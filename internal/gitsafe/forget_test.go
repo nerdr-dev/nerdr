@@ -13,9 +13,7 @@ func TestForgetSandboxed(t *testing.T) {
 	root := t.TempDir()
 	repo, other := filepath.Join(root, "repo"), filepath.Join(root, "other")
 	for _, r := range []string{repo, other} {
-		if err := os.MkdirAll(filepath.Join(r, ".git"), 0o700); err != nil {
-			t.Fatal(err)
-		}
+		run(t, root, "init", "-q", r)
 	}
 	link := filepath.Join(root, "link")
 	if err := os.Symlink(repo, link); err != nil {

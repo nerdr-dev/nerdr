@@ -12,9 +12,14 @@ folder. Never rewrite the files — only append. The folder follows
 n="${NERDR_DATA_DIR:-}"
 case "$n" in
   "") d="$(git rev-parse --path-format=absolute --git-common-dir)/nerdr" ;;
-  /*) c="$(git rev-parse --path-format=absolute --git-common-dir)"
-      [ "$(basename "$c")" = .git ] && c="$(dirname "$c")"
-      d="$n/$(basename "$c" .git)" ;;
+  /*) c="$(git rev-parse --path-format=absolute --git-common-dir)" || exit 1
+      c="$(CDPATH= cd -P -- "$c" && pwd -P)" || exit 1
+      if command -v sha256sum >/dev/null; then
+        hash="$(printf %s "$c" | sha256sum)" || exit 1
+      else
+        hash="$(printf %s "$c" | shasum -a 256)" || exit 1
+      fi
+      d="$n/repos/${hash%% *}" ;;
   *)  d="$(git rev-parse --show-toplevel)/$n" ;;
 esac
 mkdir -p "$d"
