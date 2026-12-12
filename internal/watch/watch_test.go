@@ -341,3 +341,23 @@ func TestWatchClosesWhenNewFilesPassKqueueMax(t *testing.T) {
 		t.Fatal("watcher stayed open after files in watched dir passed kqueueMax")
 	}
 }
+
+// Git reports the physical common directory even when a worktree is
+// reached through a symlink, as with /var on macOS.
+func TestFirstNoteThroughWorktreeAlias(t *testing.T) {
+	dir, common := repo(t)
+	alias := filepath.Join(t.TempDir(), "alias")
+	if err := os.Symlink(dir, alias); err != nil {
+		t.Fatal(err)
+	}
+	w, err := New(alias, common)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer w.Close()
+	file := filepath.Join(common, "nerdr", "why.jsonl")
+	write(t, file, "{}\n")
+	changed(t, w, "creating the notes directory")
+	write(t, file, "{}\n{}\n")
+	changed(t, w, "appending a second note")
+}
