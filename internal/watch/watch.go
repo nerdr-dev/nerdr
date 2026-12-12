@@ -94,7 +94,6 @@ func New(path, commonDir string) (*Watcher, error) {
 		worktree: path,
 		gitDirs:  map[string]bool{},
 		dirs:     map[string]int{},
-		notes:    store.Dir(path),
 		done:     make(chan struct{}),
 	}
 	counts, total, err := sourceDirs(ctx, path, ".")
@@ -125,13 +124,25 @@ func New(path, commonDir string) (*Watcher, error) {
 // addGitDirs watches the worktree's own git directory (its index and HEAD),
 // the common directory (the branch refs, and by default the notes folder)
 // and the records' directory when it exists yet.
-// Both are Cleaned, as relevant's directories are, so that a commonDir
-// given with a trailing separator still matches.
 func (w *Watcher) addGitDirs(commonDir string) error {
-	commonDir = filepath.Clean(commonDir)
+	// fsnotify reports the path used to register a watch. Use one spelling
+	// for each Git directory and its not-yet-created notes folder, even
+	// when Git and the worktree use different aliases (e.g. /private/var).
+	physical := func(path string) string {
+		if real, err := filepath.EvalSymlinks(path); err == nil {
+			return real
+		}
+		return filepath.Clean(path)
+	}
+	commonDir = physical(commonDir)
+	if store.DataDir == "" {
+		w.notes = filepath.Join(commonDir, "nerdr")
+	} else {
+		w.notes = store.Dir(w.worktree)
+	}
 	dirs := []string{commonDir}
 	if out, err := proc.Output(gitsafe.Command(w.worktree, "rev-parse", "--absolute-git-dir")); err == nil {
-		if d := filepath.Clean(strings.TrimSpace(string(out))); d != commonDir {
+		if d := physical(strings.TrimSuffix(string(out), "\n")); d != commonDir {
 			dirs = append(dirs, d)
 		}
 	}
