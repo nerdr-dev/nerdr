@@ -60,6 +60,22 @@ func errLink(path string) error {
 	return fmt.Errorf("%s is not a regular file: nerdr does not write through links", path)
 }
 
+// EnsureDir prepares the records directory for watching before the first
+// append. Use the same directory walk as a writer, without creating a file.
+func EnsureDir(worktree string) (string, error) {
+	dir := Dir(worktree)
+	if dir == "" {
+		return "", fmt.Errorf("no data folder for %s", worktree)
+	}
+	path := filepath.Join(dir, "why.jsonl")
+	anchor, rel := anchorOf(path)
+	fd, _, err := openParentDir(anchor, rel, path, true)
+	if err != nil {
+		return "", err
+	}
+	return dir, unix.Close(fd)
+}
+
 // openParentDir walks from anchor to rel's parent folder one component at a
 // time with O_DIRECTORY|O_NOFOLLOW, returning the pinned directory
 // descriptor and rel's base name. Holding the parent descriptor closes the
