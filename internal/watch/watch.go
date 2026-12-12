@@ -96,6 +96,15 @@ func New(path, commonDir string) (*Watcher, error) {
 		dirs:     map[string]int{},
 		done:     make(chan struct{}),
 	}
+	// Create configured folders before registering any watches, so setup
+	// itself cannot look like a change in the worktree.
+	if store.DataDir != "" {
+		w.notes, err = store.EnsureDir(path)
+		if err != nil {
+			w.Close()
+			return nil, err
+		}
+	}
 	counts, total, err := sourceDirs(ctx, path, ".")
 	if err == nil && overKqueue(total) {
 		err = fmt.Errorf("%d files and folders are too many to watch with kqueue", total)
@@ -135,16 +144,9 @@ func (w *Watcher) addGitDirs(commonDir string) error {
 		return filepath.Clean(path)
 	}
 	commonDir = physical(commonDir)
-	if store.DataDir == "" {
+	configured := w.notes != ""
+	if !configured {
 		w.notes = filepath.Join(commonDir, "nerdr")
-	} else {
-		// The parent of a configured folder may be outside the worktree
-		// or ignored by Git. Watch the folder itself from the first note.
-		var err error
-		w.notes, err = store.EnsureDir(w.worktree)
-		if err != nil {
-			return err
-		}
 	}
 	dirs := []string{commonDir}
 	if out, err := proc.Output(gitsafe.Command(w.worktree, "rev-parse", "--absolute-git-dir")); err == nil {
@@ -158,10 +160,12 @@ func (w *Watcher) addGitDirs(commonDir string) error {
 			return err
 		}
 	}
-	if _, err := os.Stat(w.notes); err == nil {
-		return w.fs.Add(w.notes)
+	if !configured {
+		if _, err := os.Stat(w.notes); os.IsNotExist(err) {
+			return nil
+		}
 	}
-	return nil
+	return w.fs.Add(w.notes)
 }
 
 // Wait blocks until a change is reported, and returns false instead once
@@ -234,6 +238,12 @@ func (w *Watcher) relevant(ev fsnotify.Event) bool {
 	}
 	dir, name := filepath.Split(ev.Name)
 	dir = filepath.Clean(dir)
+	// A configured folder may have no watched parent to tell us when it
+	// comes back. End the watch so the review panel resumes polling.
+	if ev.Name == w.notes && (ev.Has(fsnotify.Remove) || ev.Has(fsnotify.Rename)) {
+		w.Close()
+		return false
+	}
 	if ev.Name == w.notes && ev.Has(fsnotify.Create) {
 		// The notes folder, made by the first note: in the git directory,
 		// or in the worktree where git ignores it (see store.ExcludeData).

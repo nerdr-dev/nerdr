@@ -297,6 +297,12 @@ func sandboxedDirOf(r workspace.Repo, dir string) bool {
 		gitsafe.Belongs(r.Path, filepath.Join(dir, r.Name))
 }
 
+// A closed tab may leave only its directory. Match both linked worktrees
+// known to Git and ordinary subdirectories discovered by Sandboxed.
+func sandboxHistoryOf(repo, dir string) bool {
+	return SamePath(dir, repo) || gitsafe.SandboxDirOf(repo, dir) || gitsafe.Belongs(repo, dir)
+}
+
 // ForgetSandboxed drops the sandbox history of the main checkout repo, as
 // the user asked: nerdr fetches, pushes and runs hooks and setup there
 // again as in a repository no sandboxed agent has worked in. The tabs with
@@ -307,7 +313,11 @@ func (m *Core) ForgetSandboxed(repo string) (why string) {
 	var tabs []*Tab
 	for _, t := range m.Tabs {
 		o := t.Owner()
-		if slices.Contains(tabs, o) || !slices.ContainsFunc(o.Worktrees, func(w workspace.Worktree) bool { return SamePath(w.Repo, repo) }) {
+		if slices.Contains(tabs, o) {
+			continue
+		}
+		hasRepo := slices.ContainsFunc(o.Worktrees, func(w workspace.Worktree) bool { return SamePath(w.Repo, repo) })
+		if !hasRepo && !gitsafe.SandboxDirOf(repo, o.Dir) {
 			continue
 		}
 		for _, a := range o.AgentsIn() {
@@ -315,7 +325,9 @@ func (m *Core) ForgetSandboxed(repo string) (why string) {
 				return fmt.Sprintf("%s runs in a sandbox in tab %s now: close or restart it outside the sandbox first", a.Agent, o.Name)
 			}
 		}
-		tabs = append(tabs, o)
+		if hasRepo || len(o.Worktrees) == 0 {
+			tabs = append(tabs, o)
+		}
 	}
 	for _, o := range tabs {
 		o.Sandboxed = false
@@ -328,7 +340,7 @@ func (m *Core) ForgetSandboxed(repo string) (why string) {
 		}
 	}
 	for dir := range m.SandboxedDirs {
-		if SamePath(dir, repo) || gitsafe.Belongs(repo, dir) {
+		if sandboxHistoryOf(repo, dir) {
 			delete(m.SandboxedDirs, dir)
 		}
 	}
@@ -349,7 +361,10 @@ func (m *Core) ForgetSandboxed(repo string) (why string) {
 // there was any to drop.
 func ForgetSandboxedIn(sess *state.Session, repo string) bool {
 	of := func(t state.Tab) bool {
-		return repo == "" || slices.ContainsFunc(t.Worktrees, func(w workspace.Worktree) bool { return SamePath(w.Repo, repo) })
+		if repo == "" || len(t.Worktrees) == 0 {
+			return repo == "" || gitsafe.SandboxDirOf(repo, t.Dir)
+		}
+		return slices.ContainsFunc(t.Worktrees, func(w workspace.Worktree) bool { return SamePath(w.Repo, repo) })
 	}
 	found := false
 	for i := range sess.Tabs {
@@ -357,7 +372,7 @@ func ForgetSandboxedIn(sess *state.Session, repo string) bool {
 		if !of(*t) {
 			continue
 		}
-		found = found || t.Sandboxed
+		found = found || t.Sandboxed || sess.SandboxedDirs[t.Dir]
 		t.Sandboxed = false
 		for j := range t.Agents {
 			found = found || t.Agents[j].Sandboxed
@@ -365,11 +380,12 @@ func ForgetSandboxedIn(sess *state.Session, repo string) bool {
 		}
 		delete(sess.SandboxedDirs, t.Dir)
 		for _, w := range t.Worktrees {
+			found = found || sess.SandboxedDirs[w.Path]
 			delete(sess.SandboxedDirs, w.Path)
 		}
 	}
 	for dir := range sess.SandboxedDirs {
-		if repo == "" || SamePath(dir, repo) || gitsafe.Belongs(repo, dir) {
+		if repo == "" || sandboxHistoryOf(repo, dir) {
 			delete(sess.SandboxedDirs, dir)
 			found = true
 		}

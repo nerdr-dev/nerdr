@@ -143,6 +143,17 @@ func SandboxSource(dir string) (repo, from string, ok bool) {
 	return repo, from, true
 }
 
+// SandboxDirOf matches a recorded directory against the repository whose
+// history is being cleared, using the same discovery as Sandboxed.
+func SandboxDirOf(repo, path string) bool {
+	if path == "" || repo == "" {
+		return false
+	}
+	common := filepath.Join(clean(repo), ".git")
+	c, _ := commonOf(path)
+	return c != "" && (c == common || sameDir(c, common))
+}
+
 // ForgetSandboxed drops the sandbox history of the main checkout repo: the
 // user has said they trust what is in the repository now. Host Git runs
 // there again as in one no sandboxed agent has worked in, until one does.
@@ -160,7 +171,7 @@ func ForgetSandboxed(repo string) {
 	// commonOf takes mu, which is never taken with wcMu held.
 	var gone []string
 	for _, p := range paths {
-		if c, _ := commonOf(p); c != "" && (c == common || sameDir(c, common)) {
+		if SandboxDirOf(repo, p) {
 			gone = append(gone, p)
 		}
 	}
