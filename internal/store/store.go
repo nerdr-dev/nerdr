@@ -25,6 +25,7 @@ package store
 import (
 	"bufio"
 	"bytes"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -35,7 +36,6 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
-	"sync"
 	"syscall"
 	"time"
 
@@ -45,25 +45,11 @@ import (
 	"github.com/nerdr-dev/nerdr/internal/safefile"
 )
 
-// commonDirs caches each worktree's git common directory. The files are
-// read on every refresh tick, and which repository a worktree belongs to
-// does not change while it exists.
-var commonDirs sync.Map
-
-// CommonDir is the git common directory for the worktree at path, or ""
-// when path is not inside a git repository.
+// CommonDir resolves the repository on each lookup. A worktree path can be
+// reused, and even a failed lookup may succeed on the next refresh.
 func CommonDir(path string) string {
-	if v, ok := commonDirs.Load(path); ok {
-		return v.(string)
-	}
-	out, err := proc.Output(gitsafe.Command(path, "rev-parse",
-		"--path-format=absolute", "--git-common-dir"))
-	dir := ""
-	if err == nil {
-		dir = strings.TrimSpace(string(out))
-	}
-	commonDirs.Store(path, dir)
-	return dir
+	_, common := gitsafe.RecordDirs(path)
+	return common
 }
 
 // DataDir is the data_dir setting, set once at start: "" for the git
@@ -87,22 +73,14 @@ func SetDataDir(setting string) {
 	DataDir = setting
 }
 
-// roots caches each worktree path's top-level directory, as CommonDir does.
-var roots sync.Map
-
-func rootOf(path string) string {
-	if v, ok := roots.Load(path); ok {
-		return v.(string)
-	}
-	dir, _ := git(path, "rev-parse", "--show-toplevel")
-	roots.Store(path, dir)
-	return dir
+func validRelativeDir(dir string) bool {
+	return filepath.IsLocal(dir) && filepath.Clean(dir) != "." && !strings.ContainsAny(dir, "\r\n\x00")
 }
 
 // Dir is the folder the records for the worktree at path are kept in, or
 // "" when path is not inside a git repository.
 func Dir(worktreePath string) string {
-	common := CommonDir(worktreePath)
+	root, common := gitsafe.RecordDirs(worktreePath)
 	if common == "" {
 		return ""
 	}
@@ -113,11 +91,18 @@ func Dir(worktreePath string) string {
 	case DataDir == "":
 		dir, anchor = filepath.Join(common, "nerdr"), common
 	case filepath.IsAbs(DataDir):
-		// One folder per repository, named after its main checkout, so an
-		// agent that cannot run nerdr can still work out where it is.
-		dir, anchor = filepath.Join(DataDir, RepoName(common)), DataDir
+		// Old basename-only folders may hold several repositories' records.
+		// Never assign their contents to a repository automatically.
+		canonical, err := filepath.EvalSymlinks(common)
+		if err != nil {
+			return ""
+		}
+		id := sha256.Sum256([]byte(canonical))
+		dir, anchor = filepath.Join(DataDir, "repos", fmt.Sprintf("%x", id)), DataDir
 	default:
-		root := rootOf(worktreePath)
+		if !validRelativeDir(DataDir) {
+			return ""
+		}
 		if root == "" {
 			return ""
 		}
@@ -125,15 +110,6 @@ func Dir(worktreePath string) string {
 	}
 	remember(dir, anchor)
 	return dir
-}
-
-// RepoName is the name of the main checkout of the repository whose git
-// common directory is common.
-func RepoName(common string) string {
-	if filepath.Base(common) == ".git" {
-		return filepath.Base(filepath.Dir(common))
-	}
-	return strings.TrimSuffix(filepath.Base(common), ".git")
 }
 
 // Path is where the file called name ("why.jsonl") is kept for the
@@ -154,7 +130,7 @@ func Path(worktreePath, name string) string {
 func Exclude(worktreePath, pattern string) error {
 	common := CommonDir(worktreePath)
 	if common == "" {
-		return nil
+		return fmt.Errorf("cannot locate Git directory for %s", worktreePath)
 	}
 	// An agent in a sandbox may write the git directory: info, or
 	// info/exclude, may be a symbolic link (to .git/config, or out of the
@@ -205,7 +181,12 @@ func ExcludeData(worktreePath string) error {
 	if DataDir == "" || filepath.IsAbs(DataDir) {
 		return nil
 	}
-	return Exclude(worktreePath, "/"+strings.Trim(filepath.ToSlash(DataDir), "/")+"/")
+	if !validRelativeDir(DataDir) {
+		return fmt.Errorf("invalid relative data_dir %q", DataDir)
+	}
+	// Git interprets info/exclude as patterns. Match the literal folder.
+	escape := strings.NewReplacer("\\", "\\\\", "*", "\\*", "?", "\\?", "[", "\\[")
+	return Exclude(worktreePath, "/"+escape.Replace(filepath.ToSlash(filepath.Clean(DataDir)))+"/")
 }
 
 // Root is the worktree root containing dir.
@@ -316,11 +297,21 @@ func Append(path string, v any) error {
 		return err
 	}
 
+	if buf.Len() > maxLine {
+		return fmt.Errorf("record for %s exceeds %d bytes", path, maxLine)
+	}
 	f, err := lock(path, os.O_WRONLY|os.O_APPEND|os.O_CREATE)
 	if err != nil {
 		return err
 	}
 	defer unlock(f)
+	st, err := f.Stat()
+	if err != nil {
+		return err
+	}
+	if st.Size() > maxRecordsBytes-int64(buf.Len()) {
+		return fmt.Errorf("archive %s before appending: file would exceed %d bytes", path, maxRecordsBytes)
+	}
 	_, err = f.Write(buf.Bytes())
 	return err
 }

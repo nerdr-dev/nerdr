@@ -95,9 +95,32 @@ explanations (`why.jsonl`, `order.jsonl`), code reviews (`reviews.jsonl`,
 |---|---|
 | Empty (default) | `.git/nerdr/` in the repository's Git folder: shared across worktrees, outside version control, kept when a worktree is deleted. |
 | A relative path, such as `.nerdr` | Inside each worktree, kept out of git through `.git/info/exclude`. For sandboxes that only reach the worktree. Deleted with the worktree. |
-| An absolute path, such as `~/nerdr-data` | One folder, with a subfolder per repository named after its main checkout. |
+| An absolute path, such as `~/nerdr-data` | One folder per repository under `repos/`, shared by its worktrees. |
+
+A relative `data_dir` must name a folder inside the worktree. If you used
+a path such as `../notes`, switch to an absolute path and follow the
+instructions below to move existing records into the new folder.
+
+For an absolute `data_dir`, the folder name under `repos/` is the lowercase
+SHA-256 digest of the canonical absolute Git common directory path, without
+a final newline. Moving the main checkout changes this name. To find the
+name on Linux, run this in the checkout.
+
+```sh
+common=$(git rev-parse --path-format=absolute --git-common-dir) &&
+  printf '%s' "$(realpath "$common")" | sha256sum
+```
+
+Earlier versions used the checkout name alone. Two repositories named
+`app` could share the same files. nerdr leaves those folders untouched.
+To recover older notes, stop nerdr, back up both folders and copy only
+records you can attribute to this repository into the matching files in
+the new folder. Keep existing records after the older ones.
 
 The `.jsonl` files hold one JSON object per line, appended under a lock.
+nerdr rejects writes over 4 MiB per encoded line (including the newline)
+or 64 MiB per file. If a file fills up, stop writers and move it to an
+archive outside the worktree. New entries start a fresh file.
 At start, nerdr removes reading orders for deleted branches and reused
 branch names, except with an absolute `data_dir`. Why notes are kept.
 

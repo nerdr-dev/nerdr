@@ -397,7 +397,9 @@ func (m *Core) SetSession(t *Tab, id string) {
 	t.SessionID = id
 	m.SaveSession()
 	if t.ReviewOf != nil && id != "" {
-		_ = codereview.SaveSession(t.Dir, string(t.Agent), id)
+		if err := codereview.SaveSession(t.Dir, string(t.Agent), id); err != nil {
+			m.Toast("could not save review session: " + err.Error())
+		}
 	}
 }
 

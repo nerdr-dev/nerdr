@@ -358,6 +358,9 @@ func TestCallerRepositoryDiscoveryIsExplicit(t *testing.T) {
 	if err != nil || !sameDir(strings.TrimSpace(string(out)), wt) {
 		t.Fatalf("caller cannot discover its worktree: %s: %v", out, err)
 	}
+	if work, common := RecordDirs(wt); !sameDir(work, wt) || !sameDir(common, filepath.Join(repo, ".git")) {
+		t.Fatalf("caller metadata directories: %q %q", work, common)
+	}
 	// Explicit registrations still take precedence over a replaced .git file.
 	Trust(repo, wt)
 	if err := os.WriteFile(filepath.Join(wt, ".git"), []byte("gitdir: /nonexistent\n"), 0600); err != nil {
@@ -365,5 +368,91 @@ func TestCallerRepositoryDiscoveryIsExplicit(t *testing.T) {
 	}
 	if _, err := Command(wt, "rev-parse", "--show-toplevel").Output(); err != nil {
 		t.Fatalf("caller mode bypassed registered directories: %v", err)
+	}
+}
+
+func TestEmptyGitDirectory(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.Mkdir(filepath.Join(dir, ".git"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if _, common, ok := Dirs(dir); ok {
+		t.Fatalf("empty .git accepted: %s", common)
+	}
+	if err := os.WriteFile(filepath.Join(dir, ".git", "HEAD"), []byte("ref: refs/heads/main\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if d, ok := dirs(dir); !ok || d.gitDir != untrustedDir {
+		t.Fatal("partial repository not refused")
+	}
+}
+
+func TestSandboxedSubdirectory(t *testing.T) {
+	for _, placeholder := range []bool{false, true} {
+		repo := t.TempDir()
+		run(t, repo, "init", "-q")
+		sub := filepath.Join(repo, "sub")
+		if err := os.Mkdir(sub, 0700); err != nil {
+			t.Fatal(err)
+		}
+		if placeholder {
+			if err := os.Mkdir(filepath.Join(sub, ".git"), 0700); err != nil {
+				t.Fatal(err)
+			}
+		}
+		Sandboxed(sub)
+		if got, _, ok := SandboxSource(sub); !ok || !sameDir(repo, got) || !RepoSandboxed(repo) {
+			t.Fatalf("placeholder %v: sandbox history for %q, want %q", placeholder, got, repo)
+		}
+	}
+}
+
+func TestRecordDirsBelowEmptyGit(t *testing.T) {
+	repo := t.TempDir()
+	run(t, repo, "init", "-q")
+	sub := filepath.Join(repo, "sub")
+	if err := os.MkdirAll(filepath.Join(sub, ".git"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	work, common := RecordDirs(sub)
+	if !sameDir(work, repo) || !sameDir(common, filepath.Join(repo, ".git")) {
+		t.Fatalf("host: %q %q", work, common)
+	}
+	UseCallerRepository()
+	t.Cleanup(func() { mu.Lock(); callerRepository = false; mu.Unlock() })
+	w, c := RecordDirs(sub)
+	if !sameDir(work, w) || !sameDir(common, c) {
+		t.Fatalf("caller: %q %q", w, c)
+	}
+}
+
+func TestGitLayoutSymlinks(t *testing.T) {
+	for _, name := range []string{".git", ".git/objects", ".git/refs", ".git/HEAD"} {
+		t.Run(name, func(t *testing.T) {
+			repo := t.TempDir()
+			run(t, repo, "init", "-q")
+			src, target := filepath.Join(repo, name), filepath.Join(t.TempDir(), "linked")
+			if err := os.Rename(src, target); err != nil {
+				t.Fatal(err)
+			}
+			if name == ".git/HEAD" {
+				target = "refs/heads/unborn"
+			}
+			if err := os.Symlink(target, src); err != nil {
+				t.Fatal(err)
+			}
+			check := func() {
+				if out, err := Command(repo, "status", "--porcelain").CombinedOutput(); err != nil {
+					t.Fatalf("%v: %s", err, out)
+				}
+			}
+			if name != ".git" {
+				check()
+			} else if _, _, ok := Dirs(repo); ok {
+				t.Fatal("unregistered .git link accepted")
+			}
+			Trust(repo, repo)
+			check()
+		})
 	}
 }

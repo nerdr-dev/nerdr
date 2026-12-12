@@ -318,12 +318,12 @@ func repoSandboxed(common string) bool {
 	return false
 }
 
-// commonOf is the common git directory of the repository path is a
-// worktree or main checkout of, as nerdr was told it (Trust) or, for a
-// main checkout it was not told of, its .git folder; "" when neither.
+// commonOf retains a registered repository even after its worktree is
+// gone. Otherwise use the same ancestor lookup as host Git, including
+// when the agent ran below an empty .git placeholder.
 func commonOf(path string) string {
 	mu.Lock()
-	for p := path; ; p = filepath.Dir(p) {
+	for p := clean(path); ; p = filepath.Dir(p) {
 		if r, ok := trusted[p]; ok {
 			mu.Unlock()
 			return filepath.Join(r, ".git")
@@ -333,10 +333,8 @@ func commonOf(path string) string {
 		}
 	}
 	mu.Unlock()
-	if st, err := os.Lstat(filepath.Join(path, ".git")); err == nil && st.IsDir() {
-		return filepath.Join(path, ".git")
-	}
-	return ""
+	_, common, _ := Dirs(path)
+	return common
 }
 
 // extensionOn reports whether common's config file turns

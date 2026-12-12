@@ -89,25 +89,25 @@ func (m *Core) projectSkillsOf(t *Tab) projectSkills {
 
 // install does what InstallProjectSkills says, and returns what went
 // wrong, for the user to be told.
-func (p projectSkills) install() []string {
+func (p projectSkills) install() (failed []string) {
 	for _, path := range p.paths {
-		_ = store.ExcludeData(path)
+		if err := store.ExcludeData(path); err != nil {
+			failed = append(failed, "exclude data: "+err.Error())
+		}
 	}
 	if p.copilot {
-		var failed []string
 		if _, err := hooks.InstallCopilotPluginProject(p.dir); err != nil {
 			failed = append(failed, "copilot plugin: "+err.Error())
 		}
-		p.exclude([]string{hooks.CopilotPluginExclude})
+		failed = append(failed, p.exclude([]string{hooks.CopilotPluginExclude})...)
 		return failed
 	}
 	if !p.worktree {
-		return nil
+		return failed
 	}
 	if _, err := skills.SyncProject(skills.ProjectDir(p.dir, p.agent), p.enabled.SkillEnabled); err != nil {
-		return []string{"skills: " + err.Error()}
+		return append(failed, "skills: "+err.Error())
 	}
-	var failed []string
 	excludes := skills.ExcludePatterns()
 	if p.agent == agents.OpenCode {
 		if _, err := hooks.InstallOpenCodePluginProject(p.dir); err != nil {
@@ -144,21 +144,25 @@ func (p projectSkills) install() []string {
 			}
 		}
 	}
-	p.exclude(excludes)
-	return failed
+	return append(failed, p.exclude(excludes)...)
 }
 
 // exclude keeps the paths excludes, from the worktree root, out of git,
 // in the worktree the agent starts in.
-func (p projectSkills) exclude(excludes []string) {
+func (p projectSkills) exclude(excludes []string) []string {
+	var failed []string
 	for _, path := range p.paths {
 		if filepath.Clean(path) != filepath.Clean(p.dir) {
 			continue // a tab over several repositories starts above them
 		}
 		for _, x := range excludes {
-			_ = store.Exclude(path, x)
+			if err := store.Exclude(path, x); err != nil {
+				failed = append(failed, "exclude "+x+": "+err.Error())
+				break
+			}
 		}
 	}
+	return failed
 }
 
 // CodexConfig is where codex keeps the trust it gives hooks.

@@ -392,7 +392,7 @@ func joinInts(v []int) string {
 // Prune drops the walkthroughs no branch will show again: those of
 // branches that are gone, those written before the branch now holding
 // their name, and on each branch every one but the last. It does what
-// order.Prune does, and leaves an absolute data_dir alone for its reason.
+// order.Prune does, including its exception for an absolute data_dir.
 func Prune(worktreePath string) (int, error) {
 	if filepath.IsAbs(store.DataDir) {
 		return 0, nil
