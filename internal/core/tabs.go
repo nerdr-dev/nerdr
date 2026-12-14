@@ -357,6 +357,7 @@ func (m *Core) FirstAsArgs(t *Tab) ([]string, state.Message) {
 	if args == nil {
 		return nil, state.Message{}
 	}
+	t.Begun = false // on this one
 	t.DropMessage(0)
 	m.SetGoal(t, msg.Text)
 	m.SetLast(t, msg.Text)
@@ -824,10 +825,10 @@ type Tab struct {
 	AutoSentAt time.Time
 
 	// SpinoffBusy says what is being made for the part of Spinoff asked
-	// about, while it is; see spinoff.go. spinoffSince is when
-	// SpinoffReport began to wait for the tabs made.
+	// about, while it is; see spinoff.go. SpinoffMakes is set while that is
+	// its tab being made on this machine, not behind the dialog.
 	SpinoffBusy  string
-	SpinoffSince time.Time
+	SpinoffMakes bool
 	// SpinoffFailed is why the tab for the part asked about was not made
 	// the last time it was tried, until it is tried again or gone through.
 	SpinoffFailed *SpinoffFailure
@@ -835,12 +836,10 @@ type Tab struct {
 	// for, while it holds it, until SpinoffHeldUntil; see spinoffhold.go.
 	SpinoffHold      string
 	SpinoffHeldUntil time.Time
-	// SpinoffWait is the tab the user said to make for the part asked
-	// about before its agent sent the part's prompt: made as soon as the
-	// prompt comes, whichever tab the user is in then. It is not kept
-	// with the session: after a restart the part is asked about again.
-	// See SpinoffCreate.Wait.
-	SpinoffWait *SpinoffCreate
+	// SpinoffFailedLater is SpinoffFailed of the parts whose tabs were made
+	// behind the dialog (SpinoffCreate.Behind), until each is asked about
+	// again.
+	SpinoffFailedLater []SpinoffFailure
 
 	// Preparing is the nerdr skill the agent took up at PreparingAt, for
 	// what it is about to send nerdr (hooks.PrepSpinoff, PrepReview): the

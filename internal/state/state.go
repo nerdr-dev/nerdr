@@ -89,6 +89,9 @@ type Tab struct {
 	// through them all, kept until the agents of the tabs made have taken
 	// their prompts up, when the agent that sent them is told.
 	SpinoffReport []spinoff.Outcome `json:"spinoff_report,omitempty"`
+	// SpinoffAwaits is set on a tab made for a part whose prompt the agent
+	// that split it off has not sent yet, until it does.
+	SpinoffAwaits *spinoff.Awaited `json:"spinoff_awaits,omitempty"`
 	// Reviewed is the worktree as its last code review saw it, so the same
 	// work is not reviewed again; ReviewBrief how that review ended, for
 	// the panel above the agent.
@@ -187,6 +190,10 @@ type Message struct {
 	// Sandboxed is set on a message an agent in a sandbox wrote. An agent
 	// started outside one does not have it typed in: it waits for the user.
 	Sandboxed bool `json:"sandboxed,omitempty"`
+	// Part is, on the prompt of a part split off that came after the part's
+	// tab was made, the part's id: until it is taken up, the tab's agent
+	// has not started on the part, whatever else it does.
+	Part string `json:"part,omitempty"`
 	// Gone is the number of the agent it was for, on one of a tab's
 	// Inactive: that agent's pane was closed before it was sent.
 	Gone int `json:"gone,omitempty"`

@@ -73,6 +73,28 @@ func TestSpinoffSentAgainWhileMade(t *testing.T) {
 	}
 }
 
+// Nor is one being made behind the dialog, while another is asked about:
+// that one stays as the user has it.
+func TestSpinoffSentAgainWhileMadeBehind(t *testing.T) {
+	m, tb, d := spinoffWaitSetup(t)
+	c := &m.home().Core
+	askCore(c, planOf(tb, "fix-b"))
+	mk := makeLater(c, tb, "fix-a")
+	d.key(m, keyMsg("2"))
+	askCore(c, planOf(tb, "fix-a", "fix-c"))
+	p := tb.Spinoff
+	if len(p.Next) != 3 || p.Asking() != 2 || p.Next[0].Branch != "fix-b" || p.Next[1].Branch != "fix-c" || d.branch.Value() != "fix-b2" {
+		t.Fatalf("waiting: %+v, typed %q", p, d.branch.Value())
+	}
+	if len(tb.Messages) != 1 || !strings.Contains(tb.Messages[0].Text, "fix-a is being made already") {
+		t.Fatalf("the agent is told: %+v", tb.Messages)
+	}
+	runNow(m, mk)
+	if tabNamed(m, "fix-a") == nil || len(tb.Spinoff.Next) != 2 {
+		t.Fatalf("not made: %+v", tb.Spinoff)
+	}
+}
+
 // A part skipped after the tab limit stopped it is told of as such, and
 // the part after it, skipped with it, is not.
 func TestSpinoffSkippedAtTheLimit(t *testing.T) {

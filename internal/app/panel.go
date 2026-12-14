@@ -109,6 +109,13 @@ func (m *Model) taskRows(t *core.Tab, w, h int) []core.PanelRow {
 		rows = append(rows, core.PanelRow{Label: "swap:", Text: ansi.Truncate("waiting for "+string(t.Agent)+"'s handoff to "+string(w.To)+" · "+
 			m.pk("a s")+" switches now or cancels", textW, "…"), Dim: true})
 	}
+	if w := t.SpinoffAwaits; w != nil {
+		text := "the agent in " + w.From.Name + " is writing this agent's prompt · it goes in by itself"
+		if !m.hasAgent(t, w.Part.From) {
+			text = "the prompt for this agent never came, and the agent that was to write it is gone: tell it yourself what to do"
+		}
+		rows = append(rows, core.PanelRow{Label: "spin:", Text: ansi.Truncate(text, textW, "…"), Dim: true})
+	}
 	if prep := preparing(t); prep == hooks.PrepSpinoff {
 		rows = append(rows, core.PanelRow{Label: "spin:", Text: ansi.Truncate("the agent is writing up the parts to split off · "+
 			"the dialog opens as soon as they come", textW, "…"), Dim: true})
@@ -137,6 +144,19 @@ func (m *Model) taskRows(t *core.Tab, w, h int) []core.PanelRow {
 		return nil
 	}
 	return append(rows[:min(len(rows), room)], core.PanelRow{Rule: true})
+}
+
+// hasAgent reports whether the agent with the given id is in a tab of t's
+// machine.
+func (m *Model) hasAgent(t *core.Tab, id string) bool {
+	for _, x := range m.machineOf(t).Core.Tabs {
+		for _, a := range append([]*core.Tab{x}, x.ExtraAgents()...) {
+			if a.ID == id {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // prepareFor is how long an agent is said to be preparing what it is to

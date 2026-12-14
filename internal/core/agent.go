@@ -99,8 +99,12 @@ type Agent struct {
 	Worked bool
 	// Begun is set once the agent has been seen taking up something it
 	// was given, working on it, asking about it or answering it, since it
-	// was started.
+	// was started, or since nerdr last typed it a message.
 	Begun bool
+	// PartPutAt is when the user had the prompt of a part split off put in
+	// the agent's input (PutIn), until something is seen sent from there:
+	// meanwhile what it works on is not the part.
+	PartPutAt time.Time
 	// Reading is the last reading of the agent's screen, kept while the
 	// screen is the same; see ReadScreen.
 	Reading ScreenReading `json:"-"`

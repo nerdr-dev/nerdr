@@ -74,10 +74,18 @@ func (m *Core) apiSpinoff(t *Tab) *APISpinoff {
 		return nil
 	}
 	s := &APISpinoff{Parts: []APISpinoffPart{}, Done: len(p.Done), Busy: t.SpinoffBusy}
+	next := p.Next
+	if p.Asks() {
+		// Those being made behind nerdr's dialog are gone through, unless
+		// their tab cannot be made.
+		next, s.Done = next[:p.Asking()], s.Done+len(p.Making)
+	} else {
+		s.Busy = "making " + p.Making[0].Name + "…"
+	}
 	if f := t.SpinoffFailed; f != nil {
 		s.Failed = &APISpinoffFailed{Branch: f.Branch, Err: f.Err}
 	}
-	for _, pt := range p.Next {
+	for _, pt := range next {
 		j := APISpinoffPart{ID: pt.ID, Branch: pt.Branch, Summary: pt.Summary, Commits: pt.Commits, Repos: pt.Repos,
 			InRepos: pt.InRepos, Sandboxed: pt.Sandboxed, PromptReady: pt.Prompt != "", Kinds: []string{},
 			Kind: string(m.SpinoffKind(t, pt))}
@@ -118,6 +126,8 @@ func (m *Core) apiSpinoffFirst(id, part string) (*Tab, spinoff.Part, error) {
 	switch {
 	case part == "":
 		return nil, pt, errors.New("name the part, by its id: the first is " + pt.ID)
+	case p.IsMaking(part):
+		return nil, pt, errors.New("the part's tab is being made")
 	case pt.ID != part && slices.ContainsFunc(p.Next, func(x spinoff.Part) bool { return x.ID == part }):
 		return nil, pt, fmt.Errorf("part %s is not the first: the parts are gone through in order, and %s (%s) is first", part, pt.ID, pt.Branch)
 	case pt.ID != part:

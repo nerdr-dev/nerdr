@@ -273,7 +273,7 @@ func TestClassifyFollowsAHook(t *testing.T) {
 // user then, whatever the agent does.
 func TestClassifyWaitingOnSpinoffIsBlocked(t *testing.T) {
 	a := silent(t)
-	a.Spinoff = &spinoff.Pending{}
+	a.Spinoff = &spinoff.Pending{Next: []spinoff.Part{{ID: "p1"}}}
 	if a.Classify(false, time.Now()); a.Light != StBlocked {
 		t.Fatalf("%s", a.Light.Label())
 	}

@@ -2,6 +2,7 @@ package core
 
 import (
 	"strings"
+	"time"
 
 	"github.com/nerdr-dev/nerdr/internal/state"
 )
@@ -135,6 +136,9 @@ func (q PutIn) Do(m *Core) Cmd {
 	if list == nil || q.M.Inactive || !m.TypeIn(a, (*list)[i].Text) {
 		return nil
 	}
+	if a.Messages[i].Part != "" {
+		a.Begun, a.PartPutAt = false, time.Now()
+	}
 	a.DropMessage(i)
 	m.SaveSession()
 	return m.Tell(TypedInMsg{A: q.M.A})
@@ -187,7 +191,7 @@ type EditMessage struct {
 func (q EditMessage) Do(m *Core) Cmd {
 	if _, list, i := q.M.find(m); list != nil {
 		if !q.M.Inactive && len(q.To) == 1 && q.To[0] == q.M.A {
-			(*list)[i] = state.Message{Text: strings.TrimSpace(q.Text), Auto: q.Auto}
+			(*list)[i] = state.Message{Text: strings.TrimSpace(q.Text), Auto: q.Auto, Part: (*list)[i].Part}
 			m.SaveSession()
 			return nil
 		}

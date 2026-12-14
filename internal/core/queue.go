@@ -114,6 +114,7 @@ func (a *Agent) TypeMessage(msg string, now time.Time) Cmd {
 	a.Pane.Input(Paste(msg))
 	a.AwaitWork, a.SentAt, a.EnterAt = true, now, time.Time{}
 	a.EnterAgain, a.Unsent = 0, false
+	a.Begun = false // on this one
 	a.SentCommand = strings.HasPrefix(msg, "/") || strings.HasPrefix(msg, "!")
 	return After(EnterAfter, SendEnter{ID: a.ID, Gen: a.Gen})
 }

@@ -81,9 +81,11 @@ parser fix"*. The `nerdr-spinoff` skill has it commit each part separately
 and ask nerdr for a tab for each. The tab turns red, and a dialog shows
 each part with a summary and a branch name you can edit. The agent sends
 the parts first and writes the prompts for the new agents while you go
-through them: if you press `enter` before a part's prompt has come, the
-dialog says it waits, and makes the tab as soon as it does. While the
-agent writes the parts up, the panel above it says so.
+through them. `enter` starts making the tab and goes straight on to the
+next part; each new agent is given its prompt as soon as it is written,
+and the panel above it says so until then. A tab that could not be made,
+its branch name taken, say, is asked about again after the others. While
+the agent writes the parts up, the panel above it says so.
 
 - If the agent supplied commits, choose whether to cherry-pick them onto
   a fresh branch from main, or let the new agent do the task from its
@@ -97,7 +99,8 @@ agent writes the parts up, the panel above it says so.
   repository: there, the new agent writes the change from its prompt.
 - With [several machines](../remote/#splitting-work-onto-another-machine)
   in nerdr, `ctrl+t` makes the tab on the next one instead of the tab's
-  own. The dialog's *Machine* line says which.
+  own. The dialog's *Machine* line says which. There, the tab is made once
+  its prompt has come, and the next part is asked about after that.
 - `ctrl+o` shows the new agent's prompt, `enter` creates the tab,
   `ctrl+x` skips this part and `esc` skips the rest.
 

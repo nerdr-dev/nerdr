@@ -54,75 +54,171 @@ func tabNamed(m *Model, name string) *core.Tab {
 	return m.home().Core.Tabs[i]
 }
 
-// Enter before the agent sent the part's prompt has core wait for it: the
-// user goes to another tab, the dialog closing, and the tab is made all
-// the same as the prompt comes, as they said.
-func TestSpinoffWaitOutlivesTheDialog(t *testing.T) {
-	m, tb, d := spinoffWaitSetup(t)
-	d.key(m, keyMsg("2"))
-	d.key(m, keyMsg("enter"))
-	if w := tb.SpinoffWait; w == nil || w.Name != "fix-a2" || !d.isWaiting() {
-		t.Fatalf("core does not wait: %+v", w)
-	}
-	m.dialog = nil // as a command closes it
-	goTo(m, 1)
-	if m.Cur() == tb || m.dialog != nil {
-		t.Fatal("still in the tab")
-	}
-	sendPrompt(t, m, tb, "fix-a")
-	nt := tabNamed(m, "fix-a2")
-	if nt == nil || tb.SpinoffWait != nil || tb.Spinoff != nil {
-		t.Fatalf("not made: wait %+v, parts %+v", tb.SpinoffWait, tb.Spinoff)
-	}
-	if len(nt.Messages) == 0 || !strings.Contains(nt.Messages[0].Text, "Do fix-a.") {
-		t.Fatalf("the new agent is not given the prompt: %+v", nt.Messages)
-	}
+// makeLater has c run its work that core handles, and returns what makes
+// the tabs, not run yet: as while git is at it.
+func makeLater(c *core.Core, t *core.Tab, name string) core.Cmd {
+	pt := t.Spinoff.Next[0]
+	r := c.Ref(t)
+	w := t.Worktrees[0]
+	return core.SpinoffCreate{T: r, Part: pt, Kind: agents.Claude, Name: name, Behind: true,
+		Repos: []workspace.Repo{{Name: filepath.Base(w.Repo), Path: w.Repo}}}.Do(c)
 }
 
-// Back in the tab, the dialog says it waits, with what the user chose
-// rather than the agent's: the branch, the agent, the code written anew.
-func TestSpinoffWaitShownAgain(t *testing.T) {
+// Enter makes the part's tab at once, its prompt still to come, and asks
+// about the next part: each with the agent picked for it. The prompts go
+// to their own tabs as they come, in whatever order.
+func TestSpinoffMadeBeforeItsPrompt(t *testing.T) {
 	m, tb, d := spinoffWaitSetup(t)
 	fakeAgent(m, agents.Codex)
-	tb.Spinoff.Next[0].Commits = []string{"0123456789abcdef"}
+	c := &m.home().Core
+	askCore(c, planOf(tb, "fix-b"))
 	d.reset(m)
-	d.key(m, keyMsg("2"))
-	d.key(m, keyMsg("tab")) // written anew
+	ids := map[string]string{}
+	for _, pt := range tb.Spinoff.Next {
+		ids[pt.Branch] = pt.ID
+	}
+	first := makeLater(c, tb, "fix-a")
+	if m.dialog != d || d.part().Branch != "fix-b" || d.branch.Value() != "fix-b" || d.busy(m) != "" {
+		t.Fatalf("the next part is not asked about: %+v", tb.Spinoff)
+	}
+	if v := ansi.Strip(d.view(m, 120, 50)); !strings.Contains(v, "New tab 2 of 2") || !strings.Contains(v, "Being made meanwhile: fix-a") {
+		t.Fatalf("the dialog:\n%s", v)
+	}
 	for d.agents[d.agentIdx] != agents.Codex {
 		d.key(m, keyMsg("down"))
 	}
-	d.key(m, keyMsg("enter"))
-	m.dialog = nil
-	m.openSpinoff(tb)
-	d = m.dialog.(*spinoffDialog)
-	if !d.isWaiting() || d.branch.Value() != "fix-a2" || d.agents[d.agentIdx] != agents.Codex || !d.rewrite {
-		t.Fatalf("not as left: waiting %v, %q, %s, rewrite %v", d.isWaiting(), d.branch.Value(), d.agents[d.agentIdx], d.rewrite)
+	q, err := d.choice().Create(tb, c.Ref(tb), d.part(), d.agents[d.agentIdx], "fix-b2", false)
+	if err != nil {
+		t.Fatal(err)
 	}
-	if v := ansi.Strip(d.view(m, 120, 50)); !strings.Contains(v, "Waiting for the prompt") {
-		t.Fatalf("the dialog does not say it waits:\n%s", v)
+	q.Behind = true
+	second := q.Do(c)
+	if m.dialog != nil || tb.Spinoff.Asks() {
+		t.Fatal("nothing is left to ask about, and the dialog stays")
+	}
+	if m.openSpinoff(tb); m.dialog != nil {
+		t.Fatal("opened with nothing to ask about")
+	}
+	runNow(m, second)
+	runNow(m, first)
+	a, b := tabNamed(m, "fix-a"), tabNamed(m, "fix-b2")
+	if a == nil || b == nil || tb.Spinoff != nil || a.Agent != agents.Claude || b.Agent != agents.Codex {
+		t.Fatalf("not made: %v %v, parts %+v", a, b, tb.Spinoff)
+	}
+	if len(a.Messages) != 0 || a.SpinoffAwaits == nil || a.Goal != "fix-a." {
+		t.Fatalf("a: %+v, awaits %+v", a.Messages, a.SpinoffAwaits)
+	}
+	for _, br := range []string{"fix-b", "fix-a"} {
+		r := promptOf(tb, br)
+		r.Part = ids[br]
+		if ans := askCore(c, r); ans.Err != "" {
+			t.Fatal(ans.Err)
+		}
+	}
+	for br, x := range map[string]*core.Tab{"fix-a": a, "fix-b": b} {
+		if len(x.Messages) != 1 || !x.Messages[0].Auto || !strings.Contains(x.Messages[0].Text, "Do "+br+".") ||
+			!strings.Contains(x.Messages[0].Text, "split off from the tab") || x.SpinoffAwaits != nil {
+			t.Fatalf("%s was given %+v", br, x.Messages)
+		}
+	}
+	// Once only.
+	r := promptOf(tb, "fix-a")
+	r.Part = ids["fix-a"]
+	if ans := askCore(c, r); ans.Err == "" || len(a.Messages) != 1 {
+		t.Fatalf("taken twice: %+v", ans)
 	}
 }
 
-// Any key but enter in the dialog gives the wait up, there and in core,
-// and esc does no more: the part stays, to be changed or skipped, and is
-// not made when its prompt comes.
-func TestSpinoffWaitStopped(t *testing.T) {
-	m, tb, d := spinoffWaitSetup(t)
-	d.key(m, keyMsg("enter"))
-	d.key(m, keyMsg("esc"))
-	if tb.SpinoffWait != nil || d.isWaiting() || tb.Spinoff == nil || m.dialog == nil {
-		t.Fatalf("esc: wait %+v, parts %+v", tb.SpinoffWait, tb.Spinoff)
-	}
+// A prompt that comes while the tab is being made starts its agent.
+func TestSpinoffPromptWhileMade(t *testing.T) {
+	m, tb, _ := spinoffWaitSetup(t)
+	make := makeLater(&m.home().Core, tb, "fix-a")
 	sendPrompt(t, m, tb, "fix-a")
-	if tabNamed(m, "fix-a") != nil || tb.SpinoffBusy != "" {
-		t.Fatal("made with the wait given up")
+	runNow(m, make)
+	nt := tabNamed(m, "fix-a")
+	if nt == nil || nt.SpinoffAwaits != nil || len(nt.Messages) != 1 || !strings.Contains(nt.Messages[0].Text, "Do fix-a.") {
+		t.Fatalf("made as %+v", nt)
 	}
-	// Skipped while it waits, it is gone through, and the wait with it.
-	m2, tb2, d2 := spinoffWaitSetup(t)
-	d2.key(m2, keyMsg("enter"))
-	m2.spinoffSkip(tb2, false)
-	if tb2.Spinoff != nil || tb2.SpinoffWait != nil {
-		t.Fatalf("skip: wait %+v, parts %+v", tb2.SpinoffWait, tb2.Spinoff)
+	// Asking something as it starts, whether it trusts the folder, say, it
+	// has not begun on the prompt still to go in.
+	nt.Light, nt.Begun = core.StBlocked, true
+	tb.Messages = nil
+	c := &m.home().Core
+	c.ReportWhenBegun(tb, time.Now())
+	if len(tb.Messages) != 0 || len(tb.SpinoffReport) != 1 {
+		t.Fatalf("told it has begun: %+v", tb.Messages)
+	}
+	nt.Messages = nil // gone in, and taken up
+	c.ReportWhenBegun(tb, time.Now())
+	if len(tb.Messages) != 1 || !strings.Contains(tb.Messages[0].Text, "has started on it") {
+		t.Fatalf("not told: %+v", tb.Messages)
+	}
+}
+
+// A tab that cannot be made behind the dialog leaves the part the user is
+// at as it is, what they typed too, and is asked about again after it,
+// saying why, with the name tried.
+func TestSpinoffFailedBehindComesBack(t *testing.T) {
+	m, tb, d := spinoffWaitSetup(t)
+	c := &m.home().Core
+	askCore(c, planOf(tb, "fix-b"))
+	mk := makeLater(c, tb, "main") // taken
+	d.key(m, keyMsg("2"))
+	runNow(m, mk)
+	if d.part().Branch != "fix-b" || d.branch.Value() != "fix-b2" || d.err != "" {
+		t.Fatalf("the part asked about changed: %q, %q, %q", d.part().Branch, d.branch.Value(), d.err)
+	}
+	d.key(m, keyMsg("ctrl+x"))
+	if d.part().Branch != "fix-a" || d.branch.Value() != "main" || !strings.Contains(d.err, "branch main") {
+		t.Fatalf("not asked about again: %q, %q, %q", d.part().Branch, d.branch.Value(), d.err)
+	}
+	// The last one failing, the dialog closed by then, opens it again.
+	mk = makeLater(c, tb, "main")
+	if m.dialog != nil {
+		t.Fatal("still asking")
+	}
+	runNow(m, mk)
+	d, ok := m.dialog.(*spinoffDialog)
+	if !ok || d.part().Branch != "fix-a" || !strings.Contains(d.err, "branch main") {
+		t.Fatalf("not opened again: %+v", tb.Spinoff)
+	}
+}
+
+// Esc skips the parts not asked about yet, and not those being made.
+func TestSpinoffEscLeavesThoseBeingMade(t *testing.T) {
+	m, tb, d := spinoffWaitSetup(t)
+	c := &m.home().Core
+	askCore(c, planOf(tb, "fix-b", "fix-c"))
+	mk := makeLater(c, tb, "fix-a")
+	d.key(m, keyMsg("esc"))
+	if m.dialog != nil || len(tb.Spinoff.Next) != 1 || tb.Spinoff.Next[0].Branch != "fix-a" {
+		t.Fatalf("after esc: %+v", tb.Spinoff)
+	}
+	runNow(m, mk)
+	if tabNamed(m, "fix-a") == nil || tb.Spinoff != nil {
+		t.Fatal("the one being made was not")
+	}
+}
+
+// The agent that split its work is told of a prompt it has not sent once
+// its turn is over, not while it may be writing it.
+func TestSpinoffReportOfAPromptNotSent(t *testing.T) {
+	m, tb, _ := spinoffWaitSetup(t)
+	c := &m.home().Core
+	id := tb.Spinoff.Next[0].ID
+	mk := makeLater(c, tb, "fix-a")
+	runNow(m, mk)
+	tb.Messages, tb.Light = nil, core.StWorking
+	now := time.Now()
+	c.ReportWhenBegun(tb, now)
+	c.ReportWhenBegun(tb, now.Add(2*core.SpinoffStartWait))
+	if len(tb.Messages) != 0 {
+		t.Fatalf("told while it writes: %+v", tb.Messages)
+	}
+	tb.Light = core.StExited
+	c.ReportWhenBegun(tb, now.Add(2*core.SpinoffStartWait))
+	if len(tb.Messages) != 1 || !strings.Contains(tb.Messages[0].Text, "nerdr spinoff --prompt "+id) {
+		t.Fatalf("not told: %+v", tb.Messages)
 	}
 }
 
@@ -196,25 +292,6 @@ func TestFleetSpinoffWaitOnAnotherMachine(t *testing.T) {
 	})
 }
 
-// A wait given up is the one stopped, not another set since for the same
-// part, by another client: that one is neither hidden nor given up.
-func TestSpinoffUnwaitIsOfItsWait(t *testing.T) {
-	m, tb, d := spinoffWaitSetup(t)
-	d.key(m, keyMsg("enter"))
-	old := tb.SpinoffWait.WaitID
-	other := *tb.SpinoffWait
-	other.Wait, other.WaitID = true, ""
-	d.key(m, keyMsg("2"))    // stopped here
-	other.Do(&m.home().Core) // and set again by another client
-	if tb.SpinoffWait == nil || tb.SpinoffWait.WaitID == old {
-		t.Fatalf("the other wait: %+v", tb.SpinoffWait)
-	}
-	core.SpinoffUnwait{T: m.fleet.Ref(tb), Part: tb.Spinoff.Next[0].ID, WaitID: old}.Do(&m.home().Core)
-	if tb.SpinoffWait == nil || !d.isWaiting() {
-		t.Fatal("the other wait was given up, or is hidden")
-	}
-}
-
 // Parts waiting to be made on another machine, in two tabs, are each
 // kept; one whose machine has gone is not brought back as it was, with
 // that machine's repositories, but asked about anew, saying why.
@@ -239,7 +316,7 @@ func TestSpinoffParkedByTab(t *testing.T) {
 	}
 	m.openSpinoff(ds[0].t)
 	d := m.dialog.(*spinoffDialog)
-	if d == ds[0] || !strings.Contains(d.err, "far cannot be reached") || d.isWaiting() || m.parkedFor(ds[0].t) != nil {
+	if d == ds[0] || !strings.Contains(d.err, "far cannot be reached") || d.waiting || m.parkedFor(ds[0].t) != nil {
 		t.Fatalf("brought back for a machine gone: %q", d.err)
 	}
 	if m.parkedFor(ds[1].t) != ds[1] {
@@ -385,7 +462,7 @@ func TestSpinoffWaitMachineGoneShown(t *testing.T) {
 	d := farWait(t, m, tb, far)
 	m.openSpinoff(tb)
 	m.spinoffMachineGone(far)
-	if d.waiting || m.parkedFor(tb) != nil || d.isWaiting() {
+	if d.waiting || m.parkedFor(tb) != nil {
 		t.Fatalf("still waits: %q", d.err)
 	}
 }

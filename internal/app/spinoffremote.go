@@ -314,7 +314,7 @@ func (m *Model) spinoffRunFail(why string) (cmd tea.Cmd) {
 		cmds = append(cmds, m.doOn(r.to, core.MoveDrop{Job: r.job}))
 	}
 	if t := m.fleet.ByRef(r.ref); t != nil {
-		m.spinoffFailed(t, r.land.Part.ID, r.land.Name, why)
+		cmds = append(cmds, m.spinoffFailed(t, r.land.Part.ID, r.land.Name, why))
 	} else {
 		m.toast("spinoff " + r.land.Name + ": " + why)
 	}
@@ -342,7 +342,7 @@ func (m *Model) spinoffMachineGone(mc *fleet.Machine) tea.Cmd {
 				" went away, so the tab is not made there as the prompt comes: pick again in " + p.t.Name)
 		}
 	}
-	if d, ok := m.dialog.(*spinoffDialog); ok && d.on == mc && m.machineOf(d.t) != mc && d.t.Spinoff != nil && len(d.t.Spinoff.Next) > 0 {
+	if d, ok := m.dialog.(*spinoffDialog); ok && d.on == mc && m.machineOf(d.t) != mc && d.t.Spinoff.Asks() {
 		err := d.err
 		cmd = tea.Batch(cmd, d.machineTo(m, nil))
 		if err == "" {
