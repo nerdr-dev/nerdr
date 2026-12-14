@@ -2,6 +2,7 @@ package app
 
 import (
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -284,7 +285,8 @@ func (m *Model) runOutput(run *core.PluginRun, w, n int) []string {
 }
 
 // runQuestion is the user asked whether an agent may run a plugin: core's
-// question, and the dialog that shows it.
+// question, and the dialog that shows it. It is shown in the agent's tab
+// alone, which is red until it is answered: see askPluginRuns.
 type runQuestion struct {
 	dialog *confirm
 	q      core.Question
@@ -292,20 +294,92 @@ type runQuestion struct {
 	mc *fleet.Machine
 }
 
-// answer answers the question with what; core tells of it being answered
-// with AnsweredMsg, which takes it away.
+// askKey names a question: id, of mc's core.
+type askKey struct {
+	mc *fleet.Machine
+	id int
+}
+
+// askAnswered notes that question id of mc's core has been answered, which
+// the copy of core's state may not say yet, whichever tab is then active.
+func (m *Model) askAnswered(mc *fleet.Machine, id int) {
+	if m.asksAnswered == nil {
+		m.asksAnswered = map[askKey]time.Time{}
+	}
+	m.asksAnswered[askKey{mc, id}] = time.Now()
+}
+
+// asksAgain has the questions of agent a that the user left for later
+// shown again, as they go to it.
+func (m *Model) asksAgain(a *core.Tab) {
+	mc := m.machineOf(a.Owner())
+	for _, q := range mc.Core.Asking {
+		if mc.Core.ByRef(q.A) == a {
+			delete(m.asksAside, askKey{mc, q.ID})
+		}
+	}
+}
+
+// runAnswerWait is how long an answer may take to show in core's state
+// before it is taken to have been lost, and the user is asked again.
+const runAnswerWait = 10 * time.Second
+
+// answer answers the question with what.
 func (q *runQuestion) answer(m *Model, what string) tea.Cmd {
+	m.askAnswered(q.mc, q.q.ID)
 	return m.doOn(q.mc, core.Answer{ID: q.q.ID, Answer: what})
 }
 
-// answered takes the question away once core has its answer, from the
-// user or from the time running out.
-func (q *runQuestion) answered(m *Model) {
-	if m.dialog == q.dialog {
-		m.dialog = nil
+// askPluginRuns shows the question whether an agent of the active tab may
+// run a plugin, when one waits and no other dialog is open, that of the
+// agent with the keyboard before another's, and takes it
+// away when it is answered elsewhere or its tab is left.
+func (m *Model) askPluginRuns() {
+	cur := m.Cur()
+	for k, at := range m.asksAnswered {
+		if time.Since(at) >= runAnswerWait {
+			delete(m.asksAnswered, k)
+		}
 	}
-	if m.pluginAsking == q {
+	// waits reports whether q is still asked, by an agent of the tab.
+	waits := func(mc *fleet.Machine, q *core.Question) bool {
+		a := mc.Core.ByRef(q.A)
+		if _, answered := m.asksAnswered[askKey{mc, q.ID}]; answered {
+			return false
+		}
+		return q.Kind == core.AskPluginRun && a != nil && a.Owner() == cur
+	}
+	if rq := m.pluginAsking; rq != nil {
+		still := cur != nil && m.machineOf(cur) == rq.mc && slices.ContainsFunc(rq.mc.Core.Asking, func(q *core.Question) bool {
+			return q.ID == rq.q.ID && waits(rq.mc, q)
+		})
+		if still && m.dialog == rq.dialog {
+			return
+		}
+		if m.dialog == rq.dialog {
+			m.dialog = nil
+		}
 		m.pluginAsking = nil
+	}
+	if cur == nil || m.prefix || m.dialog != nil || m.editor != nil {
+		return
+	}
+	mc := m.machineOf(cur)
+	var next *core.Question
+	for _, q := range mc.Core.Asking {
+		if !waits(mc, q) || m.asksAside[askKey{mc, q.ID}] {
+			continue
+		}
+		if mc.Core.ByRef(q.A) == m.CurAgent() {
+			next = q
+			break
+		}
+		if next == nil {
+			next = q
+		}
+	}
+	if next != nil {
+		m.askPluginRun(mc, *next)
 	}
 }
 
@@ -313,13 +387,8 @@ func (q *runQuestion) answered(m *Model) {
 // question q says: with what values, in which folder, and, for an agent in
 // a sandbox, that it runs outside: a plugin that builds or runs what is in
 // the folder runs what the agent wrote there.
-func (m *Model) askPluginRun(q core.Question) {
-	mc := m.tellingOn()
-	a, p, vals, dir := m.fleet.ByRef(q.A), q.P, q.Vals, q.Dir
-	if a == nil {
-		m.doOn(mc, core.Answer{ID: q.ID, Answer: core.RunBusy}) // gone already
-		return
-	}
+func (m *Model) askPluginRun(mc *fleet.Machine, q core.Question) {
+	a, p, vals, dir := mc.Core.ByRef(q.A), q.P, q.Vals, q.Dir
 	o := a.Owner()
 	agent := m.machineOf(o).Core.AgentLabel(o, a)
 	bold := lipgloss.NewStyle().Bold(true)
@@ -354,7 +423,7 @@ func (m *Model) askPluginRun(q core.Question) {
 	if q.Confined {
 		after = append(after, warn(agent+" runs in a sandbox: this runs outside it, on what it wrote there"))
 	}
-	after = append(after, "", dim(fmt.Sprintf("y runs it · n does not · unanswered in %s, it does not run", core.Duration(core.RunAskWait))))
+	after = append(after, "", dim("y runs it · n does not · esc: later, asked again when you come back to the tab"))
 	rq := &runQuestion{q: q, mc: mc}
 	rq.dialog = &confirm{
 		title:  "Run " + clean.Line(p.Name) + "?",
@@ -364,6 +433,12 @@ func (m *Model) askPluginRun(q core.Question) {
 		toEnd:  true,
 		yes:    func(m *Model) tea.Cmd { return rq.answer(m, core.AnswerAllowed) },
 		no:     func(m *Model) tea.Cmd { return rq.answer(m, core.RunDeclined) },
+		later: func(m *Model) {
+			if m.asksAside == nil {
+				m.asksAside = map[askKey]bool{}
+			}
+			m.asksAside[askKey{mc, q.ID}] = true
+		},
 	}
 	m.pluginAsking = rq
 	m.dialog = rq.dialog

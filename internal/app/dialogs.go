@@ -29,6 +29,9 @@ type confirm struct {
 	yes   func(m *Model) tea.Cmd
 	// no, when set, is run on no as well.
 	no func(m *Model) tea.Cmd
+	// later, when set, is run when the dialog is closed without an answer,
+	// with esc or a click outside it, which is then not a no.
+	later func(m *Model)
 	// defaultNo makes Enter cancel. Labels default to yes/no.
 	defaultNo         bool
 	yesLabel, noLabel string
@@ -81,6 +84,14 @@ func (c *confirm) key(m *Model, msg tea.KeyPressMsg) tea.Cmd {
 			return nil
 		case "end", "G":
 			c.scrollTo(len(c.scrollRows()))
+			return nil
+		}
+	}
+	if c.later != nil {
+		switch msg.String() {
+		case "esc", "q", "ctrl+c":
+			m.dialog = nil
+			c.later(m)
 			return nil
 		}
 	}

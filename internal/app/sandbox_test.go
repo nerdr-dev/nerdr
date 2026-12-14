@@ -852,6 +852,7 @@ func TestSandboxedPluginRunWaitsForTheUser(t *testing.T) {
 	if a := answered(c); a != core.RunUnanswered || len(m.home().Core.PluginRuns.ByID) != 0 {
 		t.Fatalf("not answered in time: answered %q, runs %d", a, len(m.home().Core.PluginRuns.ByID))
 	}
+	m.Update(keyMsg("n")) // the question is still there
 
 	c = askRun(m, tb, "free", nil)
 	m.Update(keyMsg("y"))

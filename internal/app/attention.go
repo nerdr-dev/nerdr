@@ -5,6 +5,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/nerdr-dev/nerdr/internal/clean"
 	"github.com/nerdr-dev/nerdr/internal/core"
 
 	"charm.land/bubbles/v2/textarea"
@@ -272,6 +273,8 @@ func (b *inbox) view(m *Model, w, h int) string {
 			need := "needs input"
 			if t.Spinoff != nil {
 				need = "wants " + core.Plural(len(t.Spinoff.Next), "new tab")
+			} else if t.AsksRun != "" {
+				need = "would run the plugin " + clean.Line(t.AsksRun)
 			}
 			what = lipgloss.NewStyle().Foreground(lightColours[core.StBlocked]).Render(need)
 		}

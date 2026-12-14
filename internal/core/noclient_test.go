@@ -86,16 +86,16 @@ func TestNoClientRunsNoPluginForASandboxedAgent(t *testing.T) {
 	}
 	ask := func(what string) hooks.Answer { t.Helper(); return wait(send(what)) }
 
-	// The run waits for a client as long as the agent waits for its
-	// answer, then is to be asked again.
+	// The command is told when its time is up; the question goes on waiting
+	// for a client.
 	run := send(hooks.PluginRun)
 	if !core.Asked(AskPluginRun) || len(run) != 0 {
 		t.Fatalf("the run did not wait for a client: asked %v, answered %d", core.Asked(AskPluginRun), len(run))
 	}
 	core.Asking[0].Until = time.Now().Add(-time.Second)
 	core.ExpireAsks(time.Now())
-	if a := wait(run); a.Text != RunBusy || core.Asked(AskPluginRun) {
-		t.Fatalf("run: %+v, want %q", a, RunBusy)
+	if a := wait(run); a.Text != RunUnanswered || !core.Asked(AskPluginRun) {
+		t.Fatalf("run: %+v, want %q", a, RunUnanswered)
 	}
 	time.Sleep(100 * time.Millisecond)
 	if _, err := os.Stat(marker); err == nil {
@@ -207,5 +207,24 @@ func TestKeepAwakeSaysItsErrorOnce(t *testing.T) {
 	}
 	if len(cl.told) != 1 || cl.told[0] != (HistoryMsg{Cat: HistoryInfo, Text: "keep_awake: idle alone"}) {
 		t.Fatalf("told %#v", cl.told)
+	}
+}
+
+// TestAnswerOfAnotherCoresQuestion: an answer to a question of the core
+// before this one, asked at the same moment, is none to one of this core's.
+func TestAnswerOfAnotherCoresQuestion(t *testing.T) {
+	var got []string
+	ask := func() *Core {
+		c := &Core{Client: NoClient{}}
+		c.Ask(&Question{Kind: AskRepoSetup}, func(a string) Cmd { got = append(got, a); return nil })
+		return c
+	}
+	before, now := ask(), ask()
+	now.Answer(before.Asking[0].ID, RunDeclined)
+	if len(got) != 0 || len(now.Asking) != 1 {
+		t.Fatalf("taken: %q, %d asked", got, len(now.Asking))
+	}
+	if id := now.Asking[0].ID; id <= 0 || id > 1<<53-1 {
+		t.Fatalf("a JSON number does not hold the ID %d exactly", id)
 	}
 }

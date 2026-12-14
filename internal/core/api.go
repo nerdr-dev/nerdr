@@ -79,8 +79,9 @@ type APITerminal struct {
 
 // APIQuestion is something nerdr asks the user, to answer yes or no by its
 // ID. Kind is "repo_setup" (may the setup of Repos run in new worktrees)
-// or "plugin_run" (may Agent run Plugin with Values, in Dir; unanswered by
-// Until, it is no).
+// or "plugin_run" (may Agent run Plugin with Values, in Dir; the
+// agent's command waits until Until, and the question, then without one,
+// until it is answered).
 type APIQuestion struct {
 	ID     int            `json:"id"`
 	Kind   string         `json:"kind"`
