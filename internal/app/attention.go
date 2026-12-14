@@ -271,8 +271,8 @@ func (b *inbox) view(m *Model, w, h int) string {
 		what := "turn ended"
 		if t.Light == core.StBlocked {
 			need := "needs input"
-			if t.Spinoff != nil {
-				need = "wants " + core.Plural(len(t.Spinoff.Next), "new tab")
+			if n := t.Spinoff.Asking(); n > 0 {
+				need = "wants " + core.Plural(n, "new tab")
 			} else if t.AsksRun != "" {
 				need = "would run the plugin " + clean.Line(t.AsksRun)
 			}

@@ -97,7 +97,7 @@ handle() {
       echo a > part-a.txt; git add part-a.txt; git commit -qm "part a"; a=$(git rev-parse --short HEAD)
       echo b > part-b.txt; git add part-b.txt; git commit -qm "part b"; b=$(git rev-parse --short HEAD)
       # Part B's prompt comes after the plan, as the skill has it sent:
-      # the dialog waits for it.
+      # its tab is made meanwhile.
       out=$("${NERDR_BIN:-nerdr}" spinoff - <<EOF 2>&1
 {"parts": [
   {"branch": "part-a", "summary": "Summary of part A", "prompt": "Prompt for part A", "commits": ["$a"]},

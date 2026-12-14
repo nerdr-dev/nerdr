@@ -58,7 +58,7 @@ func (q SpinoffHold) Do(m *Core) Cmd {
 		return held("no job to hold the part for")
 	case t == nil:
 		return held("the tab is gone")
-	case t.Spinoff == nil || len(t.Spinoff.Next) == 0 || t.Spinoff.Next[0].ID != q.Part:
+	case !t.Spinoff.Asks() || t.Spinoff.Next[0].ID != q.Part:
 		return held("this part is no longer the one asked about")
 	case t.SpinoffBusy != "":
 		return held("the part is being made already: " + t.SpinoffBusy)
@@ -68,7 +68,6 @@ func (q SpinoffHold) Do(m *Core) Cmd {
 		busy = "being made on another machine…"
 	}
 	t.SpinoffBusy, t.SpinoffHold, t.SpinoffHeldUntil, t.SpinoffFailed = busy, q.Job, time.Now().Add(SpinoffHoldFor), nil
-	t.SpinoffWait = nil // made there instead
 	return held("")
 }
 

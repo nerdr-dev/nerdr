@@ -98,8 +98,9 @@ printed too:
 PROMPT
 ```
 
-The user goes through the parts meanwhile, and nerdr makes a tab once its
-prompt has come: one not sent leaves the user waiting. The new agent has
+The user goes through the parts meanwhile, and nerdr makes each tab at
+once and gives its agent the prompt as it comes: one not sent leaves that
+agent with nothing to do. The new agent has
 **none of your conversation**, so put in everything it needs, as fully as
 you can:
 
@@ -112,8 +113,8 @@ you can:
 - what is *not* part of this branch, so it stays focused.
 
 Write it in the language the user is working with you in. If nerdr
-answers that the user has already been through the part, go on with the
-next: nerdr tells you what became of each.
+answers that no part waits for the prompt, the user skipped it: go on
+with the next. nerdr tells you what became of each.
 
 This skill is up to date: nerdr writes it anew whenever it changes. An old
 date on the file means only that it has not changed since.
@@ -127,7 +128,8 @@ When the user has been through the parts, and the agents of the new tabs
 have started on their prompts (or a couple of minutes have passed), nerdr
 types a message to you starting with `nerdr: the user has gone through the
 parts`. It says which became tabs (on which branch), whether each one's
-agent has started, and which were skipped. Take it as what happened: do
+agent has started, and which were skipped. If it says that an agent still
+waits for its prompt, send that prompt at once. Take the rest as what happened: do
 not check on the new tabs yourself, in git or in the agents' own files
 and logs. An agent still starting has written nothing there yet, and you
 would take it for a prompt that was lost. If the user asks how the new

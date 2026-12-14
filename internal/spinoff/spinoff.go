@@ -14,7 +14,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
+	"time"
 	"unicode"
 
 	"github.com/nerdr-dev/nerdr/internal/clean"
@@ -160,8 +162,71 @@ func FullCommit(c string) bool {
 // Pending is a plan being worked through on the tab that sent it: the
 // parts still to ask about, and what became of the ones asked about.
 type Pending struct {
+	// Next are the parts not done with: first those the user is still to be
+	// asked about, then those of Making.
 	Next []Part    `json:"next"`
 	Done []Outcome `json:"done,omitempty"`
+	// Making are the parts the user said to make a tab for, which is being
+	// made while they are asked about the next. One that cannot be made is
+	// asked about again.
+	Making []Making `json:"making,omitempty"`
+}
+
+// Making is a part whose tab is being made: its id, and the branch name
+// the user gave it.
+type Making struct {
+	Part string `json:"part"`
+	Name string `json:"name"`
+}
+
+// Asking is how many parts the user is still to be asked about: the first
+// so many of Next.
+func (p *Pending) Asking() int {
+	if p == nil {
+		return 0
+	}
+	return max(len(p.Next)-len(p.Making), 0)
+}
+
+// Asks reports whether the user is to be asked about a part, the first of
+// Next.
+func (p *Pending) Asks() bool { return p.Asking() > 0 }
+
+// IsMaking reports whether the tab of the part with the given id is being
+// made while the user is asked about others.
+func (p *Pending) IsMaking(part string) bool {
+	return p != nil && slices.ContainsFunc(p.Making, func(x Making) bool { return x.Part == part })
+}
+
+// Add puts pt last of the parts to ask about.
+func (p *Pending) Add(pt Part) { p.Next = slices.Insert(p.Next, p.Asking(), pt) }
+
+// Make has the first part, to have the branch name, be one of Making.
+func (p *Pending) Make(name string) {
+	pt := p.Next[0]
+	p.Next = append(slices.Clone(p.Next[1:]), pt)
+	p.Making = append(p.Making, Making{Part: pt.ID, Name: name})
+}
+
+// Made takes the part with the given id out of Making and of Next, and
+// returns it as it is now.
+func (p *Pending) Made(part string) (Part, bool) {
+	p.Making = slices.DeleteFunc(p.Making, func(x Making) bool { return x.Part == part })
+	i := slices.IndexFunc(p.Next, func(x Part) bool { return x.ID == part })
+	if i < 0 {
+		return Part{}, false
+	}
+	pt := p.Next[i]
+	p.Next = slices.Delete(slices.Clone(p.Next), i, i+1)
+	return pt, true
+}
+
+// Awaited is kept on a tab made before its part's prompt came, for the
+// prompt to be given its agent once it does: what Prompt is made of.
+type Awaited struct {
+	Part    Part    `json:"part"`
+	From    Parent  `json:"from"`
+	Outcome Outcome `json:"outcome"`
 }
 
 // Outcome is what became of one part.
@@ -194,6 +259,9 @@ type Outcome struct {
 	// told: one of the Start values.
 	Tab   string `json:"tab,omitempty"`
 	Start string `json:"start,omitempty"`
+	// Since is when nerdr began to wait for the tab's agent to take the
+	// prompt up: anew after a restart.
+	Since time.Time `json:"-"`
 }
 
 // What became of a made tab's agent and its prompt: see Outcome.Start.
@@ -207,12 +275,13 @@ const (
 	StartExited  = "exited"  // the agent stopped before it took it up
 	StartClosed  = "closed"  // the user closed the tab first
 	StartSlow    = "slow"    // not seen taking it up in the time waited
+	StartWaits   = "waits"   // the prompt never sent nerdr by the agent that sent the part
 )
 
 // Count is the place of the part being asked about, and how many there
 // are in all, for "2 of 5".
 func (p *Pending) Count() (int, int) {
-	return len(p.Done) + 1, len(p.Done) + len(p.Next)
+	return len(p.Done) + len(p.Making) + 1, len(p.Done) + len(p.Next)
 }
 
 // Parent is the tab a plan came from, as the new agent is told of it.
@@ -346,6 +415,8 @@ func Report(done []Outcome, branch string) string {
 			switch o.Start {
 			case StartBegun:
 				b.WriteString(" Its agent has started on it: leave this part to it.")
+			case StartWaits:
+				fmt.Fprintf(&b, " Its agent is still waiting for its prompt, which you have not sent: write it and send it now, with nerdr spinoff --prompt %s - as the nerdr-spinoff skill says, and then leave this part to it.", o.Part.ID)
 			case StartUnsent:
 				b.WriteString(" Its prompt was typed in but never sent: it is still in the agent's input box. The user has been told and sees to it: leave this part alone.")
 			case StartStalled:

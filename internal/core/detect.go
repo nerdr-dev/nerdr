@@ -94,7 +94,7 @@ func (a *Agent) Classify(visible bool, now time.Time) {
 		a.SetStatus(StExited)
 		return
 	}
-	if a.Spinoff != nil || a.AsksRun != "" {
+	if a.Spinoff.Asks() || a.AsksRun != "" {
 		// nerdr itself is waiting for the user, whatever the agent does:
 		// to go through the parts it split off, or to say whether it may
 		// run a plugin.
@@ -163,7 +163,6 @@ func (a *Agent) Classify(visible bool, now time.Time) {
 		if a.Tasked {
 			a.Worked = true
 		}
-		a.Begun = true
 		if hooked && a.Hook.Processes > 0 || a.ScreenProcesses > 0 {
 			// The turn is over, and only what it left running goes on:
 			// that is not the agent taking up a message sent from the
@@ -171,7 +170,7 @@ func (a *Agent) Classify(visible bool, now time.Time) {
 			// The prompt it takes reports work with no processes.
 			a.SetStatus(StBackground)
 		} else {
-			a.AwaitWork, a.QueuePaused = false, false
+			a.AwaitWork, a.QueuePaused, a.Begun = false, false, true
 			a.SetStatus(StWorking)
 		}
 	case detect.Blocked:

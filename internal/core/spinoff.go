@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/nerdr-dev/nerdr/internal/agents"
@@ -145,8 +146,17 @@ func (m *Core) SpinoffStart(id string) string {
 	if i < 0 {
 		return spinoff.StartClosed
 	}
-	switch nt := m.Tabs[i]; {
-	case nt.Begun:
+	nt := m.Tabs[i]
+	if slices.ContainsFunc(nt.Messages, func(x state.Message) bool { return x.Part != "" }) {
+		// Still in its queue: what the agent has begun, or not taken up, is
+		// something else.
+		if nt.Light == StExited {
+			return spinoff.StartExited
+		}
+		return ""
+	}
+	switch {
+	case nt.Begun && nt.PartPutAt.IsZero():
 		return spinoff.StartBegun
 	case nt.QueuePaused && nt.Unsent:
 		return spinoff.StartUnsent
@@ -158,6 +168,32 @@ func (m *Core) SpinoffStart(id string) string {
 	return ""
 }
 
+// spinoffPromptGrace is how long after the user is through the parts the
+// agent that sent them is taken to be at work whatever its light says: it
+// was red for the parts until then.
+const spinoffPromptGrace = 5 * time.Second
+
+// spinoffAwaits is what the tab made for o waits for its prompt with, nil
+// when it has it, or is closed.
+func (m *Core) spinoffAwaits(o spinoff.Outcome) *spinoff.Awaited {
+	for _, t := range m.Tabs {
+		if t.ID == o.Tab && t.SpinoffAwaits != nil && t.SpinoffAwaits.Part.ID == o.Part.ID {
+			return t.SpinoffAwaits
+		}
+	}
+	return nil
+}
+
+// spinoffWriting reports whether the agent with the id from, t's own when
+// "", may be writing a prompt still: it is there, and not at its prompt.
+func (m *Core) spinoffWriting(t *Tab, from string) bool {
+	a := t
+	if from != "" {
+		a = m.AgentByID(from)
+	}
+	return a != nil && a.Light != StExited && a.Light != StAsleep && !a.AtPrompt()
+}
+
 // reportWhenBegun tells the agents that sent t's parts what became of
 // them, once each made tab's agent has taken its prompt up, or stopped,
 // or been waited for long enough. Told sooner, an agent that looked for
@@ -167,31 +203,63 @@ func (m *Core) ReportWhenBegun(t *Tab, now time.Time) {
 	if len(t.SpinoffReport) == 0 {
 		return
 	}
-	if t.SpinoffSince.IsZero() {
-		t.SpinoffSince = now // since nerdr started, after a restart
+	for i := range t.SpinoffReport {
+		if o := &t.SpinoffReport[i]; o.Since.IsZero() {
+			o.Since = now
+		}
 	}
-	late := now.Sub(t.SpinoffSince) >= SpinoffStartWait
-	done := t.SpinoffReport
-	for i := range done {
-		o := &done[i]
-		// One made on another machine is that core's: this one cannot
-		// see it start.
-		if o.Tab == "" || o.Start != "" || o.Machine != "" {
-			continue
+	// Each agent that sent parts is told once its own are ready, whatever
+	// another's are waiting for. What became of a tab is as it is when it
+	// is told: a prompt may come, or the tab be closed, until then.
+	waits := map[string]bool{}
+	outs := slices.Clone(t.SpinoffReport)
+	for i := range outs {
+		o := &outs[i]
+		start, ok := m.spinoffOutcome(t, *o, now)
+		if o.Start = start; !ok {
+			waits[o.Part.From] = true
 		}
-		if o.Start = m.SpinoffStart(o.Tab); o.Start == "" {
-			if !late {
-				return
-			}
-			o.Start = spinoff.StartSlow
+		if start == spinoff.StartBegun {
+			t.SpinoffReport[i].Start = start // closed after it, it has begun all the same
 		}
+	}
+	var done, left []spinoff.Outcome
+	for i, o := range outs {
+		if !waits[o.Part.From] {
+			done = append(done, o)
+		} else {
+			left = append(left, t.SpinoffReport[i])
+		}
+	}
+	if len(done) == 0 {
+		return
 	}
 	branch := ""
 	if len(t.Worktrees) > 0 {
 		branch = t.Worktrees[0].Branch
 	}
-	t.SpinoffReport = nil
+	t.SpinoffReport = left
 	m.ReportSpinoff(t, done, branch)
+}
+
+// spinoffOutcome is the Start of o, one of t's parts, as it is now, and
+// whether the agent that sent the part can be told it.
+func (m *Core) spinoffOutcome(t *Tab, o spinoff.Outcome, now time.Time) (string, bool) {
+	// One made on another machine is that core's: this one cannot see it
+	// start.
+	if o.Tab == "" || o.Start != "" || o.Machine != "" {
+		return o.Start, true
+	}
+	since := now.Sub(o.Since)
+	if w := m.spinoffAwaits(o); w != nil {
+		// Not told while the agent that sent the part may still be writing
+		// its prompt: only once its turn is over without.
+		return spinoff.StartWaits, since >= spinoffPromptGrace && !m.spinoffWriting(t, w.Part.From)
+	}
+	if start := m.SpinoffStart(o.Tab); start != "" {
+		return start, true
+	}
+	return spinoff.StartSlow, since >= SpinoffStartWait
 }
 
 // reportSpinoff tells each agent that sent parts of t's what became of
@@ -305,7 +373,7 @@ func (m *Core) OnSpinoff(r hooks.Report) Cmd {
 		pt.InRepos = commitRepos(t.Worktrees, pt)
 		at := slices.IndexFunc(t.Spinoff.Next, func(w spinoff.Part) bool { return sentAgain(t.Worktrees, w, pt) })
 		switch {
-		case at == 0 && t.SpinoffBusy != "":
+		case at == 0 && t.SpinoffBusy != "", at >= 0 && t.Spinoff.IsMaking(t.Spinoff.Next[at].ID):
 			making = append(making, pt.Branch)
 			continue
 		case at < 0 && len(t.Spinoff.Next) >= spinoff.MaxParts:
@@ -317,13 +385,15 @@ func (m *Core) OnSpinoff(r hooks.Report) Cmd {
 			// In place of the one that waits: both kept, the tab made for
 			// the first would stand in the way of the second's. Its new id
 			// keeps an answer to the old one from being taken for it.
+			old := t.Spinoff.Next[at].ID
+			t.SpinoffFailedLater = slices.DeleteFunc(slices.Clone(t.SpinoffFailedLater), func(f SpinoffFailure) bool { return f.Part == old })
 			t.Spinoff.Next[at] = pt
 		} else {
-			t.Spinoff.Next = append(t.Spinoff.Next, pt)
+			t.Spinoff.Add(pt)
 		}
 		if at == 0 {
 			again = true
-			t.SpinoffWait, t.SpinoffFailed = nil, nil
+			t.SpinoffFailed = nil
 		}
 		ids = append(ids, pt.ID+"\t"+pt.Branch)
 	}
@@ -341,7 +411,7 @@ func (m *Core) OnSpinoff(r hooks.Report) Cmd {
 	cmd := m.DetectAll(time.Now()) // the light turns red at once
 	if again {
 		// A dialog open on the old one is filled in anew.
-		cmd = Batch(cmd, m.Tell(SpinoffNextMsg{T: m.Ref(t), Left: len(t.Spinoff.Next)}))
+		cmd = Batch(cmd, m.Tell(SpinoffNextMsg{T: m.Ref(t), Left: t.Spinoff.Asking()}))
 	}
 	if t == m.Front() && m.Client.DialogClosed() {
 		return Batch(cmd, m.Tell(SpinoffAskMsg{T: m.Ref(t)}))
@@ -349,10 +419,20 @@ func (m *Core) OnSpinoff(r hooks.Report) Cmd {
 	return cmd
 }
 
+// addPartPrompt adds prompt, that of the part with the id part, to the
+// messages of t, the tab made for it, marked as such (state.Message.Part).
+func (m *Core) addPartPrompt(t *Tab, part, prompt string, sandboxed bool) {
+	if prompt = strings.TrimSpace(prompt); prompt == "" {
+		return
+	}
+	t.Messages = append(t.Messages, state.Message{Text: prompt, Auto: true, Sandboxed: sandboxed, Part: part})
+	m.SaveSession()
+}
+
 // OnSpinoffPrompt takes the prompt of a part the agent sent without one,
-// by the id nerdr gave the part (r.Part), while the user is yet to go
-// through it. The tab the user said to make for it already is made
-// (Tab.SpinoffWait), and the dialog that waits for it goes on.
+// by the id nerdr gave the part (r.Part). It is kept with the part while
+// the user is yet to go through it, or its tab is being made; with its tab
+// made already, it is given to the agent there.
 func (m *Core) OnSpinoffPrompt(r hooks.Report) Cmd {
 	reply := Answerer(r)
 	sender := m.AgentByHook(r.Pane)
@@ -384,10 +464,31 @@ func (m *Core) OnSpinoffPrompt(r hooks.Report) Cmd {
 			pt.Prompt = r.Text
 			m.SaveSession()
 			reply(hooks.Answer{Text: "nerdr has the prompt for " + pt.Branch + "."})
-			return Batch(m.Tell(SpinoffPromptMsg{T: m.Ref(t)}), m.spinoffPrompted(t, *pt))
+			return m.Tell(SpinoffPromptMsg{T: m.Ref(t)})
 		}
 	}
-	reply(hooks.Answer{Err: "no part of yours with the id " + r.Part + " waits for the user: they have been through it already " +
+	for _, nt := range m.Tabs {
+		w := nt.SpinoffAwaits
+		if w == nil || w.Part.ID != r.Part || w.Part.From != sender.ID {
+			continue
+		}
+		if m.Confined(r, sender) && !w.Part.Sandboxed {
+			reply(hooks.Answer{Err: "you run in a sandbox, and the part " + w.Part.Branch + " was sent from outside one: " +
+				"its prompt is not taken from you. Ask the user to give it to the agent in the new tab"})
+			return nil
+		}
+		w.Part.Prompt, nt.SpinoffAwaits = r.Text, nil
+		m.addPartPrompt(nt, w.Part.ID, spinoff.Prompt(w.Part, w.From, w.Outcome), w.Part.Sandboxed)
+		for i := range t.SpinoffReport {
+			if o := &t.SpinoffReport[i]; o.Part.ID == w.Part.ID {
+				o.Since = time.Now() // its agent has as long from now to start on it
+			}
+		}
+		m.SaveSession()
+		reply(hooks.Answer{Text: "nerdr gives the prompt to the agent of the new tab on " + w.Outcome.Branch + "."})
+		return m.Tell(PanesMsg{})
+	}
+	reply(hooks.Answer{Err: "no part of yours with the id " + r.Part + " waits for a prompt: the user skipped it, or closed its tab " +
 		"(nerdr tells you what became of it), you sent the part again and it has a new id, or it is not an id nerdr gave you for a part. " +
 		"For a part the user wants after all, send the plan again"})
 	return nil
@@ -421,6 +522,9 @@ func (m *Core) SpinoffCreate(t *Tab, pt spinoff.Part, kind agents.Kind, name str
 	}
 }
 
+// spinoffGit is held while makePart has git make a part's worktrees.
+var spinoffGit sync.Mutex
+
 // makePart makes the branch res.Outcome.Branch and its worktrees in repos
 // under wtRoot, for part res.Outcome.Part, and gets them ready with the
 // setup allowed in the file allowed; then, with pick set, has it bring the
@@ -433,6 +537,12 @@ func makePart(res *SpinoffMsg, wtRoot, allowed string, ports workspace.Ports, re
 		res.Err = err
 		return
 	}
+	// One at a time: the parts of a plan are made beside each other, and
+	// git does not take two fetches into one repository. Their setup, which
+	// can take long, is not waited for.
+	spinoffGit.Lock()
+	unlock := sync.OnceFunc(spinoffGit.Unlock)
+	defer unlock()
 	plan, err := workspace.MakePlan(wtRoot, name, repos)
 	// An unpinned base is one the agent that sent the part could have moved.
 	plan.Sandboxed = pt.Sandboxed
@@ -458,6 +568,7 @@ func makePart(res *SpinoffMsg, wtRoot, allowed string, ports workspace.Ports, re
 		res.Err = err
 		return
 	}
+	unlock()
 	res.Plan, res.Outcome.Dir = plan, plan.Dir
 	// Made ready before the agent's commits are brought in: setup runs
 	// the code it finds as the user, and theirs is the agent's to run.
@@ -615,8 +726,68 @@ func (f *SpinoffFailure) For(part string) bool { return f != nil && f.Part == pa
 // gone through since, an answer late, is not recorded: its failure would
 // be taken for that of the part asked about now.
 func (m *Core) spinoffFailed(t *Tab, part, branch, err string) Cmd {
-	if t != nil && t.Spinoff != nil && len(t.Spinoff.Next) > 0 && t.Spinoff.Next[0].ID == part {
+	if t != nil && t.Spinoff.Asks() && t.Spinoff.Next[0].ID == part {
 		t.SpinoffFailed = &SpinoffFailure{Part: part, Branch: branch, Err: err}
 	}
 	return m.Tell(SpinoffFailedMsg{T: m.Ref(t), Part: part, Branch: branch, Err: err})
+}
+
+// spinoffFirst is called when another of t's parts than before is first in
+// line: what was done about the one before is not about it, and why its
+// own tab was not made, if it was tried, is.
+func (t *Tab) spinoffFirst() {
+	t.SpinoffFailed, t.SpinoffBusy, t.SpinoffHold, t.SpinoffHeldUntil = nil, "", "", time.Time{}
+	if !t.Spinoff.Asks() {
+		return
+	}
+	id := t.Spinoff.Next[0].ID
+	if i := slices.IndexFunc(t.SpinoffFailedLater, func(f SpinoffFailure) bool { return f.Part == id }); i >= 0 {
+		f := t.SpinoffFailedLater[i]
+		t.SpinoffFailed = &f
+		t.SpinoffFailedLater = slices.Delete(slices.Clone(t.SpinoffFailedLater), i, i+1)
+	}
+}
+
+// spinoffBehind has t's first part, to have the branch name, be made while
+// the user is asked about the next.
+func (m *Core) spinoffBehind(t *Tab, name string) Cmd {
+	t.Spinoff.Make(name)
+	t.spinoffFirst()
+	m.SaveSession()
+	return m.Tell(SpinoffNextMsg{T: m.Ref(t), Left: t.Spinoff.Asking()})
+}
+
+// spinoffBack has t's part with the id part, whose tab could not be made
+// behind the dialog, be asked about again: after those still to be, so it
+// does not take the place of the one the user is at.
+func (m *Core) spinoffBack(t *Tab, part, branch, why string) Cmd {
+	pt, ok := t.Spinoff.Made(part)
+	if !ok {
+		return nil
+	}
+	t.Spinoff.Add(pt)
+	f := SpinoffFailure{Part: part, Branch: branch, Err: why}
+	t.SpinoffFailedLater = append(t.SpinoffFailedLater, f)
+	if t.Spinoff.Asking() == 1 {
+		t.spinoffFirst()
+	}
+	m.SaveSession()
+	// The light first: the tab is red again if nothing was asked about.
+	cmd := m.DetectAll(time.Now())
+	return Batch(cmd, m.Tell(SpinoffFailedMsg{T: m.Ref(t), Part: part, Branch: branch, Err: why}))
+}
+
+// spinoffMaking is how many tabs are being made for parts, each with its
+// place under max_tabs.
+func (m *Core) spinoffMaking() int {
+	n := 0
+	for _, t := range m.Tabs {
+		if t.Spinoff != nil {
+			n += len(t.Spinoff.Making)
+		}
+		if t.SpinoffMakes {
+			n++
+		}
+	}
+	return n
 }

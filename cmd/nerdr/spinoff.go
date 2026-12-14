@@ -50,9 +50,9 @@ Only when the user asks for it. The plan is JSON:
 Send the plan without the prompts first: nerdr asks the user about the
 first part at once, and prints the id it gave each part. Then write each
 part's prompt and send it with --prompt and that id, as the command it
-prints; the user goes through the parts meanwhile, and a tab is made once
-its prompt has come. Send every part's prompt, even for a part the user
-may skip.
+prints; the user goes through the parts meanwhile, and the agent of a tab
+made waits for its prompt. Send every part's prompt, even for a part the
+user may skip.
 
 The plan is checked first — branch names, and that no branch stands in
 their way (git can have no deps/… beside a branch deps, nor a beside
@@ -129,7 +129,7 @@ func runSpinoff(args []string) int {
 		fmt.Printf("\nNote: %s.\n", n)
 	}
 	if cmds := promptCommands(plan.Parts, ids); cmds != "" {
-		fmt.Printf("\nThe user is being asked about them now, and a tab waits for its prompt: write each\n"+
+		fmt.Printf("\nThe user is making the tabs now, and each new agent waits for its prompt: write each\n"+
 			"part's prompt and send it at once, one command each, before you do anything else:\n\n%s", cmds)
 	}
 	return 0

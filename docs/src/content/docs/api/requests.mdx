@@ -156,7 +156,9 @@ waiting has no `spinoff`.
 
 - `parts` are in the order they are gone through; only the first can be
   answered. `done` counts the parts of the plan gone through already, so
-  the first is part `done`+1 of `done`+`parts.length`.
+  the first is part `done`+1 of `done`+`parts.length`. A part whose tab
+  is being made from nerdr's window, while the next is asked about, counts
+  as done; it comes back last in `parts` if its tab could not be made.
 - A part's `branch` is the name the agent proposes, `summary` what it
   says of the part, and `commits` the commits in the tab's branch that
   already have its work. `repos` are the repositories (by their folder in
@@ -164,7 +166,7 @@ waiting has no `spinoff`.
   its commits are in.
 - `prompt_ready` says whether the agent has sent the prompt the new
   agent is to be given; the agent may send it after the plan, and the
-  tab cannot be made before it comes. The prompt itself is not sent.
+  API cannot make the tab before it comes. The prompt itself is not sent.
 - `sandboxed` is set when the agent that sent it runs in a sandbox: only
   an agent set `sandboxed = true` may run in its tab. `kinds` are the
   agents that may, and `kind` the one picked if you name none.

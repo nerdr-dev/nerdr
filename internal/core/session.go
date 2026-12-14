@@ -96,6 +96,17 @@ func (m *Core) Restore(sess state.Session, now time.Time) {
 		TrustWorktrees(t)
 		t.TakeQueue()
 		m.RestoreAgents(t)
+		if t.Spinoff != nil {
+			// What was being made as nerdr ended is asked about again.
+			t.Spinoff.Making = nil
+			for i := range t.Spinoff.Next {
+				// From before parts had ids: each is told from the others
+				// by it.
+				if pt := &t.Spinoff.Next[i]; pt.ID == "" {
+					pt.ID = NewTabID()
+				}
+			}
+		}
 		if t.LastActive.IsZero() {
 			t.LastActive = now // from before it was kept: not cold on that account
 		}

@@ -70,6 +70,9 @@ func TestSpinoff(t *testing.T) {
 	h.keys("\x18") // ctrl+x
 	h.waitGone("New tab", 2*time.Second)
 
+	// The tabs are made while the dialog goes on.
+	h.waitTabBar("renamed-a", 20*time.Second)
+	h.waitTabBar("part-b", 20*time.Second)
 	wts := filepath.Join(root, "worktrees")
 	if _, err := os.Stat(filepath.Join(wts, "renamed-a-repoA", "part-a.txt")); err != nil {
 		t.Fatalf("part A's commit is not on its branch: %v", err)
@@ -90,10 +93,7 @@ func TestSpinoff(t *testing.T) {
 	if strings.TrimSpace(string(out)) != "renamed-a" {
 		t.Fatalf("branch %q", out)
 	}
-	h.waitTabBar("renamed-a", 2*time.Second)
-	h.waitTabBar("part-b", 2*time.Second)
-	// Part B was made once its prompt came, after the plan, and its agent
-	// was given it.
+	// Part B's prompt came after the plan, and its agent was given it.
 	log := filepath.Join(scratch, "agent.log")
 	for i := 0; i < 100 && !strings.Contains(readFile(log), "given: Prompt for part B"); i++ {
 		time.Sleep(100 * time.Millisecond)

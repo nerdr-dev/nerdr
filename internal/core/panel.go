@@ -127,7 +127,7 @@ func (m *Core) SetLast(t *Tab, msg string) {
 		return
 	}
 	t.Recap = ""
-	t.LastAt = time.Now()
+	t.LastAt, t.PartPutAt = time.Now(), time.Time{}
 	if msg = strings.TrimSpace(clean.Text(msg)); msg != "" {
 		// Sent again, "go on" is in the list twice, though Last stays.
 		t.SeedPrompts()
@@ -149,6 +149,9 @@ func (m *Core) NoteLast(t *Tab, msg string, at time.Time) bool {
 	msg = strings.TrimSpace(clean.Text(msg))
 	if msg == "" || msg == t.Last {
 		return false
+	}
+	if at.After(t.PartPutAt) {
+		t.PartPutAt = time.Time{}
 	}
 	t.SeedPrompts()
 	t.Last = msg

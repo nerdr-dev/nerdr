@@ -250,7 +250,7 @@ func ScreenTail(t *Tab, n int) []string {
 // tabLimitReached reports whether max_tabs are open.
 func (m *Core) TabLimitReached() bool {
 	n := IntOr0(m.Cfg.MaxTabs)
-	return n > 0 && len(m.Tabs) >= n
+	return n > 0 && len(m.Tabs)+m.spinoffMaking() >= n
 }
 
 // isOn and intOr0 read a setting that config.Load always fills in, and a

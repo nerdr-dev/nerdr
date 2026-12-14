@@ -174,6 +174,37 @@ func TestAPISpinoffCreate(t *testing.T) {
 	}
 }
 
+// TestAPISpinoffMadeBehind: a part made behind the dialog is past for the
+// API while another is asked about, is busy when it is the last, and is
+// waiting again when its tab could not be made.
+func TestAPISpinoffMadeBehind(t *testing.T) {
+	m, tab, repo := spinoffCore(t)
+	behind := func(name string) {
+		SpinoffCreate{T: m.Ref(tab), Part: tab.Spinoff.Next[0], Kind: agents.Claude, Name: name, Behind: true,
+			Repos: []workspace.Repo{{Name: "api", Path: repo}}}.Do(m)
+	}
+	behind("work")
+	s := m.APIState().Tabs[0].Spinoff
+	if len(s.Parts) != 1 || s.Parts[0].ID != "p2" || s.Done != 1 || s.Busy != "" {
+		t.Fatalf("while the second is asked about: %+v", s)
+	}
+	if _, err := m.APISpinoffSkip("t1", "p1"); err == nil || !strings.Contains(err.Error(), "being made") {
+		t.Errorf("skip of the one being made: %v", err)
+	}
+	behind("fix-b")
+	if s = m.APIState().Tabs[0].Spinoff; len(s.Parts) != 2 || s.Done != 0 || s.Busy != "making work…" {
+		t.Fatalf("with none asked about: %+v", s)
+	}
+	if _, err := m.APISpinoffSkip("t1", "p1"); err == nil || !strings.Contains(err.Error(), "being made") {
+		t.Errorf("skip of the first, being made: %v", err)
+	}
+	m.SpinoffMade(SpinoffMsg{T: tab, Outcome: spinoff.Outcome{Part: spinoff.Part{ID: "p1"}, Branch: "work"}, Err: errors.New("taken")})
+	s = m.APIState().Tabs[0].Spinoff
+	if len(s.Parts) != 1 || s.Parts[0].ID != "p1" || s.Done != 1 || s.Busy != "" || s.Failed == nil || s.Failed.Err != "taken" {
+		t.Fatalf("after it failed: %+v", s)
+	}
+}
+
 // TestAPISpinoffCreateWritesAnew: reuse false starts the branch without
 // the part's commits, with the agent named.
 func TestAPISpinoffCreateWritesAnew(t *testing.T) {
