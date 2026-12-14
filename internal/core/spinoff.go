@@ -245,7 +245,35 @@ func newSessionTab(id, name, dir string, kind agents.Kind, model, group string, 
 	return state.Tab{ID: id, Name: name, Dir: dir, Agent: kind, Model: model, Worktrees: wts, Group: group}
 }
 
-// onSpinoff takes the parts an agent sent.
+// partPlaces are the repositories part pt, sent from a tab on wts, is for:
+// the tab's by path, whether the agent named them or InRepos says so, and
+// those it named that are none of the tab's by name; sorted.
+func partPlaces(wts []workspace.Worktree, pt spinoff.Part) []string {
+	var out []string
+	unknown := UnknownRepos(wts, pt.Repos)
+	for _, n := range unknown {
+		out = append(out, "name:"+n)
+	}
+	if len(unknown) == 0 || len(unknown) < len(pt.Repos) {
+		for i, on := range SpinoffRepos(wts, pt) {
+			if on {
+				out = append(out, filepath.Clean(wts[i].Path))
+			}
+		}
+	}
+	slices.Sort(out)
+	return slices.Compact(out)
+}
+
+// sentAgain reports whether pt is the part w that waits, sent again: by
+// the same agent, the same branch in the same repositories of a tab on
+// wts. Both have their From and InRepos.
+func sentAgain(wts []workspace.Worktree, w, pt spinoff.Part) bool {
+	return w.From == pt.From && w.Branch == pt.Branch && slices.Equal(partPlaces(wts, w), partPlaces(wts, pt))
+}
+
+// onSpinoff takes the parts an agent sent. One that waits already, sent
+// again, takes the place of the one before.
 func (m *Core) OnSpinoff(r hooks.Report) Cmd {
 	reply := Answerer(r)
 	t := m.AgentByHook(r.Pane)
@@ -270,16 +298,33 @@ func (m *Core) OnSpinoff(r hooks.Report) Cmd {
 	// together, kept with the session, and are no more than one either:
 	// the user goes through each.
 	dropped := 0
-	var ids []string
+	var ids, making []string
+	again := false // the part asked about was sent again
 	for _, pt := range r.Spinoff {
-		if len(t.Spinoff.Next) >= spinoff.MaxParts {
+		pt.From, pt.Sandboxed = from, confined
+		pt.InRepos = commitRepos(t.Worktrees, pt)
+		at := slices.IndexFunc(t.Spinoff.Next, func(w spinoff.Part) bool { return sentAgain(t.Worktrees, w, pt) })
+		switch {
+		case at == 0 && t.SpinoffBusy != "":
+			making = append(making, pt.Branch)
+			continue
+		case at < 0 && len(t.Spinoff.Next) >= spinoff.MaxParts:
 			dropped++
 			continue
 		}
-		pt.From, pt.Sandboxed = from, confined
 		pt.ID = NewTabID() // what its prompt comes by, if after (OnSpinoffPrompt)
-		pt.InRepos = commitRepos(t.Worktrees, pt)
-		t.Spinoff.Next = append(t.Spinoff.Next, pt)
+		if at >= 0 {
+			// In place of the one that waits: both kept, the tab made for
+			// the first would stand in the way of the second's. Its new id
+			// keeps an answer to the old one from being taken for it.
+			t.Spinoff.Next[at] = pt
+		} else {
+			t.Spinoff.Next = append(t.Spinoff.Next, pt)
+		}
+		if at == 0 {
+			again = true
+			t.SpinoffWait, t.SpinoffFailed = nil, nil
+		}
 		ids = append(ids, pt.ID+"\t"+pt.Branch)
 	}
 	reply(hooks.Answer{Text: strings.Join(ids, "\n")})
@@ -288,8 +333,16 @@ func (m *Core) OnSpinoff(r hooks.Report) Cmd {
 		m.AddMessage(sender, fmt.Sprintf("nerdr: %d of the parts you sent were left out: %d parts already wait for the user to go through. "+
 			"Send them again once the user has been through those.", dropped, spinoff.MaxParts), true)
 	}
+	if len(making) > 0 {
+		m.AddMessage(sender, "nerdr: the tab for "+strings.Join(making, ", ")+" is being made already, from what you sent before: "+
+			"what you sent now is left out. You are told what becomes of it.", true)
+	}
 	m.SaveSession()
 	cmd := m.DetectAll(time.Now()) // the light turns red at once
+	if again {
+		// A dialog open on the old one is filled in anew.
+		cmd = Batch(cmd, m.Tell(SpinoffNextMsg{T: m.Ref(t), Left: len(t.Spinoff.Next)}))
+	}
 	if t == m.Front() && m.Client.DialogClosed() {
 		return Batch(cmd, m.Tell(SpinoffAskMsg{T: m.Ref(t)}))
 	}
@@ -335,7 +388,8 @@ func (m *Core) OnSpinoffPrompt(r hooks.Report) Cmd {
 		}
 	}
 	reply(hooks.Answer{Err: "no part of yours with the id " + r.Part + " waits for the user: they have been through it already " +
-		"(nerdr tells you what became of it), or it is not an id nerdr gave you for a part"})
+		"(nerdr tells you what became of it), you sent the part again and it has a new id, or it is not an id nerdr gave you for a part. " +
+		"For a part the user wants after all, send the plan again"})
 	return nil
 }
 

@@ -67,6 +67,9 @@ type spinoffDialog struct {
 	others   bool
 	repoNote string
 	err      string
+	// limited is why the tab was not made the last time, when the tab
+	// limit stood in the way: told the agent should the part be skipped.
+	limited string
 	// on is the machine to make the tab on, picked with ctrl+t; nil for
 	// the tab's own (see target). On another, found is where it has the
 	// tab's repositories, by its answer to find, nil while it is asked.
@@ -152,6 +155,7 @@ func (d *spinoffDialog) reset(m *Model) bool {
 	d.branch.SetValue(pt.Branch)
 	d.branch.CursorEnd()
 	d.rewrite, d.showPrompt, d.promptTop, d.err, d.waiting, d.stopped = false, false, 0, "", false, ""
+	d.limited = ""
 	if !d.resetTarget(m) {
 		return false
 	}
@@ -478,7 +482,9 @@ func (m *Model) spinoffMake(d *spinoffDialog) tea.Cmd {
 	if d.remote(m) {
 		on = " there"
 	}
+	d.limited = ""
 	if d.target(m).Core.TabLimitReached() {
+		d.limited = "the tab limit (max_tabs) was reached" + on
 		d.err = "the tab limit (max_tabs) is reached" + on + ": close a tab" + on + " first, or skip this part"
 		return nil
 	}
@@ -600,7 +606,12 @@ func (m *Model) spinoffSkip(t *core.Tab, all bool) tea.Cmd {
 	var cmds []tea.Cmd
 	for t.Spinoff != nil && len(t.Spinoff.Next) > 0 {
 		left := len(t.Spinoff.Next)
-		cmds = append(cmds, m.spinoffNext(t, spinoff.Outcome{Part: t.Spinoff.Next[0], Skipped: true}))
+		o := spinoff.Outcome{Part: t.Spinoff.Next[0], Skipped: true}
+		if d, ok := m.dialog.(*spinoffDialog); ok && d.t == t && d.limited != "" {
+			o.Err, o.Branch = d.limited, strings.TrimSpace(d.branch.Value())
+			d.limited = "" // of this part alone
+		}
+		cmds = append(cmds, m.spinoffNext(t, o))
 		// A core that could not be reached left the part where it was:
 		// asking again would never end.
 		if !all || t.Spinoff == nil || len(t.Spinoff.Next) >= left {
@@ -617,14 +628,15 @@ func (m *Model) spinoffNext(t *core.Tab, o spinoff.Outcome) tea.Cmd {
 
 // spinoffMoved is t's first part done with, left more to go through: the
 // next is asked about, in the dialog when it is shown or when nothing else
-// is; with none left, the dialog closes.
+// is; with none left, the dialog closes. The last may have been gone
+// through since it was told: t is as its core has it now.
 func (m *Model) spinoffMoved(t *core.Tab, left int) tea.Cmd {
 	if p := m.parkedFor(t); p != nil {
 		m.unpark(p) // its part is done with
 	}
 	d, shown := m.dialog.(*spinoffDialog)
 	shown = shown && d.t == t
-	if left == 0 {
+	if left == 0 || t.Spinoff == nil || len(t.Spinoff.Next) == 0 {
 		if shown {
 			m.dialog = nil
 		}
