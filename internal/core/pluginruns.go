@@ -91,8 +91,9 @@ func ValueText(v any) string {
 	return fmt.Sprint(v)
 }
 
-// RunAskWait is how long the user has to say yes to an agent's run: short
-// of how long the agent waits for nerdr's answer.
+// RunAskWait is how long the command of an agent's run waits for the user
+// to say yes: short of how long it waits for nerdr's answer. The question
+// itself waits on.
 const RunAskWait = hooks.PluginAskWait - 10*time.Second
 
 // MaxTold is the most of what a watching run printed one message to its
@@ -283,64 +284,57 @@ func (m *Core) OnRunPlugin(r hooks.Report, from *Tab) Cmd {
 		return nil
 	}
 	confined := m.Confined(r, from)
-	start := func() Cmd {
-		defer dir.Close()
-		if time.Now().After(deadline) {
-			// The command that asked may already have been told the
-			// answer did not come; it must not start then.
-			reply(hooks.Answer{Text: RunUnanswered})
-			return nil
-		}
-		// What runs is the plugin as the user allowed it, though it was
-		// asked about a while ago.
-		if q, now, err := plugin.Fresh(p); err != nil || now != key || q.Err != "" {
-			reply(hooks.Answer{Text: RunNotAllowed})
-			return nil
-		}
-		if why := m.RunLimit(from); why != "" {
-			reply(hooks.Answer{Err: why})
-			return nil
-		}
-		// Another tab's agent may have started it while the user was asked.
-		if why := m.GlobalBusy(from, p); why != "" {
-			reply(hooks.Answer{Err: why})
-			return nil
-		}
-		run, err := m.LaunchRun(from, p, vals, dir, confined, key)
-		if err != nil {
-			reply(hooks.Answer{Err: p.Name + ": " + err.Error()})
-			return nil
-		}
-		reply(hooks.Answer{Text: "started " + run.Id})
-		return m.Tell(PluginRunMsg{T: m.Ref(o), P: p, Run: run.Id})
+	run := &runAsk{from: from, gen: from.Gen, p: p, key: key, vals: vals, dir: dir, confined: confined, reply: reply, deadline: deadline}
+	if !m.Cfg.ConfirmPluginRuns && !p.Confirm && !confined {
+		return m.startRun(run)
 	}
-	if m.Cfg.ConfirmPluginRuns || p.Confirm || confined {
-		where := r.Dir
-		if where == "" {
-			where = o.Dir
-		}
-		if p.IsGlobal() {
-			where = HomeDir()
-		}
-		decide := func(answer string) Cmd {
-			if answer == AnswerAllowed {
-				return start()
-			}
-			dir.Close()
-			reply(hooks.Answer{Text: answer})
-			return nil
-		}
-		if m.Asked(AskPluginRun) || m.HasClient() && !m.Client.DialogClosed() {
-			// Asked again once the user is free to answer.
-			m.Toast(o.Name + ": " + m.AgentLabel(o, from) + " would run the plugin " + p.Name + ", and asks again soon")
-			return decide(RunBusy)
-		}
-		// With no client the question waits for one as long as the agent
-		// waits for its answer: only a user can say yes.
-		q := &Question{Kind: AskPluginRun, A: m.Ref(from), P: p, Vals: vals, Dir: where, Confined: confined, Until: time.Now().Add(RunAskWait)}
-		return m.Ask(q, decide)
+	if g := m.takeGrant(run); g != nil {
+		g.dir.Close()
+		return m.startRun(run)
 	}
-	return start()
+	where := r.Dir
+	if where == "" {
+		where = o.Dir
+	}
+	if p.IsGlobal() {
+		where = HomeDir()
+	}
+	return m.askRun(run, where)
+}
+
+// startRun starts r, which the user allows, and answers the command
+// waiting for it.
+func (m *Core) startRun(r *runAsk) Cmd {
+	defer r.dir.Close()
+	from, p, reply := r.from, r.p, r.reply
+	if time.Now().After(r.deadline) {
+		// The command that asked may already have been told the
+		// answer did not come; it must not start then.
+		reply(hooks.Answer{Text: RunUnanswered})
+		return nil
+	}
+	// What runs is the plugin as the user allowed it, though it was
+	// asked about a while ago: unchanged, and still allowed.
+	if q, now, err := plugin.Fresh(p); err != nil || now != r.key || q.Err != "" || !plugin.AllowedKey(PluginsAllowedFile(), r.key) {
+		reply(hooks.Answer{Text: RunNotAllowed})
+		return nil
+	}
+	if why := m.RunLimit(from); why != "" {
+		reply(hooks.Answer{Err: why})
+		return nil
+	}
+	// Another tab's agent may have started it while the user was asked.
+	if why := m.GlobalBusy(from, p); why != "" {
+		reply(hooks.Answer{Err: why})
+		return nil
+	}
+	run, err := m.LaunchRun(from, p, r.vals, r.dir, r.confined, r.key)
+	if err != nil {
+		reply(hooks.Answer{Err: p.Name + ": " + err.Error()})
+		return nil
+	}
+	reply(hooks.Answer{Text: "started " + run.Id})
+	return m.Tell(PluginRunMsg{T: m.Ref(from.Owner()), P: p, Run: run.Id})
 }
 
 // launchRun starts plugin p with vals in dir for agent a, as the user,

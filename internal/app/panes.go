@@ -405,6 +405,7 @@ func (m *Model) goToPane(t *core.Tab, p *core.PaneTab) tea.Cmd {
 // its tab, with its pane given the keyboard.
 func (m *Model) goToAgent(a *core.Tab) tea.Cmd {
 	o := a.Owner()
+	m.asksAgain(a)
 	p := a.PaneOf()
 	if p == nil {
 		return m.selectTab(m.fleet.TabIndex(o))

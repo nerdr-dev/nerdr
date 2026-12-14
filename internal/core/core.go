@@ -46,8 +46,10 @@ type Core struct {
 	clients int
 	// Asking is what waits for the user to answer, the first asked first;
 	// see Asked.
-	Asking  []*Question
-	lastAsk int
+	Asking []*Question
+	// runGrants are the runs the user said yes to after the command that
+	// asked had ended: see pluginask.go.
+	runGrants []*runAsk
 
 	// pluginRuns is the runs of plugins by agents; see pluginruns.go.
 	PluginRuns PluginRuns

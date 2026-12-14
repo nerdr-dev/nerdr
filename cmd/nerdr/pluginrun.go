@@ -39,9 +39,10 @@ const (
 var whyNot = map[string]string{
 	notAllowed: "the user has not allowed it as it is now. They allow it in nerdr's F5, with a, after reading it: " +
 		"tell them, and do not copy or change it to get round this.",
-	declined:   "the user said no to this run. Do not run it again unless they ask you to.",
-	busy:       "the user was answering another question in nerdr, so they were not asked. Try again in a little while.",
-	unanswered: "the user was asked to say yes to the run, and did not answer in time. Tell them it waits for them, and run it again when they ask.",
+	declined: "the user said no to this run. Do not run it again unless they ask you to.",
+	busy:     "the user has not yet answered about another run you asked for, so they were not asked about this one. Try again once they have.",
+	unanswered: "the user has not answered yet. The question waits for them in this tab: tell them so and end your turn. " +
+		"Their answer comes to you as a message from nerdr; run it again when that says yes.",
 }
 
 // agentTab is the tab and socket of the nerdr whose agent this runs

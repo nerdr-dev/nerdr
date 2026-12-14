@@ -9,10 +9,13 @@ import (
 	"testing"
 	"time"
 
+	"github.com/nerdr-dev/nerdr/internal/agents"
 	"github.com/nerdr-dev/nerdr/internal/core"
 	"github.com/nerdr-dev/nerdr/internal/hooks"
 	"github.com/nerdr-dev/nerdr/internal/input"
 	"github.com/nerdr-dev/nerdr/internal/plugin"
+	"github.com/nerdr-dev/nerdr/internal/state"
+	"github.com/nerdr-dev/nerdr/internal/term"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
@@ -287,8 +290,258 @@ func TestPluginRunConfirmed(t *testing.T) {
 	c = askRun(m, tb, "free", vals)
 	m.home().Core.Asking[0].Until = time.Now().Add(-time.Second)
 	m.home().Core.ExpireAsks(time.Now())
-	if a := answered(c); a != core.RunUnanswered || m.dialog != nil {
+	if a := answered(c); a != core.RunUnanswered || m.dialog == nil {
 		t.Fatalf("a question not answered in time was answered %q, dialog %T", a, m.dialog)
+	}
+}
+
+// A plugin run asked for in a tab the user has left is asked about there:
+// the tab is red, the dialog comes when they go back, however long that
+// takes, and a yes then lets the agent run the same once more, unasked.
+func TestPluginRunAskedInItsTab(t *testing.T) {
+	cfg := t.TempDir()
+	t.Setenv("XDG_CONFIG_HOME", cfg)
+	m := testModel(t)
+	c := &m.home().Core
+	tb := m.Cur()
+	tb.Dir = t.TempDir()
+	other := &core.Tab{AgentState: core.Agent{Tab: state.Tab{ID: "other", Name: "other", Dir: t.TempDir()}}}
+	c.Tabs = append(c.Tabs, other)
+	defer m.Shutdown()
+	allowedPlugin(t, cfg, "careful", "description = \"Careful.\"\nrun = [\"true\"]\nconfirm = true\n[[params]]\nname = \"target\"\n")
+	vals := map[string]any{"target": "prod"}
+	here, there := m.fleet.TabIndex(tb), m.fleet.TabIndex(other)
+	goTo := func(i int) {
+		m.selectTab(i)
+		m.Update(core.RedrawMsg{})
+	}
+
+	goTo(there)
+	ask := askRun(m, tb, "careful", vals)
+	if m.dialog != nil || tb.Lit() != core.StBlocked || answered(ask) != "" {
+		t.Fatalf("asked in another tab: dialog %T, light %v", m.dialog, tb.Lit())
+	}
+	c.Asking[0].Until = time.Now().Add(-time.Second)
+	c.ExpireAsks(time.Now())
+	if a := answered(ask); a != core.RunUnanswered || len(c.Asking) != 1 || tb.Lit() != core.StBlocked {
+		t.Fatalf("its time up: answered %q, %d asked, light %v", a, len(c.Asking), tb.Lit())
+	}
+
+	goTo(here)
+	if _, ok := m.dialog.(*confirm); !ok {
+		t.Fatalf("back in the tab: dialog %T", m.dialog)
+	}
+	m.Update(keyMsg("esc"))
+	m.Update(core.RedrawMsg{})
+	if m.dialog != nil || len(c.Asking) != 1 {
+		t.Fatalf("esc: dialog %T, %d asked", m.dialog, len(c.Asking))
+	}
+	goTo(there)
+	goTo(here)
+	m.Update(keyMsg("y"))
+	if m.dialog != nil || len(c.Asking) != 0 || len(c.PluginRuns.ByID) != 0 || tb.AsksRun != "" {
+		t.Fatalf("a late yes: dialog %T, %d asked, %d runs", m.dialog, len(c.Asking), len(c.PluginRuns.ByID))
+	}
+	if n := len(tb.Messages); n != 1 || !tb.Messages[0].Auto || !strings.Contains(tb.Messages[0].Text, "said yes") {
+		t.Fatalf("the agent was not told: %+v", tb.Messages)
+	}
+
+	// The yes is for that run alone, and once.
+	ask = askRun(m, tb, "careful", map[string]any{"target": "other"})
+	if answered(ask) != "" || m.dialog == nil {
+		t.Fatal("a run with other values was not asked about")
+	}
+	m.Update(keyMsg("n"))
+	if a := answered(ask); a != core.RunDeclined {
+		t.Fatalf("no was answered %q", a)
+	}
+	started(t, m, askRun(m, tb, "careful", vals))
+	ask = askRun(m, tb, "careful", vals)
+	if answered(ask) != "" || m.dialog == nil {
+		t.Fatal("the yes was good for a second run")
+	}
+
+	// Asked again by a new command, the one question is for that.
+	again := askRun(m, tb, "careful", vals)
+	if a := answered(ask); a != core.RunUnanswered || len(c.Asking) != 1 {
+		t.Fatalf("the command before was answered %q, %d asked", a, len(c.Asking))
+	}
+	m.Update(keyMsg("y"))
+	started(t, m, again)
+
+	// Its agent started anew, a question goes.
+	askRun(m, tb, "careful", vals)
+	tb.Gen++
+	c.ExpireAsks(time.Now())
+	m.Update(core.RedrawMsg{})
+	if len(c.Asking) != 0 || m.dialog != nil || len(tb.Messages) != 1 {
+		t.Fatalf("a question of an agent gone stays: %d asked, dialog %T", len(c.Asking), m.dialog)
+	}
+}
+
+// A yes starts nothing for an agent started anew since it asked, nor a
+// plugin no longer allowed; and a question answered is not shown again
+// while the copy of core's state still has it, the tab left and come back
+// to or not.
+func TestPluginRunAnsweredLate(t *testing.T) {
+	cfg := t.TempDir()
+	t.Setenv("XDG_CONFIG_HOME", cfg)
+	m := testModel(t)
+	c := &m.home().Core
+	tb := m.Cur()
+	tb.Dir = t.TempDir()
+	other := &core.Tab{AgentState: core.Agent{Tab: state.Tab{ID: "other", Name: "other", Dir: t.TempDir()}}}
+	c.Tabs = append(c.Tabs, other)
+	defer m.Shutdown()
+	allowedPlugin(t, cfg, "careful", "description = \"Careful.\"\nrun = [\"true\"]\nconfirm = true\n")
+
+	ask := askRun(m, tb, "careful", nil)
+	first := c.Asking[0].ID
+	tb.Gen++
+	c.Answer(first, core.AnswerAllowed)
+	if a := answered(ask); a != core.RunUnanswered || len(c.PluginRuns.ByID) != 0 {
+		t.Fatalf("a yes for an agent gone was answered %q, %d runs", a, len(c.PluginRuns.ByID))
+	}
+
+	ask = askRun(m, tb, "careful", nil)
+	if err := os.Remove(core.PluginsAllowedFile()); err != nil {
+		t.Fatal(err)
+	}
+	q := c.Asking[0]
+	m.Update(keyMsg("y"))
+	if a := answered(ask); a != core.RunNotAllowed || len(c.PluginRuns.ByID) != 0 {
+		t.Fatalf("a plugin no longer allowed was answered %q, %d runs", a, len(c.PluginRuns.ByID))
+	}
+
+	// The copy behind core: the question is still in it.
+	c.Asking = append(c.Asking, q)
+	for _, i := range []int{m.fleet.TabIndex(tb), m.fleet.TabIndex(other), m.fleet.TabIndex(tb)} {
+		m.selectTab(i)
+		m.Update(core.RedrawMsg{})
+		if m.dialog != nil {
+			t.Fatalf("an answered question is shown again: %T", m.dialog)
+		}
+	}
+	// The answer lost on the way: asked again.
+	for k := range m.asksAnswered {
+		m.asksAnswered[k] = time.Now().Add(-runAnswerWait)
+	}
+	m.Update(core.RedrawMsg{})
+	if m.dialog == nil {
+		t.Fatal("a question whose answer was lost is not shown again")
+	}
+	c.Asking = nil
+}
+
+// A yes for an agent whose program has exited, its light not yet saying
+// so, starts nothing and leaves no message for the next program.
+func TestPluginRunAnsweredAfterExit(t *testing.T) {
+	cfg := t.TempDir()
+	t.Setenv("XDG_CONFIG_HOME", cfg)
+	m := testModel(t)
+	c := &m.home().Core
+	tb := m.Cur()
+	tb.Dir = t.TempDir()
+	defer m.Shutdown()
+	allowedPlugin(t, cfg, "careful", "description = \"Careful.\"\nrun = [\"true\"]\nconfirm = true\n")
+	for _, late := range []bool{false, true} {
+		pane, err := term.Start([]string{"cat"}, tb.Dir, os.Environ(), 80, 24, func() {})
+		if err != nil {
+			t.Fatal(err)
+		}
+		tb.Pane, tb.Light = pane, core.StIdle
+		ask := askRun(m, tb, "careful", nil)
+		if late {
+			c.Asking[0].Until = time.Now().Add(-time.Second)
+			c.ExpireAsks(time.Now())
+		}
+		pane.Close()
+		for end := time.Now().Add(5 * time.Second); ; time.Sleep(5 * time.Millisecond) {
+			if exited, _, _ := pane.Exited(); exited {
+				break
+			}
+			if time.Now().After(end) {
+				t.Fatal("the program did not end")
+			}
+		}
+		c.Answer(c.Asking[0].ID, core.AnswerAllowed)
+		if a := answered(ask); a != core.RunUnanswered || len(c.PluginRuns.ByID) != 0 || len(tb.Messages) != 0 {
+			t.Fatalf("late %v: answered %q, %d runs, messages %+v", late, a, len(c.PluginRuns.ByID), tb.Messages)
+		}
+	}
+	tb.Pane = nil
+}
+
+// Two agents of one tab ask: one left for later does not hold up the
+// other, and going to an agent asks its question, not the first one's.
+func TestPluginRunAskedByTwoAgents(t *testing.T) {
+	cfg := t.TempDir()
+	t.Setenv("XDG_CONFIG_HOME", cfg)
+	m := testModel(t)
+	c := &m.home().Core
+	tb := m.Cur()
+	tb.Dir = t.TempDir()
+	defer m.Shutdown()
+	allowedPlugin(t, cfg, "careful", "description = \"Careful.\"\nrun = [\"true\"]\nconfirm = true\n")
+	c.NewAgent(tb, agents.Codex)
+	two := tb.ExtraAgents()[0]
+	m.goToAgent(tb)
+	ask := func(a *core.Tab) {
+		m.Update(hooks.Report{Method: hooks.Plugin, Pane: a.HookKey(), Reply: make(chan hooks.Answer, 1),
+			What: hooks.PluginRun, Name: "careful", Dir: tb.Dir})
+	}
+	asks := func(a *core.Tab) {
+		t.Helper()
+		m.Update(core.RedrawMsg{})
+		if m.dialog == nil || m.pluginAsking == nil || m.pluginAsking.q.A != c.Ref(a) {
+			t.Fatalf("the question of %s is not shown: dialog %T", c.Ref(a).Tab, m.dialog)
+		}
+	}
+	ask(tb)
+	ask(two)
+	if len(c.Asking) != 2 {
+		t.Fatalf("%d asked", len(c.Asking))
+	}
+	asks(tb)
+	m.Update(keyMsg("esc"))
+	asks(two)
+	m.Update(keyMsg("esc"))
+	m.Update(core.RedrawMsg{})
+	if m.dialog != nil {
+		t.Fatalf("both left for later: dialog %T", m.dialog)
+	}
+	m.goToAgent(two)
+	asks(two)
+	m.Update(keyMsg("n"))
+	m.Update(core.RedrawMsg{})
+	if m.dialog != nil || len(c.Asking) != 1 {
+		t.Fatalf("the other's is still for later: dialog %T, %d asked", m.dialog, len(c.Asking))
+	}
+	m.goToAgent(tb)
+	asks(tb)
+}
+
+// A click outside the question, as on another tab, is not an answer: it
+// comes back with the tab.
+func TestPluginRunQuestionClickedAway(t *testing.T) {
+	cfg := t.TempDir()
+	t.Setenv("XDG_CONFIG_HOME", cfg)
+	m := testModel(t)
+	tb := m.Cur()
+	tb.Dir = t.TempDir()
+	defer m.Shutdown()
+	allowedPlugin(t, cfg, "careful", "description = \"Careful.\"\nrun = [\"true\"]\nconfirm = true\n")
+	c := askRun(m, tb, "careful", nil)
+	m.View()
+	m.dialogMouse(tea.MouseClickMsg{X: 0, Y: 0, Button: tea.MouseLeft})
+	m.Update(core.RedrawMsg{})
+	if m.dialog != nil || answered(c) != "" {
+		t.Fatalf("a click outside: dialog %T", m.dialog)
+	}
+	m.selectTab(m.Active)
+	m.Update(core.RedrawMsg{})
+	if _, ok := m.dialog.(*confirm); !ok {
+		t.Fatalf("back in the tab: dialog %T", m.dialog)
 	}
 }
 

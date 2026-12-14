@@ -94,9 +94,10 @@ func (a *Agent) Classify(visible bool, now time.Time) {
 		a.SetStatus(StExited)
 		return
 	}
-	if a.Spinoff != nil {
+	if a.Spinoff != nil || a.AsksRun != "" {
 		// nerdr itself is waiting for the user, whatever the agent does:
-		// to go through the parts it split off.
+		// to go through the parts it split off, or to say whether it may
+		// run a plugin.
 		a.SetStatus(StBlocked)
 		return
 	}

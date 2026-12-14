@@ -57,8 +57,9 @@ A plugin runs only once the user has allowed it as it is now, in nerdr's
 F5 (a): one made or changed, by you or another agent, waits for them. Tell
 the user; do not copy or change it to get round that. The user may also
 be asked to say yes to each run, seeing its parameters: run then waits
-for them, up to about a minute and a half, and a no is final for that
-run: do not run it again unasked.
+for them, up to about a minute and a half, after which their answer
+comes to you as a message. A no is final for that run: do not run it
+again unasked.
 
 A plugin that watches (list says so) goes on: run starts it and returns
 at once, and what it prints comes to you as messages from nerdr, when

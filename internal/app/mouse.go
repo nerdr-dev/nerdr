@@ -312,6 +312,9 @@ func (m *Model) dialogMouse(ev tea.MouseMsg) tea.Cmd {
 		case *reviewDoneDialog:
 			// Told of once: a stray click would lose it unread.
 		default:
+			if c, ok := m.dialog.(*confirm); ok && c.later != nil {
+				c.later(m)
+			}
 			m.dialog = nil
 		}
 	}

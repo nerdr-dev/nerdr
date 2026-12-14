@@ -199,13 +199,12 @@ func (m *Model) Tell(ev core.Event) core.Cmd {
 		case core.AskRepoSetup:
 			m.askRepoSetup(ev.Q)
 		case core.AskPluginRun:
-			m.askPluginRun(ev.Q)
+			// Shown in its agent's tab, once that is the active one: see
+			// askPluginRuns.
 		}
 	case core.AnsweredMsg:
 		m.fleet.Bump()
-		if q := m.pluginAsking; q != nil && q.q.ID == ev.ID && q.mc == m.tellingOn() {
-			q.answered(m)
-		}
+		m.askAnswered(m.tellingOn(), ev.ID)
 	case core.SpinoffAskMsg:
 		m.fleet.Bump()
 		if t := m.fleet.ByRef(ev.T); t != nil {

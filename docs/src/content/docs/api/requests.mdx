@@ -126,7 +126,7 @@ state, which you answer with [`type`](#type).
 | `kind` | Asks |
 |---|---|
 | `repo_setup` | May the setup in `.nerdr.toml` of `repos` run in new worktrees? A tab being made waits for the answer; with no, it is made without the setup |
-| `plugin_run` | May `agent` run `plugin` with `values` in `dir`? If not answered by `until`, the answer is no |
+| `plugin_run` | May `agent` run `plugin` with `values` in `dir`? The agent's command waits until `until`; after that the question has no `until` and stays until it is answered, and the agent gets the answer as a message |
 
 `text` asks the question in one sentence, ready to show.
 

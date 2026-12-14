@@ -48,8 +48,10 @@ you run the command in, and the user sees it run in nerdr's plugins pane.
   yourself, copy it or change it to get round that.
 - The user may have asked to say yes to each run: then `run` waits for
   them, showing them the parameters. When it says they said no, stop
-  and do not run it again unless they ask; when it says they did not
-  answer, tell them it waits for them.
+  and do not run it again unless they ask; when it says they have
+  not answered yet, tell them it waits for them in this tab and end your
+  turn: their answer comes to you as a message from nerdr. On a yes, run
+  the same command again, in the same folder.
 - Your command waits for the run, and the run stops when the command
   does. A plugin that watches goes on by itself (below). Any other run
   that goes on, such as a dev server, belongs where the user sees it:

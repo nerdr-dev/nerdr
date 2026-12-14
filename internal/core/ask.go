@@ -1,6 +1,7 @@
 package core
 
 import (
+	"math/rand/v2"
 	"slices"
 	"sort"
 	"time"
@@ -23,8 +24,9 @@ const (
 	AskRepoSetup AskKind = iota + 1
 	// AskPluginRun is whether agent A may run plugin P with Vals, in the
 	// folder Dir; Confined, that A is in a sandbox and P runs outside it.
-	// Unanswered by Until, it is RunUnanswered. AnswerAllowed runs it;
-	// RunDeclined or RunBusy do not.
+	// AnswerAllowed runs it; any other answer does not. Unanswered by Until,
+	// the agent's command is told so and ends, and the question goes on
+	// waiting: see pluginask.go.
 	AskPluginRun
 )
 
@@ -46,12 +48,9 @@ type Question struct {
 	Confined bool
 	Until    time.Time
 
-	// Shown is set when a client was there to show the question. One never
-	// shown is answered RunBusy at Until, for the agent to ask again, rather
-	// than RunUnanswered.
-	Shown bool
-
 	then func(answer string) Cmd
+	// run is what an AskPluginRun is about, core's alone.
+	run *runAsk
 }
 
 // AskMsg tells the client of Q, a copy, to show and answer by its ID;
@@ -62,10 +61,14 @@ type (
 	AnsweredMsg struct{ ID int }
 )
 
+// newAskID is an ID for a question: random, not counted, so that an answer
+// to a question of the core before this one, which crashed, is none to one
+// of this core's. It is one a JSON number holds exactly.
+func newAskID() int { return int(rand.Int64N(1<<53-1)) + 1 }
+
 // Ask puts q to the user, then goes on with its answer.
 func (m *Core) Ask(q *Question, then func(answer string) Cmd) Cmd {
-	m.lastAsk++
-	q.ID, q.then, q.Shown = m.lastAsk, then, m.HasClient()
+	q.ID, q.then = newAskID(), then
 	m.Asking = append(m.Asking, q)
 	return m.Tell(AskMsg{Q: *q})
 }
@@ -94,26 +97,6 @@ func (m *Core) Answer(id int, answer string) Cmd {
 // Asked reports whether a question of kind is waiting.
 func (m *Core) Asked(kind AskKind) bool {
 	return slices.ContainsFunc(m.Asking, func(q *Question) bool { return q.Kind == kind })
-}
-
-// ExpireAsks answers the runs asked about too long ago: RunUnanswered, or
-// RunBusy when no client was there to show them.
-func (m *Core) ExpireAsks(now time.Time) Cmd {
-	var cmds []Cmd
-	for _, q := range slices.Clone(m.Asking) {
-		if q.Kind != AskPluginRun || !now.After(q.Until) {
-			continue
-		}
-		if !q.Shown {
-			cmds = append(cmds, m.Answer(q.ID, RunBusy))
-			continue
-		}
-		cmds = append(cmds, m.Answer(q.ID, RunUnanswered))
-		if a := m.ByRef(q.A); a != nil {
-			m.Toast(m.AgentLabel(a.Owner(), a) + "'s run of " + q.P.Name + " was not answered in time, and did not run")
-		}
-	}
-	return Batch(cmds...)
 }
 
 // AskSetup goes on with then once the user has said whether the .nerdr.toml

@@ -216,6 +216,11 @@ type Model struct {
 	pluginJobs    map[string]func(m *Model, ev any) tea.Cmd
 	pluginLastJob int
 	pluginAsking  *runQuestion
+	// asksAnswered are the questions answered of late: see askAnswered.
+	asksAnswered map[askKey]time.Time
+	// asksAside are those of the active tab closed without an answer, to
+	// be shown again when the user next comes to the tab or the agent.
+	asksAside map[askKey]bool
 	// pluginsStale is pluginsChanged asked for in a view pane's panel,
 	// to be done for every panel once out of it.
 	pluginsStale bool
@@ -608,6 +613,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		d.close()
 		m.loggingIn = nil
 	}
+	m.askPluginRuns()
 	m.askReviewDone()
 	if m.barRows() != m.laidRows || m.sideW() != m.laidSide {
 		// The repository row came or went: a second repository's first
@@ -1236,6 +1242,7 @@ func (m *Model) selectTab(i int) tea.Cmd {
 		m.split = nil // only tabs of one repository share the screen
 	}
 	m.Active = i
+	m.asksAside = nil // come to, the tab asks again
 	m.scrolling = false
 	t := m.fleet.Tabs()[i]
 	tracked := m.track() // before seen: a finished agent is summed up as finished

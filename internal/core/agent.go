@@ -81,6 +81,9 @@ type Agent struct {
 	// idle debounce; IdleSince is when it last turned idle.
 	Raw       detect.State
 	IdleSince time.Time
+	// AsksRun is the plugin the user is asked whether it may run, "" when
+	// none: the light is red until they answer.
+	AsksRun string
 	// Why is what the last check went by, for the debug log: core's
 	// alone, and not sent, as it changes at every check.
 	Why string `json:"-"`
