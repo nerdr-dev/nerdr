@@ -331,3 +331,38 @@ func TestNeediestTakesABackgroundProcess(t *testing.T) {
 		t.Fatalf("with one working: picked tab %d", i)
 	}
 }
+
+// The turn of an agent that asked for a review ends with a dev server left
+// running: the review it asked for is looked into then, not when the
+// server stops, which it may never do.
+func TestBackgroundProcessStartsTheReviewAskedFor(t *testing.T) {
+	tb := claudeTab(t, claudePromptScreen, "auto mode")
+	tb.Dir = t.TempDir()
+	m := &Model{fleet: fleet.New(&fleet.Machine{Core: core.Core{Tabs: []*core.Tab{tb}}})}
+	m.home().Core.Client = m
+	tb.Light = core.StWorking
+	tb.ReviewAsk = &core.ReadyAsk{}
+	reported(tb, detect.Working, 3*time.Second)
+	tb.Hook.Background, tb.Hook.Processes = true, 1
+	m.home().Core.DetectAgent(tb, true, time.Now())
+	if tb.Light != core.StBackground || !tb.ReviewLook {
+		t.Fatalf("light %v, look %v: the review asked for waits for the dev server", tb.Light.Label(), tb.ReviewLook)
+	}
+
+	// A question answered can give way to the background with no work
+	// in between: the review asked for starts then too.
+	tb.Light, tb.ReviewLook = core.StBlocked, false
+	reported(tb, detect.Working, 3*time.Second)
+	tb.Hook.Background, tb.Hook.Processes = true, 1
+	m.home().Core.DetectAgent(tb, true, time.Now())
+	if tb.Light != core.StBackground || !tb.ReviewLook {
+		t.Fatalf("from a question: light %v, look %v", tb.Light.Label(), tb.ReviewLook)
+	}
+
+	// Not asked for, it waits for the end of what is running.
+	tb.Light, tb.ReviewAsk, tb.ReviewLook = core.StWorking, nil, false
+	m.home().Core.DetectAgent(tb, true, time.Now())
+	if tb.ReviewLook {
+		t.Fatal("a review that starts by itself looked beside a command still running")
+	}
+}
