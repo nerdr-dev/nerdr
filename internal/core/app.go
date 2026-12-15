@@ -143,6 +143,13 @@ func (m *Core) DetectAgent(t *Tab, shown bool, now time.Time) Cmd {
 		// The log has the turn's prompt by now, whenever it was written.
 		m.FindingsDone(t)
 		cmds = append(cmds, m.AfterTurn(t), m.TesterAfterTurn(t), m.LookUpGoal(t), m.RecapLater(t), m.CountSkills(t), m.ClaimSession(t))
+	} else if was != StBackground && t.Light == StBackground && t.ReviewAsk != nil {
+		// The turn is over with a command left running, such as a dev
+		// server, which may never end. The agent said its work is ready:
+		// the review it asked for starts now, not when the command ends.
+		// Whatever came before: a question answered can give way to it
+		// with no work in between.
+		cmds = append(cmds, m.AfterTurn(t))
 	}
 	cmds = append(cmds, m.DetectReviewer(t, now))
 	m.CheckSent(t, now)

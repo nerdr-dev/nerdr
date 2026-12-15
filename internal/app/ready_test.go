@@ -103,6 +103,61 @@ func TestReadyWithAutoOff(t *testing.T) {
 	}
 }
 
+// TestReadyAsReviewed: an agent that asks for a review of work just as the
+// last review saw it is reviewed again — it was told findings would come,
+// and a review started by itself at the end of a turn is not.
+func TestReadyAsReviewed(t *testing.T) {
+	m := testModel(t)
+	// cat stands in for codex, which CI does not have.
+	m.home().Core.Cfg.Agents = map[agents.Kind]agents.Spec{agents.Codex: {Command: []string{"cat"}}}
+	m.home().Core.Cfg.Review = config.Review{Auto: true, When: config.WhenTurn, Agent: "codex", Rounds: 2}
+	tb := m.Cur()
+	tb.Dir = t.TempDir()
+	tb.Light = core.StIdle
+	tb.Reviewed = "t1"
+
+	m.home().Core.OnTree(core.TreeMsg{T: tb, Why: core.TreeAuto, Changed: true, Tree: "t1"})
+	if tb.Review != nil {
+		t.Fatal("a turn's end reviewed work again as the last review saw it")
+	}
+
+	tb.Light = core.StWorking
+	m.home().Core.OnReady(hooks.Report{Method: hooks.RequestReview, Pane: tb.HookKey(), Reviewers: []hooks.Reviewer{{Kind: "codex"}}})
+	tb.Light = core.StIdle
+	m.home().Core.OnTree(core.TreeMsg{T: tb, Why: core.TreeAuto, Changed: true, Tree: "t1"})
+	t.Cleanup(func() { m.home().Core.EndReview(tb, "done", false) })
+	if tb.Review == nil || !tb.Review.Asked || tb.ReviewAsk != nil {
+		t.Fatalf("an asked-for review of work as last reviewed did not start: review %+v, ask %v", tb.Review, tb.ReviewAsk)
+	}
+}
+
+// TestReadyWithDevServer: an agent whose turn is over with a command left
+// running, such as a dev server that never ends (StBackground), has the
+// review it asked for at once; one that starts by itself still waits.
+func TestReadyWithDevServer(t *testing.T) {
+	m := testModel(t)
+	// cat stands in for codex, which CI does not have.
+	m.home().Core.Cfg.Agents = map[agents.Kind]agents.Spec{agents.Codex: {Command: []string{"cat"}}}
+	m.home().Core.Cfg.Review = config.Review{Auto: true, When: config.WhenTurn, Agent: "codex", Rounds: 2}
+	tb := m.Cur()
+	tb.Dir = t.TempDir()
+	tb.Light = core.StBackground
+
+	m.home().Core.OnTree(core.TreeMsg{T: tb, Why: core.TreeAuto, Changed: true, Tree: "t1"})
+	if tb.Review != nil {
+		t.Fatal("a review that starts by itself started beside a command still running")
+	}
+
+	if m.home().Core.OnReady(hooks.Report{Method: hooks.RequestReview, Pane: tb.HookKey()}) == nil {
+		t.Fatal("ready said with only a command running should look at the worktree at once")
+	}
+	m.home().Core.OnTree(core.TreeMsg{T: tb, Why: core.TreeAuto, Changed: true, Tree: "t1"})
+	t.Cleanup(func() { m.home().Core.EndReview(tb, "done", false) })
+	if tb.Review == nil || !tb.Review.Asked {
+		t.Fatalf("the review asked for waited for the dev server: review %+v, ask %v", tb.Review, tb.ReviewAsk)
+	}
+}
+
 // TestReadyWithTwoReviewers: an agent that names two reviewers has them
 // review together, in the same round; a kind named twice, with no model
 // to tell them apart, reviews once.

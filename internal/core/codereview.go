@@ -333,8 +333,10 @@ func (m *Core) onReady(rep hooks.Report, listed bool) Cmd {
 	reply(hooks.Answer{Text: strings.Join(append(said, toasts...), "\n")})
 	t.ReviewAsk = ask
 	Debugf("review %s: ready, agent %s", m.AgentName(t), t.Light.Label())
-	if t.Light == StIdle || t.Light == StDone {
-		return m.AfterTurn(t) // said between turns: no turn end to wait for
+	if t.Light == StIdle || t.Light == StDone || t.Light == StBackground {
+		// Said between turns, if with a command left running: no turn
+		// end to wait for.
+		return m.AfterTurn(t)
 	}
 	return nil
 }
@@ -972,15 +974,18 @@ func (m *Core) OnTree(msg TreeMsg) Cmd {
 			}
 			return nil
 		}
-		if msg.Why == TreeAuto && (t.Light.AtWork() || t.NextAuto() >= 0) {
+		// Asked for by the agent, rather than started by hand.
+		asked := t.ReviewAsk != nil && msg.Why == TreeAuto
+		// A command left running (StBackground) holds up only a review
+		// that starts by itself: one asked for goes on beside it.
+		busy := t.Light == StWorking || t.Light == StBackground && !asked
+		if msg.Why == TreeAuto && (busy || t.NextAuto() >= 0) {
 			// The agent was given more to do while the worktree was
 			// looked at: the end of that turn is the time.
 			return nil
 		}
 		var focus string
 		var by []Reviewer
-		// Asked for by the agent, rather than started by hand.
-		asked := t.ReviewAsk != nil && msg.Why == TreeAuto
 		if msg.By.Kind != "" {
 			by = []Reviewer{msg.By}
 		}
@@ -1002,9 +1007,12 @@ func (m *Core) OnTree(msg TreeMsg) Cmd {
 			}
 			return nil
 		}
-		if msg.Why == TreeAuto && msg.Tree == t.Reviewed {
+		if msg.Why == TreeAuto && !asked && msg.Tree == t.Reviewed {
 			return nil // reviewed as it is
 		}
+		// Asked for, it is reviewed even as it was last reviewed: the
+		// agent was told findings would come, and the user may have asked
+		// for another reviewer. Dropped, it would wait for them in vain.
 		if len(by) == 0 {
 			by = []Reviewer{{Kind: m.ReviewKind(t)}}
 		}
