@@ -88,7 +88,7 @@ func (m *Core) SleepTab(t *Tab, now time.Time) {
 }
 
 // wakeTab starts again the agents of t that are asleep, carrying their
-// conversations on.
+// conversations on. They show as asleep until given something to do.
 func (m *Core) WakeTab(t *Tab) Cmd {
 	if t == nil {
 		return nil
@@ -96,9 +96,12 @@ func (m *Core) WakeTab(t *Tab) Cmd {
 	var cmds []Cmd
 	for _, a := range append([]*Tab{t}, t.ExtraAgents()...) {
 		if a.Light == StAsleep {
-			a.FallbackTried = false
+			a.FallbackTried, a.Woken = false, true
 			cmds = append(cmds, m.Start(a, true))
 		}
+	}
+	if len(cmds) > 0 {
+		m.SaveSession() // that they were woken outlives core
 	}
 	return Batch(cmds...)
 }

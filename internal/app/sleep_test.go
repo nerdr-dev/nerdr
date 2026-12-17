@@ -6,6 +6,7 @@ import (
 
 	"github.com/nerdr-dev/nerdr/internal/agents"
 	"github.com/nerdr-dev/nerdr/internal/core"
+	"github.com/nerdr-dev/nerdr/internal/detect"
 	"github.com/nerdr-dev/nerdr/internal/state"
 	"github.com/nerdr-dev/nerdr/internal/term"
 )
@@ -184,37 +185,6 @@ func TestCustomAgentSleepsOnlyWithAWayBack(t *testing.T) {
 	}
 }
 
-// A tab counts as in use once it has been on screen for LookCounts: one
-// passed on the way to another stays cold, as does the one left.
-func TestPassingATabLeavesItCold(t *testing.T) {
-	m := testModel(t)
-	c := &m.home().Core
-	days := 5
-	c.Cfg.ColdDays = &days
-	long := time.Now().Add(-10 * 24 * time.Hour)
-	for _, tb := range c.Tabs {
-		tb.Light, tb.LastActive = core.StIdle, long
-	}
-	from, past := c.Tabs[0], c.Tabs[1]
-	core.SwitchTab{Left: c.Ref(from), To: c.Ref(past)}.Do(c)
-	core.SwitchTab{Left: c.Ref(past), To: c.Ref(from)}.Do(c)
-	now := time.Now()
-	c.DetectAll(now)
-	for _, tb := range []*core.Tab{from, past} {
-		if !c.Cold(tb, now) {
-			t.Errorf("%s: no longer cold after passing it", tb.Name)
-		}
-	}
-	later := now.Add(core.LookCounts)
-	c.DetectAll(later)
-	if c.Cold(m.Cur(), later) {
-		t.Errorf("%s: still cold after %v on screen", m.Cur().Name, core.LookCounts)
-	}
-	if !c.Cold(c.Tabs[2], later) {
-		t.Error("a tab not on screen is no longer cold")
-	}
-}
-
 // coldModel is testModel with cold_days 5 and every tab idle and last
 // used ten days ago.
 func coldModel(t *testing.T) (*Model, *core.Core) {
@@ -226,45 +196,6 @@ func coldModel(t *testing.T) (*Model, *core.Core) {
 		tb.Light, tb.LastActive = core.StIdle, time.Now().Add(-10*24*time.Hour)
 	}
 	return m, c
-}
-
-// A tab behind the editor, or in a terminal out of focus, is not looked
-// at: it stays cold, and the look counts from when you are back.
-func TestUnseenTabStaysCold(t *testing.T) {
-	m, c := coldModel(t)
-	now := time.Now()
-	m.blurred = true
-	c.DetectAll(now)
-	c.DetectAll(now.Add(core.LookCounts))
-	if !c.Cold(m.Cur(), now.Add(core.LookCounts)) {
-		t.Fatal("warmed with the terminal out of focus")
-	}
-	m.blurred = false
-	back := now.Add(core.LookCounts + time.Second)
-	c.DetectAll(back)
-	c.DetectAll(back.Add(core.LookCounts - time.Second))
-	if !c.Cold(m.Cur(), back.Add(core.LookCounts-time.Second)) {
-		t.Fatal("warmed before LookCounts since you came back")
-	}
-	c.DetectAll(back.Add(core.LookCounts))
-	if c.Cold(m.Cur(), back.Add(core.LookCounts)) {
-		t.Error("still cold after LookCounts since you came back")
-	}
-}
-
-// Going away and back between two looks at the agents begins the look
-// again.
-func TestAwayAndBackBeginsTheLookAgain(t *testing.T) {
-	m, c := coldModel(t)
-	cur, other := m.Cur(), c.Tabs[1]
-	now := time.Now()
-	c.DetectAll(now)
-	core.SwitchTab{Left: c.Ref(cur), To: c.Ref(other)}.Do(c)
-	core.SwitchTab{Left: c.Ref(other), To: c.Ref(cur)}.Do(c)
-	c.DetectAll(now.Add(core.LookCounts))
-	if !c.Cold(cur, now.Add(core.LookCounts)) {
-		t.Error("two looks taken as one")
-	}
 }
 
 // A new tab left alone goes cold after cold_days.
@@ -281,23 +212,79 @@ func TestNewTabGoesCold(t *testing.T) {
 	}
 }
 
-// The keyboard moved between two tabs side by side, both stay looked at:
-// the look at each goes on across the moves, though the tab come to is
-// not taken as seen for a moment.
-func TestSplitFocusKeepsTheLook(t *testing.T) {
+// Only its agent working on something it was given warms a cold tab: not
+// looking at it, however long, nor the agent drawing while it starts.
+func TestOnlyWorkWarmsAColdTab(t *testing.T) {
 	m, c := coldModel(t)
-	a, b := c.Tabs[0], c.Tabs[1]
-	m.split = b
-	start := time.Now()
-	c.DetectAll(start)
-	for range 3 {
-		m.selectTab(c.TabIndex(m.split)) // the keyboard to the other side
-		c.DetectAll(time.Now())          // at once, the tab come to not yet seen
-		m.landed = time.Now().Add(-2 * core.SeenAfter)
+	tb := m.Cur()
+	idleAgent(t, tb, 10*24*time.Hour)
+	now := time.Now()
+	c.DetectAll(now)
+	c.DetectAll(now.Add(time.Hour))
+	if !c.Cold(tb, now.Add(time.Hour)) {
+		t.Fatal("warmed by being looked at")
 	}
-	at := start.Add(core.LookCounts)
-	c.DetectAll(at)
-	if c.Cold(a, at) || c.Cold(b, at) {
-		t.Errorf("cold after %v side by side: %v, %v", core.LookCounts, c.Cold(a, at), c.Cold(b, at))
+	work := func(tasked bool) {
+		tb.Hook.Source, tb.Hook.State, tb.Hook.At = "test", detect.Working, time.Now()
+		tb.Tasked = tasked
+		c.DetectAgent(tb, true, time.Now())
+		if tb.Light != core.StWorking {
+			t.Fatalf("light %v, not working", tb.Light)
+		}
+		tb.Light = core.StIdle
+	}
+	work(false)
+	if !c.Cold(tb, time.Now()) {
+		t.Fatal("warmed by drawing at startup")
+	}
+	work(true)
+	if c.Cold(tb, time.Now()) {
+		t.Error("still cold after its agent worked")
+	}
+}
+
+// A tab woken by a visit shows z until its agent works, though the agent
+// itself runs and is idle.
+func TestVisitLeavesTheAsleepLight(t *testing.T) {
+	m, c := coldModel(t)
+	tb := c.Tabs[1]
+	tb.Light = core.StAsleep
+	core.SwitchTab{Left: c.Ref(m.Cur()), To: c.Ref(tb)}.Do(c)
+	if tb.Light != core.StStarting || tb.Lit() != core.StAsleep {
+		t.Fatalf("woken: light %v, shown %v", tb.Light, tb.Lit())
+	}
+	idleAgent(t, tb, 0)
+	if tb.Lit() != core.StAsleep {
+		t.Fatalf("idle after the visit: shown %v", tb.Lit())
+	}
+	tb.Hook.Source, tb.Hook.State, tb.Hook.At = "test", detect.Working, time.Now()
+	tb.Tasked = true
+	c.DetectAgent(tb, true, time.Now())
+	if tb.Lit() != core.StWorking {
+		t.Fatalf("at work: shown %v", tb.Lit())
+	}
+	tb.Light = core.StIdle
+	if tb.Lit() != core.StIdle {
+		t.Errorf("idle after work: shown %v", tb.Lit())
+	}
+}
+
+// A cold tab woken by a visit and still in front as nerdr starts again is
+// started, and shows z as before.
+func TestWokenLightOutlivesARestart(t *testing.T) {
+	m, c := coldModel(t)
+	tb := c.Tabs[1]
+	tb.Light = core.StAsleep
+	core.SwitchTab{Left: c.Ref(m.Cur()), To: c.Ref(tb)}.Do(c)
+	sess, err := state.Load(c.Root)
+	if err != nil || len(sess.Tabs) != len(c.Tabs) {
+		t.Fatalf("not saved on waking: %v, %d tabs", err, len(sess.Tabs))
+	}
+	again := &core.Core{Client: core.NoClient{}, Cfg: c.Cfg, Root: c.Root}
+	again.Restore(sess, time.Now())
+	tb = again.Tabs[1]
+	core.StartRestored{Front: again.Ref(tb)}.Do(again)
+	if tb.Light != core.StStarting || tb.Lit() != core.StAsleep {
+		t.Errorf("after the restart: light %v, shown %v", tb.Light, tb.Lit())
 	}
 }

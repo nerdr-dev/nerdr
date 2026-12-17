@@ -19,7 +19,7 @@ Every tab, and every agent in a tab, has a light:
 | <span class="light-input">●</span> red | Needs your input: a question or a permission |
 | <span class="light-done">●</span> green | Done, and not yet seen |
 | ○ | Seen, or idle |
-| `z` blue | Asleep |
+| `z` blue | Asleep, or woken by a visit and not given anything to do since |
 
 Set `status_lights = "symbols"` to tell them apart by shape as well:
 ◐ working, ◎ background process, × needs input, ✓ done. A done tab counts as seen once it
@@ -130,7 +130,8 @@ a new pane in the tab for its worktree.
 When nerdr starts, it starts the agents of the tab on screen first, and
 the others a moment apart. Agents of cold tabs are not started: they are
 asleep, shown with a blue `z`, until you visit the tab, and then continue
-their conversations.
+their conversations. The `z` stays until an agent works again, so passing
+a tab does not hide that it has not been used for long.
 
 Set `sleep_after` to a number of minutes to put agents to sleep while
 nerdr runs, too: once a tab's agents are done, seen and out of sight for

@@ -79,9 +79,14 @@ type Tab struct {
 	Status   string    `json:"status,omitempty"`
 	StatusBy int       `json:"status_by,omitempty"`
 	StatusAt time.Time `json:"status_at,omitempty"`
-	// LastActive is when the agent last worked or the user last looked at
-	// the tab, for marking tabs gone cold.
+	// LastActive is when the agent last worked, or the tab was made, for
+	// marking tabs gone cold.
 	LastActive time.Time `json:"last_active,omitempty"`
+	// Woken is set when the agent, asleep, is started again because its tab
+	// is visited, until it works on something: meanwhile it still shows as
+	// asleep while idle, lest passing a tab hide that it has not been used
+	// for long.
+	Woken bool `json:"woken,omitempty"`
 	// Spinoff is the parts of its work the agent has asked to have split
 	// off into new tabs, while the user has not been through them all.
 	Spinoff *spinoff.Pending `json:"spinoff,omitempty"`

@@ -120,7 +120,7 @@ func statusTip(s core.Status) string {
 	case core.StExited:
 		return "Exited"
 	case core.StAsleep:
-		return "Asleep: stopped while done and nobody looked; carries on when you visit the tab"
+		return "Asleep: not used for a while; carries on when you visit the tab, and shows so until the agent works again"
 	}
 	return "State not known"
 }
