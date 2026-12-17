@@ -209,7 +209,8 @@ func (m Model) send(msg tea.Msg) Model {
 // settle runs cmd, and what the panel does with its answers, as the
 // program would: the file list and diff refreshed in the background come
 // back. A command that waits longer (a tick, the next change on a watch)
-// is left.
+// is left, but not a file list or diff the panel still waits for, however
+// slow the machine.
 func init() {
 	// settle waits for every command, the one saying a diff is slow too.
 	diffSlowAfter = time.Millisecond
@@ -228,6 +229,7 @@ func (m Model) settle(cmd tea.Cmd) Model {
 	if cmd != nil {
 		run(cmd)
 	}
+	giveUp := time.Now().Add(20 * time.Second)
 	for pending > 0 {
 		select {
 		case msg := <-got:
@@ -247,6 +249,9 @@ func (m Model) settle(cmd tea.Cmd) Model {
 				}
 			}
 		case <-time.After(300 * time.Millisecond):
+			if (m.diffPending || m.filesBusy) && time.Now().Before(giveUp) {
+				continue
+			}
 			return m
 		}
 	}
