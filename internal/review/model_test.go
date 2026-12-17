@@ -1,6 +1,7 @@
 package review
 
 import (
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -249,10 +250,12 @@ func (m Model) settle(cmd tea.Cmd) Model {
 				}
 			}
 		case <-time.After(300 * time.Millisecond):
-			if (m.diffPending || m.filesBusy) && time.Now().Before(giveUp) {
-				continue
+			if !m.diffPending && !m.filesBusy {
+				return m
 			}
-			return m
+			if time.Now().After(giveUp) {
+				panic(fmt.Sprintf("settle: still loading after 20s: diffPending %v, filesBusy %v", m.diffPending, m.filesBusy))
+			}
 		}
 	}
 	return m
