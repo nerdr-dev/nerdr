@@ -143,6 +143,30 @@ func TestAPIMakeTabChecksFirst(t *testing.T) {
 	if err != nil || cmd == nil {
 		t.Fatalf("cmd %v, err %v", cmd != nil, err)
 	}
+
+	// With no agent named, it is the config's; one named goes before it.
+	m.WtRoot = t.TempDir()
+	m.Agents = []agents.Kind{agents.Claude, agents.Codex, "first"}
+	for _, c := range []struct {
+		config, asked string
+		want          agents.Kind
+	}{
+		{"first", "", agents.Claude},
+		{"codex", "", agents.Codex},
+		{"gemini", "", agents.Claude},
+		{"codex", "claude", agents.Claude},
+		{"codex", "first", "first"},
+	} {
+		m.Cfg.NewTabAgent = c.config
+		cmd, err := m.APIMakeTab(APINewTab{Repos: []string{"web"}, Branch: "fix", Agent: c.asked}, all)
+		if err != nil {
+			t.Fatal(err)
+		}
+		// The repository has no commit to branch from, so no tab is made.
+		if msg, ok := cmd().(TabMadeMsg); !ok || msg.Kind != c.want {
+			t.Errorf("new_tab_agent %q, asked for %q: %+v, want %s", c.config, c.asked, msg, c.want)
+		}
+	}
 }
 
 // TestTabMadeForTheUser: a tab the user asked for by the API, which could

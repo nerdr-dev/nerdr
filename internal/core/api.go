@@ -470,8 +470,8 @@ func (m *Core) APIMakeTab(q APINewTab, all []workspace.Repo) (Cmd, error) {
 	}
 	avail := m.Available()
 	k := agents.Kind(strings.ToLower(q.Agent))
-	if k == "" && len(avail) > 0 {
-		k = avail[0]
+	if k == "" {
+		k, _ = m.NewTabAgent()
 	}
 	if !slices.Contains(avail, k) {
 		return nil, fmt.Errorf("there is no agent %q here; those there are: %s", k, m.KindList())

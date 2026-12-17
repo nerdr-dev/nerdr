@@ -67,7 +67,7 @@ var schemaOps = []opSpec{
 		fields: []string{"tab"}, required: []string{"tab"}},
 	{op: "repos", desc: "The repositories a tab can be made in.",
 		result: reflect.TypeFor[[]core.APIRepo]()},
-	{op: "new_tab", desc: "Make a tab on a new branch in the repositories named, its agent (the first of state's agents when not given) started with task. The tab comes with a tab_opened event once its worktrees are made, or a notice says why not.",
+	{op: "new_tab", desc: "Make a tab on a new branch in the repositories named, its agent (when not given, the config's new_tab_agent, or else the first of state's agents) started with task. The tab comes with a tab_opened event once its worktrees are made, or a notice says why not.",
 		fields: []string{"repos", "branch", "agent", "model", "task"}, required: []string{"repos", "branch"},
 		result: reflect.TypeFor[NewTabResult]()},
 	{op: "new_terminal", desc: "Open a terminal in a tab's worktree, in a new pane, last; nerdr's window keeps the keyboard where it is. The tab gets a tab event with the terminal.",

@@ -72,6 +72,13 @@ type wizard struct {
 
 	agents   []agents.Kind
 	agentIdx int
+	// noAgent is the config's new_tab_agent when it is not found: the
+	// dialog says so where the agent is picked.
+	noAgent agents.Kind
+	// askAgent is whether to ask which agent to start, as it was when
+	// agents and agentIdx were set: core may find others meanwhile, and
+	// the one picked here must not start unasked on their account.
+	askAgent bool
 
 	// repoDir is where a repository made or cloned here goes, "" when
 	// there is no such folder; newRepo is the form for it.
@@ -130,6 +137,9 @@ func (m *Model) openWizard() tea.Cmd {
 	w := &wizard{mc: mc, id: core.NewJobID(), picked: map[int]bool{}}
 	w.scan(m)
 	w.agents = mc.Core.Available()
+	k, missing := mc.Core.NewTabAgent()
+	w.agentIdx, w.noAgent = max(slices.Index(w.agents, k), 0), missing
+	w.askAgent = mc.Core.ConfirmNewTabAgent()
 	w.branch = newInput()
 	w.branch.Prompt = "branch: "
 	w.branch.Placeholder = "feature/my-change, or #123 for an issue"
@@ -703,11 +713,12 @@ func (w *wizard) openExisting(m *Model, i int) tea.Cmd {
 	return w.toAgent(m)
 }
 
-// toAgent goes on to picking the agent, or, with only one to pick, starts
-// it.
+// toAgent goes on to picking the agent, or, with only one to pick or the
+// config saying not to ask, starts it. One standing in for the config's
+// agent, which is not found, is never started unasked.
 func (w *wizard) toAgent(m *Model) tea.Cmd {
 	w.step = stepAgent
-	if len(w.agents) == 1 {
+	if len(w.agents) > 0 && w.noAgent == "" && (len(w.agents) == 1 || !w.askAgent) {
 		return w.key(m, keyMsg("enter"))
 	}
 	return nil
@@ -1075,6 +1086,9 @@ func (w *wizard) view(m *Model, width, height int) string {
 		if len(w.agents) == 0 {
 			lines = append(lines, noAgentHint(m)...)
 		} else {
+			if w.noAgent != "" {
+				lines = append(lines, warn("Found no "+string(w.noAgent)+", the config's new_tab_agent: pick another."), "")
+			}
 			lines = append(lines, "Agent:")
 			for i, a := range w.agents {
 				lines = append(lines, m.onClick(cursorLine(i == w.agentIdx, fmt.Sprintf("%d  %s", i+1, a), sel), func(m *Model) tea.Cmd {

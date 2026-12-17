@@ -128,6 +128,8 @@ branch names, except with an absolute `data_dir`. Why notes are kept.
 
 | Setting | Default | |
 |---|---|---|
+| `new_tab_agent` | `"first"` | The agent picked to begin with in the new-tab dialog, and the one a tab made through the [API](../../api/requests/) gets when none is named: a name such as `"codex"`, or `first` for the first one found. |
+| `confirm_new_tab_agent` | `true` | Ask which agent to start when there are several. Off, `new_tab_agent` starts without asking. If the agent it names is not installed, nerdr always asks. |
 | `max_tabs` | `20` | The most tabs open at once; `0` for no limit. |
 | `cold_days` | `5` | Mark tabs cold after this many idle days; `0` never. |
 | `sleep_after` | `0` | Minutes before agents that are done, seen and out of sight are stopped; they continue when you visit the tab. `0` never. See [Agents asleep](../../use/progress/#agents-asleep). |
@@ -431,6 +433,7 @@ nerdr:
 The rest are read by the machine the agents run on, from
 `~/.config/nerdr/config.toml` there: `[agents]`, `[wrappers]`, `[review]`, `[auto]`, `shell`,
 `repo_dirs`, `worktrees_dir`, `data_dir`, `install`, `enabled_skills`,
+`new_tab_agent`, `confirm_new_tab_agent`,
 `max_tabs`, `cold_days`, `sleep_after`, `close_merged`, `headless_cols`,
 `headless_rows`, `port_base`, `ports_per_tab`, `github_refresh`,
 `[forges]`, `repo_host`,

@@ -138,6 +138,12 @@ type Config struct {
 	// MaxTabs is how many tabs may be open at once; a new one is refused
 	// beyond it. 0 for no limit.
 	MaxTabs *int `toml:"max_tabs" scope:"core"`
+	// NewTabAgent is the agent a new tab starts with unless another is
+	// picked: a kind ("codex"), or "first" for the first one found.
+	NewTabAgent string `toml:"new_tab_agent" scope:"core"`
+	// ConfirmNewTabAgent has the new-tab dialog ask which agent to start
+	// when there are several; off, it starts NewTabAgent without asking.
+	ConfirmNewTabAgent *bool `toml:"confirm_new_tab_agent" scope:"core"`
 	// CloseMerged says in a tab's panel when its pull requests are merged,
 	// and how to close it.
 	CloseMerged *bool `toml:"close_merged" scope:"core"`
@@ -319,6 +325,9 @@ const DefaultPaneMinWidth = 60
 // DefaultGitHubRefresh is GitHubRefresh when the config file does not
 // set it, and what the intervals it scales are written for.
 const DefaultGitHubRefresh = 90
+
+// FirstAgent is new_tab_agent's value for the first agent found.
+const FirstAgent = "first"
 
 // Review is the [review] table.
 type Review struct {
@@ -592,11 +601,14 @@ func defaults(c Config) Config {
 	if c.PaneMinWidth <= 0 {
 		c.PaneMinWidth = DefaultPaneMinWidth
 	}
-	for _, b := range []**bool{&c.CloseMerged, &c.PRNotify, &c.IssueNotify, &c.FunctionKeys, &c.PrefixHint, &c.ClaudeStatusLine, &c.OpenGlobalPlugins} {
+	for _, b := range []**bool{&c.CloseMerged, &c.PRNotify, &c.IssueNotify, &c.FunctionKeys, &c.PrefixHint, &c.ClaudeStatusLine, &c.OpenGlobalPlugins, &c.ConfirmNewTabAgent} {
 		if *b == nil {
 			t := true
 			*b = &t
 		}
+	}
+	if c.NewTabAgent == "" {
+		c.NewTabAgent = FirstAgent
 	}
 	if c.MaxTabs == nil || *c.MaxTabs < 0 {
 		n := 20
