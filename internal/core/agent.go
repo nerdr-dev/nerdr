@@ -94,6 +94,10 @@ type Agent struct {
 	// prompt, queued message, typed input or a working hook. Startup screen
 	// activity alone does not qualify, and Seen does not clear it.
 	Tasked bool
+	// TakenUp is set when the program was taken up from the holder, where it
+	// ran before core was started again: its startup is long over, so work
+	// it shows is on something it was given, Tasked or not.
+	TakenUp bool
 	// Worked is set once the agent has been seen working on a task since it was
 	// last looked at; only then does going idle mean "done".
 	Worked bool

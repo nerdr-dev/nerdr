@@ -90,7 +90,7 @@ func (m *Core) takeUpAgent(t *Tab) bool {
 	t.Resumed = true
 	t.Light = StStarting
 	t.Raw = detect.Unknown
-	t.Worked, t.Tasked = false, false
+	t.Worked, t.Tasked, t.TakenUp = false, false, true
 	t.Err = ""
 	t.Changed = time.Now()
 	Debugf("took up %s from the holder: pid %d", m.AgentName(t), p.Pid)

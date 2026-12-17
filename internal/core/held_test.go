@@ -616,3 +616,57 @@ func TestAGlobalRunOutlivesItsAgentAndTab(t *testing.T) {
 	}
 	run.Proc.Stop()
 }
+
+// An agent without hooks, at work as core is started again, counts as in
+// use with nothing typed to it since; and one woken by a visit stays so
+// over the restart until it works.
+func TestTakenUpWorkCountsAsUse(t *testing.T) {
+	h := holder.New()
+	clA, err := h.Connect()
+	if err != nil {
+		t.Fatal(err)
+	}
+	script := agentScript(t, "exec cat\n")
+	a, tabA := heldCore(t, clA, script)
+	a.Start(tabA, false)
+	if tabA.Pane == nil {
+		t.Fatalf("not started: %s", tabA.Err)
+	}
+	a.Root = t.TempDir()
+	tabA.Woken = true
+	a.SaveSession()
+	clA.Close()
+
+	clB, err := h.Connect()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = clB.Shutdown() })
+	b, tabB := heldCore(t, clB, script)
+	sess, err := state.Load(a.Root)
+	if err != nil || len(sess.Tabs) != 1 {
+		t.Fatalf("session: %v, %+v", err, sess.Tabs)
+	}
+	b.Root, tabB.Tab = a.Root, sess.Tabs[0]
+	b.Start(tabB, true)
+	if tabB.Pane == nil {
+		t.Fatal("not taken up")
+	}
+	tabB.Light = StIdle
+	if tabB.Lit() != StAsleep {
+		t.Fatalf("shown %v after the restart", tabB.Lit())
+	}
+	old := time.Now().Add(-10 * 24 * time.Hour)
+	tabB.LastActive = old
+	tabB.Pane.Feed([]byte("\x1b]0;⠙ Agent\x07")) // codex's spinner
+	b.DetectAgent(tabB, false, time.Now())
+	if tabB.Light != StWorking || tabB.Tasked {
+		t.Fatalf("light %v, tasked %v", tabB.Light, tabB.Tasked)
+	}
+	if tabB.LastActive.Equal(old) || tabB.Woken {
+		t.Errorf("work taken up does not count: last active %v, woken %v", tabB.LastActive, tabB.Woken)
+	}
+	if sess, err = state.Load(a.Root); err != nil || sess.Tabs[0].Woken {
+		t.Errorf("still saved as woken (%v)", err)
+	}
+}

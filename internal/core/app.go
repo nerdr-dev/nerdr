@@ -106,7 +106,12 @@ func (m *Core) DetectAgent(t *Tab, shown bool, now time.Time) Cmd {
 			t.Owner().Away.Blocked++
 		}
 	}
-	if t.Light == StWorking {
+	if t.Light == StWorking && (t.Tasked || t.TakenUp) {
+		// Not an agent drawing while it starts, as one woken by a visit.
+		if t.Woken {
+			t.Woken = false
+			m.SaveSession()
+		}
 		t.active(now)
 		t.Owner().active(now)
 	}

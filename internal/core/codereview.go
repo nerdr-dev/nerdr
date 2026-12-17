@@ -822,9 +822,13 @@ func inTabRank(s Status) int {
 // working yellow over a finished agent's green, one with only a process
 // left running cyan over it: the review is not over. A review done whose
 // findings wait for the user to say whether they go to the agent is red
-// too: it is asking something of them.
+// too: it is asking something of them. An agent woken by a visit and not
+// given anything to do since still shows as asleep.
 func (t *Tab) AgentLit() Status {
 	s := t.Light
+	if t.Woken && (s == StIdle || s == StStarting) {
+		s = StAsleep
+	}
 	if s == StBlocked || t.FindingsToDecide() {
 		return StBlocked
 	}
