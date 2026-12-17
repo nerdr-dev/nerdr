@@ -1,12 +1,15 @@
 package agents
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
+	"sync"
 )
 
 // Which skills an agent used is read from its conversation log, the same
@@ -167,4 +170,77 @@ func conversationLog(k Kind, sessionID, dir string) string {
 		return path
 	}
 	return ""
+}
+
+// listedSkills is what ListedSkills last found in each conversation's log,
+// by the log's kind, conversation and folder, so one that has not changed
+// is not read again.
+var listedSkills = struct {
+	sync.Mutex
+	of map[string]listedIn
+}{of: map[string]listedIn{}}
+
+type listedIn struct {
+	stamp string
+	names []string
+}
+
+// ListedSkills are the skills conversation sessionID of kind k in dir was
+// told it has, by name: those built into the agent and from its plugins
+// too, which are in no folder nerdr looks in. Only claude's log says; nil
+// for the others, and before claude has written it. The caller must not
+// change the slice.
+func ListedSkills(k Kind, sessionID, dir string) []string {
+	if k != Claude {
+		return nil
+	}
+	stamp := LogStamp(k, sessionID, dir)
+	if stamp == "" {
+		return nil
+	}
+	key := string(k) + ":" + sessionID + ":" + dir
+	listedSkills.Lock()
+	was, ok := listedSkills.of[key]
+	listedSkills.Unlock()
+	if ok && was.stamp == stamp {
+		return was.names
+	}
+	names, err := claudeListedSkills(conversationLog(k, sessionID, dir))
+	if err != nil {
+		return was.names
+	}
+	listedSkills.Lock()
+	listedSkills.of[key] = listedIn{stamp, names}
+	listedSkills.Unlock()
+	return names
+}
+
+// claudeListedSkills reads the skills the Claude log at path lists: a full
+// list when claude starts, which takes the place of the one before, and
+// then those that came since.
+func claudeListedSkills(path string) ([]string, error) {
+	var names []string
+	err := eachLine(path, func(b []byte) {
+		// Most of a log is something else, and long.
+		if !bytes.Contains(b, []byte(`"skill_listing"`)) {
+			return
+		}
+		var e struct {
+			IsSidechain bool `json:"isSidechain"`
+			Attachment  struct {
+				Type      string   `json:"type"`
+				IsInitial bool     `json:"isInitial"`
+				Names     []string `json:"names"`
+			} `json:"attachment"`
+		}
+		if json.Unmarshal(b, &e) != nil || e.IsSidechain || e.Attachment.Type != "skill_listing" {
+			return
+		}
+		if e.Attachment.IsInitial {
+			names = nil
+		}
+		names = append(names, e.Attachment.Names...)
+	})
+	slices.Sort(names)
+	return slices.Compact(names), err
 }

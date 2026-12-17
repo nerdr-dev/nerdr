@@ -1,6 +1,7 @@
 package app
 
 import (
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -33,8 +34,9 @@ func (m *Model) skillTotals(t *core.Tab) map[string]*core.SkillTotal {
 }
 
 // otherSkills are the skills on F4's other list, by name: those t's agent
-// can find (File is set), and those used in the tab or tabs shown, as the
-// agents' own built-in and plugin skills are in no folder nerdr looks in.
+// can find (File is set), and those used in the tab or tabs shown that its
+// conversation lists, as the agents' own built-in and plugin skills are in
+// no folder nerdr looks in. One used but no longer there is left out.
 func (m *Model) otherSkills(t *core.Tab, tot map[string]*core.SkillTotal) []skills.Local {
 	m.lookAtSkills(t)
 	seen := map[string]bool{}
@@ -42,12 +44,13 @@ func (m *Model) otherSkills(t *core.Tab, tot map[string]*core.SkillTotal) []skil
 		seen[s.Name] = true
 	}
 	var out []skills.Local
-	for _, l := range m.machineOf(t).Core.SkillLookOf(t).Others {
+	look := m.machineOf(t).Core.SkillLookOf(t)
+	for _, l := range look.Others {
 		seen[l.Name] = true
 		out = append(out, l)
 	}
 	for name := range tot {
-		if !seen[name] {
+		if !seen[name] && slices.Contains(look.Listed, name) {
 			out = append(out, skills.Local{Skill: skills.Skill{Name: skills.Printable(name)}})
 		}
 	}
