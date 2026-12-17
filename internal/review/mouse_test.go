@@ -116,7 +116,7 @@ func TestScrollbar(t *testing.T) {
 	}
 
 	short := Model{src: Local{}, width: 120, height: 40, focus: focusFiles, diffLines: lines[:3]}
-	if got := renderDiff(nil, short.diffLines, 0, 0, 60, 20, false, "diff", "", lineSpan{}); strings.Contains(got, thumbGlyph) {
+	if got := renderDiff(nil, short.diffLines, 0, 0, 60, 20, false, "diff", "", diffMarks{}); strings.Contains(got, thumbGlyph) {
 		t.Fatal("a diff that fits has no scrollbar")
 	}
 }
@@ -167,8 +167,8 @@ func TestClickLeavingThePeekSelectsTheClickedFile(t *testing.T) {
 	})
 	m := pinned(t, filepath.Join(repo, "repo"))
 	m = openFileDiff(t, m, "lib.ts")
-	m.diffCursor = annotationIndex(t, m)
-	m.focus = focusDiff
+	m = onCode(t, m, "export function helper")
+	m = m.send(tea.KeyPressMsg{Code: tea.KeyEnter}) // lists the uses
 	m = m.send(tea.KeyPressMsg{Code: tea.KeyEnter})
 	if m.peek == nil {
 		t.Fatal("setup: expected a peek")
@@ -205,8 +205,8 @@ func TestDraggingTheFilesScrollbarLeavesThePeek(t *testing.T) {
 	})
 	m := pinned(t, filepath.Join(repo, "repo"))
 	m = openFileDiff(t, m, "lib.ts")
-	m.diffCursor = annotationIndex(t, m)
-	m.focus = focusDiff
+	m = onCode(t, m, "export function helper")
+	m = m.send(tea.KeyPressMsg{Code: tea.KeyEnter}) // lists the uses
 	m = m.send(tea.KeyPressMsg{Code: tea.KeyEnter})
 	if m.peek == nil {
 		t.Fatal("setup: expected a peek")

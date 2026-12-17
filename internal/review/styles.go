@@ -105,6 +105,7 @@ var (
 
 	cursorMarkStyle = lipgloss.NewStyle().Foreground(lipgloss.Color("110")).Bold(true)
 	selStyle        = lipgloss.NewStyle().Background(lipgloss.Color("24")).Foreground(lipgloss.Color("231"))
+	nameStyle       = lipgloss.NewStyle().Background(lipgloss.Color("110")).Foreground(lipgloss.Color("0")).Bold(true)
 	whyStyle        = lipgloss.NewStyle().Foreground(lipgloss.Color("179")).Italic(true)
 	commentStyle    = lipgloss.NewStyle().Foreground(lipgloss.Color("117"))
 	toastStyle      = lipgloss.NewStyle().Foreground(lipgloss.Color("110")).Bold(true)

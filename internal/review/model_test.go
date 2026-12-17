@@ -239,7 +239,7 @@ func (m Model) settle(cmd tea.Cmd) Model {
 						run(c)
 					}
 				}
-			case filesMsg, diffMsg, diffSettledMsg, projectMsg, pinnedMsg, ovListMsg, ovStatsMsg:
+			case filesMsg, diffMsg, foundMsg, diffSettledMsg, projectMsg, pinnedMsg, ovListMsg, ovStatsMsg:
 				nm, next := m.Update(msg)
 				m = nm.(Model)
 				if next != nil {

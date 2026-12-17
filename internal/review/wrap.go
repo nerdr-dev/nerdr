@@ -101,6 +101,13 @@ func wrapStarts(s string, w int) []int {
 	return starts
 }
 
+// diffMarks is what is drawn as marked in the diff: the lines chosen, and
+// the name on the cursor's line.
+type diffMarks struct {
+	sel  lineSpan
+	name nameMark
+}
+
 // diffView is the diff as the pane wraps it: lines into rows, innerH of
 // them shown.
 type diffView struct {
@@ -109,8 +116,8 @@ type diffView struct {
 	gutter int
 	numW   int // the width of one line number
 	innerH int
-	sel    lineSpan // the lines chosen with the mouse, drawn as chosen
-	first  []int    // the row each line starts on, and the rows in all last
+	marks  diffMarks
+	first  []int // the row each line starts on, and the rows in all last
 }
 
 func newDiffView(lines []diffLine, paneW, innerH int) diffView {
@@ -268,8 +275,12 @@ func (v diffView) render(top, cursor int, active bool) []string {
 		if active && i == cursor {
 			mark = cursorMarkStyle.Render("▶")
 		}
+		if n := v.marks.name; active && i == cursor && n.on(v.lines, i) {
+			plain := diffPlain(dl)
+			dl.mark = [2]int{ansi.StringWidth(plain[:n.from]), ansi.StringWidth(plain[:n.to])}
+		}
 		drawn := diffRows(dl, v.bodyW(i))
-		if v.sel.has(i) {
+		if v.marks.sel.has(i) {
 			drawn = selRows(dl, v.bodyW(i))
 		}
 		for j, r := range drawn {
@@ -354,6 +365,9 @@ func diffRows(dl diffLine, w int) []string {
 	plain := diffPlain(dl)
 	starts := wrapStarts(plain, w)
 	end := ansi.StringWidth(plain)
+	if from, to := dl.mark[0], dl.mark[1]; to > from {
+		body = ansi.Cut(body, 0, from) + ansi.ResetStyle + nameStyle.Render(ansi.Cut(plain, from, to)) + ansi.Cut(body, to, end)
+	}
 	rows := make([]string, len(starts))
 	for j, s := range starts {
 		e := end

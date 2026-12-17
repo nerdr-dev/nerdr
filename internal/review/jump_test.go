@@ -8,18 +8,29 @@ import (
 	tea "charm.land/bubbletea/v2"
 )
 
-// annotationIndex finds the row of the first *jumpable* reference line
-// (an 'a' line with a refFile set — the header line above it isn't
-// jumpable) in m.diffLines, failing the test if there isn't one.
-func annotationIndex(t *testing.T, m Model) int {
+// onCode puts the diff cursor on the first line with text on it.
+func onCode(t *testing.T, m Model, text string) Model {
 	t.Helper()
 	for i, dl := range m.diffLines {
-		if dl.kind == 'a' && dl.refFile != "" {
-			return i
+		if isCode(dl) && strings.Contains(dl.text, text) {
+			m.focus = focusDiff
+			m.setDiffCursor(i)
+			return m
 		}
 	}
-	t.Fatalf("no jumpable annotation line found in diff pane; lines: %#v", m.diffLines)
-	return -1
+	t.Fatalf("no line with %q in the diff: %#v", text, m.diffLines)
+	return m
+}
+
+// places are the rows of the list of places in the diff that go somewhere.
+func places(m Model) []int {
+	var out []int
+	for i, dl := range m.diffLines {
+		if dl.refFile != "" {
+			out = append(out, i)
+		}
+	}
+	return out
 }
 
 // openFileDiff drives the model from the repo root down to path's diff pane
@@ -59,13 +70,15 @@ func TestJumpToReferenceOutsideTree(t *testing.T) {
 
 	m := pinned(t, filepath.Join(repo, "repo"))
 	m = openFileDiff(t, m, "lib.ts")
-	idx := annotationIndex(t, m)
-	if !strings.Contains(m.diffLines[idx].text, "caller.ts") {
-		t.Fatalf("expected annotation to mention caller.ts, got %q", m.diffLines[idx].text)
+	if len(places(m)) != 0 {
+		t.Fatal("the uses are listed only when asked for")
 	}
-	m.diffCursor = idx
-	m.focus = focusDiff
-
+	m = onCode(t, m, "export function helper")
+	m = m.send(tea.KeyPressMsg{Code: tea.KeyEnter})
+	if rows := places(m); len(rows) != 2 || rows[0] != m.diffCursor || !strings.Contains(m.diffLines[rows[0]].text, "caller.ts:1  import { helper }") {
+		t.Fatalf("expected the uses listed, the cursor on the first: %#v", m.diffLines)
+	}
+	m = m.send(tea.KeyPressMsg{Code: tea.KeyDown})
 	m = m.send(tea.KeyPressMsg{Code: tea.KeyEnter})
 
 	if m.peek == nil || m.peek.file != "caller.ts" {
@@ -109,11 +122,8 @@ func TestJumpToReferenceInsideTree(t *testing.T) {
 
 	m := pinned(t, filepath.Join(repo, "repo"))
 	m = openFileDiff(t, m, "lib.ts")
-	idx := annotationIndex(t, m)
-	m.diffCursor = idx
-	m.focus = focusDiff
-
-	m = m.send(tea.KeyPressMsg{Code: tea.KeyEnter})
+	m = onCode(t, m, "export function helper")
+	m = m.send(tea.KeyPressMsg{Code: tea.KeyEnter}) // its one use
 
 	if m.peek != nil {
 		t.Fatalf("expected no peek (caller.ts is in the tree), got %#v", m.peek)
@@ -151,12 +161,9 @@ func TestJumpToEachOfMultipleReferences(t *testing.T) {
 	m := pinned(t, filepath.Join(repo, "repo"))
 	m = openFileDiff(t, m, "lib.ts")
 
-	var refRows []int
-	for i, dl := range m.diffLines {
-		if dl.kind == 'a' && dl.refFile != "" {
-			refRows = append(refRows, i)
-		}
-	}
+	m = onCode(t, m, "export function helper")
+	m = m.send(tea.KeyPressMsg{Code: tea.KeyEnter})
+	refRows := places(m)
 	if len(refRows) != 2 {
 		t.Fatalf("expected 2 individually jumpable reference rows (a.ts and b.ts), got %d: %#v", len(refRows), m.diffLines)
 	}
@@ -210,8 +217,8 @@ func TestPeekIsMarkedInTheFileTree(t *testing.T) {
 
 	m := pinned(t, filepath.Join(repo, "repo"))
 	m = openFileDiff(t, m, "lib.ts")
-	m.diffCursor = annotationIndex(t, m)
-	m.focus = focusDiff
+	m = onCode(t, m, "export function helper")
+	m = m.send(tea.KeyPressMsg{Code: tea.KeyEnter}) // lists the uses
 
 	m = m.send(tea.KeyPressMsg{Code: tea.KeyEnter})
 
@@ -245,8 +252,8 @@ func TestMovingTheCursorLeavesThePeek(t *testing.T) {
 
 	m := pinned(t, filepath.Join(repo, "repo"))
 	m = openFileDiff(t, m, "lib.ts")
-	m.diffCursor = annotationIndex(t, m)
-	m.focus = focusDiff
+	m = onCode(t, m, "export function helper")
+	m = m.send(tea.KeyPressMsg{Code: tea.KeyEnter}) // lists the uses
 	m = m.send(tea.KeyPressMsg{Code: tea.KeyEnter})
 
 	m.focus = focusFiles
@@ -274,8 +281,8 @@ func TestLeavingTheReviewLayoutEndsThePeek(t *testing.T) {
 
 	m := pinned(t, filepath.Join(repo, "repo"))
 	m = openFileDiff(t, m, "lib.ts")
-	m.diffCursor = annotationIndex(t, m)
-	m.focus = focusDiff
+	m = onCode(t, m, "export function helper")
+	m = m.send(tea.KeyPressMsg{Code: tea.KeyEnter}) // lists the uses
 	m = m.send(tea.KeyPressMsg{Code: tea.KeyEnter})
 	if m.peek == nil {
 		t.Fatal("expected a peek at caller.ts")

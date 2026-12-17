@@ -284,11 +284,13 @@ Optional JSONL metadata is read only from regular files of at most
 and each read stops at the file's initial size even if an agent keeps
 appending. Records longer than 4 MiB are skipped.
 
-Source navigation skips special files and sources larger than 512 KiB.
-It also limits directory traversal and the aggregate index, so navigation
-results may be incomplete in very large projects. The review panel marks
-incomplete results instead of treating missing references as proof that
-there are none. Worktree file content
+Grouping files by their imports skips special files and sources larger
+than 512 KiB, and limits directory traversal, so groups may be incomplete
+in very large projects. Going to where a name is defined or used searches
+the worktree with `git grep`, which follows no symbolic links, for at most
+20 seconds and 16 MiB of matches. The review panel says "at least" when a
+search stopped early, instead of treating what it did not see as proof
+that there is nothing there. Worktree file content
 and walkthrough anchor checks refuse regular files larger than 16 MiB.
 Git index snapshots accept regular files of at most 128 MiB and reject
 named pipes and symbolic links at the index path. Larger indexes cannot

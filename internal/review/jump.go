@@ -17,27 +17,93 @@ type peekTarget struct {
 // jumpState is a saved diff-pane position, pushed before jumping to a
 // reference so "u" can return to exactly where the user was.
 type jumpState struct {
-	cursor      int
-	peek        *peekTarget
-	diffMode    diffMode
-	diffCursor  int
-	diffViewTop int
+	cursor   int
+	file     string // the cursor's file, by which its row is found again
+	peek     *peekTarget
+	diffMode diffMode
+	place    diffPlace
 }
 
-// jumpToSelected jumps to the reference target of the diff line currently
-// under the cursor (the top of the visible viewport), if any. It reports
-// whether a jump happened, and returns the command loading its target.
+// diffPlace is where the diff's cursor, view and marked name are, by the
+// cursor's line of the file: the rows above it may be others once the diff
+// is read again, as notes opened close and comments come.
+type diffPlace struct {
+	row    int // the cursor's row, for one that is no line of the file
+	line   lineKey
+	offset int // the screen rows from the view's top to the cursor
+	name   nameMark
+}
+
+// lineKey is a line of the file before the change (removed) or after it,
+// by its number; the zero one is none.
+type lineKey struct {
+	n       int
+	removed bool
+}
+
+func keyOf(lines []diffLine, i int) lineKey {
+	switch {
+	case i < 0 || i >= len(lines) || !isCode(lines[i]):
+		return lineKey{}
+	case lines[i].kind == '-':
+		return lineKey{lines[i].oldLine, true}
+	}
+	return lineKey{n: lines[i].newLine}
+}
+
+// rowOfKey is the row of lines that k is on, or else.
+func rowOfKey(lines []diffLine, k lineKey, or int) int {
+	if k.n > 0 {
+		for i := range lines {
+			if keyOf(lines, i) == k {
+				return i
+			}
+		}
+	}
+	return or
+}
+
+// rowOfOld is the row of lines that line n of the file before the change
+// is on, or else the nearest above it that is shown; ok is false with none.
+func rowOfOld(lines []diffLine, n int) (row int, ok bool) {
+	for i, dl := range lines {
+		if isCode(dl) && dl.oldLine > 0 && (dl.oldLine <= n || !ok) {
+			row, ok = i, true
+		}
+	}
+	return row, ok
+}
+
+// diffPlace is the diff's place now.
+func (m *Model) diffPlace() diffPlace {
+	p := diffPlace{row: m.diffCursor, line: keyOf(m.diffLines, m.diffCursor)}
+	p.offset = m.diffView().rowOf(m.diffCursor) - m.diffViewTop
+	p.name, _ = m.marked()
+	return p
+}
+
+// setDiffPlace goes back to p, in the diff's lines as they are now.
+func (m *Model) setDiffPlace(p diffPlace) {
+	row := clamp(rowOfKey(m.diffLines, p.line, p.row), 0, max(0, len(m.diffLines)-1))
+	v := m.diffView()
+	m.diffViewTop = clamp(v.rowOf(row)-p.offset, 0, v.maxTop())
+	m.setDiffCursor(row)
+	m.markedName = p.name
+	m.markedName.line = row
+}
+
+// jumpToSelected goes to the place of the list row under the diff cursor
+// (see listPlaces). It reports whether the cursor was on one, and returns
+// the command loading what it goes to.
 func (m *Model) jumpToSelected() (tea.Cmd, bool) {
-	idx := clamp(m.diffCursor, 0, max(0, len(m.diffLines)-1))
-	if idx < 0 || idx >= len(m.diffLines) {
+	if m.diffCursor < 0 || m.diffCursor >= len(m.diffLines) {
 		return nil, false
 	}
-	dl := m.diffLines[idx]
-	if dl.kind != 'a' || dl.refFile == "" {
+	dl := m.diffLines[m.diffCursor]
+	if dl.refFile == "" {
 		return nil, false
 	}
-	m.pushJumpState()
-	return m.jumpTo(dl.refFile, dl.refLine), true
+	return m.goTo(dl.refFile, dl.refLine, dl.refWord), true
 }
 
 // openWhyDetail opens the full rationale of the ✎ line under the diff
@@ -87,8 +153,10 @@ func (m *Model) toggleWhyInline(idx int) {
 // read-only "peek" of its current worktree content.
 // The cursor goes to line once the file has loaded.
 func (m *Model) jumpTo(file string, line int) tea.Cmd {
+	// A file peeked at before goes first, and its row with it, or the rows
+	// of the tree would be counted with it.
+	m.clearPeek()
 	if idx, ok := m.rowForFile(file); ok {
-		m.peek = nil
 		m.cursor = idx
 		m.diffMode = diffModeNewFull
 	} else {
@@ -133,7 +201,7 @@ func (m *Model) diffRowForLine(line int) int {
 
 // currentNewLine is the line number in the current file that the diff
 // cursor sits on, or 0 when there is none to name — the cursor is on a
-// header, an annotation, or the file pane has focus and no line has been
+// header, a place listed, or the file pane has focus and no line has been
 // picked out yet. Rows without a line of their own (an ✎ rationale, a
 // reference list) belong to the line below them, so it searches forward.
 func (m *Model) currentNewLine() int {
@@ -190,12 +258,13 @@ func (m *Model) expandAncestors(target string) {
 // pushJumpState saves the current diff-pane position so jumpBack can
 // restore it.
 func (m *Model) pushJumpState() {
+	file, _ := m.currentFile()
 	m.jumpHistory = append(m.jumpHistory, jumpState{
-		cursor:      m.cursor,
-		peek:        m.peek,
-		diffMode:    m.diffMode,
-		diffCursor:  m.diffCursor,
-		diffViewTop: m.diffViewTop,
+		cursor:   m.cursor,
+		file:     file,
+		peek:     m.peek,
+		diffMode: m.diffMode,
+		place:    m.diffPlace(),
 	})
 }
 
@@ -224,14 +293,23 @@ func (m *Model) leaveJumps() tea.Cmd {
 }
 
 func (m *Model) restoreJump(st jumpState) tea.Cmd {
-	// Rebuild before restoring the cursor: the saved index refers to a tree
-	// without the peek row, so it has to be gone again before the index
-	// means what it did when it was saved.
+	// The file's row is found in the tree as it is now: the jump may have
+	// opened a folder above it, or files come. The saved row is for a
+	// cursor on none, or a file no longer listed.
 	m.peek = st.peek
 	m.rebuildTree("")
-	m.cursor = st.cursor
+	m.cursor = clamp(st.cursor, 0, max(0, len(m.flatRows())-1))
+	if st.file != "" {
+		m.expandAncestors(st.file)
+		for i, r := range m.flatRows() {
+			if !r.node.isDir && r.node.path == st.file {
+				m.cursor = i
+				break
+			}
+		}
+	}
 	m.diffMode = st.diffMode
 	cmd := m.loadDiff()
-	m.diffAim = &diffAim{cursor: st.diffCursor, top: st.diffViewTop}
+	m.diffAim = &diffAim{place: st.place}
 	return cmd
 }

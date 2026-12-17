@@ -7,33 +7,6 @@ import (
 	"testing"
 )
 
-// "export default" followed by a declaration exports what the declaration
-// names, or nothing named, never the keyword.
-func TestExportDefaultDeclarationsAreNotNamedByTheirKeyword(t *testing.T) {
-	for line, want := range map[string]string{
-		"export default function () {}":      "",
-		"export default async () => {}":      "",
-		"export default class {}":            "",
-		"export default abstract class A {}": "A",
-		"export abstract class B {}":         "B",
-		"export default function main() {}":  "main",
-		"export default App":                 "App",
-		"export default const":               "",
-	} {
-		name, _, ok := ParseSymbolDecl(line)
-		if name != want || ok != (want != "") {
-			t.Errorf("%q: %q, %v", line, name, ok)
-		}
-	}
-	root := t.TempDir()
-	if err := os.WriteFile(filepath.Join(root, "a.ts"), []byte("export default function () {}\nexport default class {}\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if syms := LoadProject(root).Symbols("a.ts"); len(syms) != 0 {
-		t.Errorf("symbols: %v", syms)
-	}
-}
-
 // The aliases of tsconfig's paths are tried longest first, whatever order
 // the JSON object is read in.
 func TestAliasesLongestFirst(t *testing.T) {

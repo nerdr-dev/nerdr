@@ -114,7 +114,7 @@ func (m Model) render() string {
 	}
 
 	diffPane := renderTitledDiff(m.rows, m.diffLines, m.diffCursor, m.diffViewTop, lay.diff.w, lay.diff.h,
-		m.hasFocus(focusDiff), diffTitle, m.diffHint(), m.diffSel)
+		m.hasFocus(focusDiff), diffTitle, m.diffHint(), diffMarks{m.diffSel, m.markedName})
 
 	var top string
 	if m.sideBySide(W) {
@@ -152,17 +152,27 @@ func (m Model) zoomedView(W, H int, filesTitle, diffTitle string) string {
 		pane = renderPane(m.treeItems(W-2), m.cursor, W, body, true, filesTitle, m.filesHint())
 	default:
 		pane = renderDiff(m.rows, m.diffLines, m.diffCursor, m.diffViewTop, W, body, true,
-			diffTitle+"  [z: back]", m.diffHint(), m.diffSel)
+			diffTitle+"  [z: back]", m.diffHint(), diffMarks{m.diffSel, m.markedName})
 	}
 
 	return m.withStatus(W, pane)
 }
 
 // diffHint picks the diff pane's key row; see hintDiff. On a comment's
-// row, it is that comment's keys; with comments, R sends them.
+// row, it is that comment's keys, and on a name marked, or a place in a
+// list, theirs; with comments, R sends them.
 func (m Model) diffHint() string {
 	if _, ok := m.commentAt(m.diffCursor); ok {
 		return "enter edit · x delete · " + m.sendCommentsHint()
+	}
+	if m.diffCursor >= 0 && m.diffCursor < len(m.diffLines) && m.diffLines[m.diffCursor].place {
+		return hintPlaces
+	}
+	if _, ok := m.marked(); ok {
+		if len(m.jumpHistory) > 0 {
+			return hintName + " · u back"
+		}
+		return hintName
 	}
 	hint := hintDiff
 	if len(m.jumpHistory) > 0 {
@@ -433,8 +443,8 @@ func renderBarPane(items []string, idx, width, height int, active bool, title, b
 
 // renderTitledDiff is renderDiff with title in the top border and no
 // heading row, the way renderTitledPane draws the file list above it.
-func renderTitledDiff(c *rowCache, lines []diffLine, cursor, viewTop, width, height int, active bool, title, hint string, sel lineSpan) string {
-	rows := strings.Split(renderDiff(c, lines, cursor, viewTop, width, height+1, active, title, hint, sel), "\n")
+func renderTitledDiff(c *rowCache, lines []diffLine, cursor, viewTop, width, height int, active bool, title, hint string, marks diffMarks) string {
+	rows := strings.Split(renderDiff(c, lines, cursor, viewTop, width, height+1, active, title, hint, marks), "\n")
 	if len(rows) < 2 || width < 9 {
 		return strings.Join(rows, "\n")
 	}
@@ -678,8 +688,11 @@ const (
 	// do it. The row only fits so many keys, so "u back" takes the
 	// place of "n/p file" once there is actually somewhere to go back to:
 	// mid-jump, returning is the thing you want and switching file isn't.
-	hintDiff       = "n/p file · v whole/old · r comment · a ask agent · s ask…"
-	hintDiffJumped = "v whole/old · r comment · a ask agent · s ask… · u back"
+	hintDiff       = "→ names · n/p file · v whole · r comment · a ask · s ask…"
+	hintDiffJumped = "→ names · v whole · r comment · a ask · s ask… · u back"
+	// With a name marked, and in the list of places one was found at.
+	hintName   = "enter definition · f uses · ← → names"
+	hintPlaces = "enter go there · ↑↓ choose · ← close"
 )
 
 // filesHints are the file list's keys, each a button on its hint row. g
@@ -844,7 +857,7 @@ func renderPane(items []string, idx, width, height int, active bool, title, hint
 // (see Model.setDiffCursor) — the cursor moves freely within that view and
 // only forces it to scroll once the cursor reaches an edge, rather than
 // the view jumping to re-centre on the cursor on every move.
-func renderDiff(c *rowCache, lines []diffLine, cursor, viewTop, width, height int, active bool, title, hint string, sel lineSpan) string {
+func renderDiff(c *rowCache, lines []diffLine, cursor, viewTop, width, height int, active bool, title, hint string, marks diffMarks) string {
 	if height < 3 {
 		height = 3
 	}
@@ -866,7 +879,7 @@ func renderDiff(c *rowCache, lines []diffLine, cursor, viewTop, width, height in
 	// every cursor move); this is a defensive fallback only, e.g. right
 	// after switching files before a sync has run.
 	v := newCachedDiffView(c, lines, width, innerH)
-	v.sel = sel
+	v.marks = marks
 	start := clamp(viewTop, 0, v.maxTop())
 	if cursor < v.lineAt(0, start) || cursor > v.last(start) {
 		start = v.fit(start, cursor)

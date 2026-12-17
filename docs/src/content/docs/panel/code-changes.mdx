@@ -48,6 +48,10 @@ goes beside the diff.
 
 | Key | Action |
 |---|---|
+| `→` / `←` | Mark the next / previous name on the line |
+| `enter` | Go to where the marked name is defined; on the definition, to where it is used |
+| `f` | Go to where the marked name is used |
+| `u` | Go back |
 | `v` | Cycle: the diff, the whole file with changes marked, the old code |
 | `a` | Ask the agent what this line does and why, on any line, unchanged code too |
 | `s` | Write your own question about it |
@@ -69,6 +73,21 @@ the `+` and `-`, line numbers or hunk headers.
 `$EDITOR` or `vim`. Graphical editors open their own window, and VS Code
 uses the worktree's window. Terminal editors take over the screen until
 they exit.
+
+### Going to definitions and uses
+
+Mark a name with `→`, or click it, and press `enter` to go to where it is
+defined, as in an editor. A second click does the same. On the definition
+itself, `enter` goes to where the name is used, and `f` does so from
+anywhere. With several places to go to, they are listed under the line:
+choose one with `↑` / `↓` and `enter`, or close the list with `←`. `u`
+goes back, one step at a time.
+
+This works on files outside the change too. nerdr searches the worktree's
+files, apart from those git ignores, for the name, and tells a definition
+by how its line looks, in most common languages. It does not compile the
+code, so two things with the same name are listed together, and libraries
+outside the worktree are not searched.
 
 ## Commenting on lines
 
