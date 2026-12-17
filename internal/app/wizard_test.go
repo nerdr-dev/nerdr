@@ -532,3 +532,60 @@ func TestWizardOffersOpenPullRequests(t *testing.T) {
 		t.Fatalf("enter should go on with the branch, continued: %q %v %q", w.branch.Value(), w.useExisting, w.busy)
 	}
 }
+
+// TestWizardDefaultAgent: the dialog has the config's agent picked, starts
+// it without asking when the config says so, and asks after all when that
+// agent is not found.
+func TestWizardDefaultAgent(t *testing.T) {
+	both := []agents.Kind{agents.Claude, agents.Codex}
+	// found is the agents as the dialog opens, then those found since.
+	open := func(agent string, confirm bool, found, then []agents.Kind) (*Model, *wizard) {
+		m := tabsModel(t)
+		c := &m.home().Core
+		c.Agents, c.AgentsAt = found, time.Now()
+		c.Cfg.NewTabAgent, c.Cfg.ConfirmNewTabAgent = agent, &confirm
+		m.openWizard()
+		w := m.dialog.(*wizard)
+		w.step = stepBranch
+		c.Agents = then
+		w.handlePlan(m, core.PlanMsg{Job: w.id, Plan: workspace.Plan{Branch: "new", Dir: "/w/new-app", Items: []workspace.PlanItem{{
+			Repo: workspace.Repo{Name: "app", Path: "/r/app"}, Path: "/w/new-app", Mode: "new", Base: "origin/main",
+		}}}})
+		return m, w
+	}
+
+	m, w := open("codex", true, both, both)
+	if w.step != stepAgent || w.agents[w.agentIdx] != agents.Codex {
+		t.Fatalf("asked with codex picked: step %d, agent %s", w.step, w.agents[w.agentIdx])
+	}
+	if v := ansi.Strip(w.view(m, 120, 40)); !strings.Contains(v, "❯ 2  codex") {
+		t.Fatalf("the cursor is on codex:\n%s", v)
+	}
+
+	_, w = open("codex", false, both, both)
+	if w.step != stepCreating || w.agents[w.agentIdx] != agents.Codex {
+		t.Fatalf("codex starts without asking: step %d, agent %s", w.step, w.agents[w.agentIdx])
+	}
+
+	// The one agent there is stands in for another only when you say so,
+	// and so does the one picked when the config's is found since.
+	one := []agents.Kind{agents.Claude}
+	for _, confirm := range []bool{true, false} {
+		for _, then := range [][]agents.Kind{one, both} {
+			if _, w = open("codex", confirm, one, then); w.step != stepAgent || w.noAgent != agents.Codex {
+				t.Fatalf("confirm %v, then %v: claude started in codex's place, step %d", confirm, then, w.step)
+			}
+		}
+	}
+	if _, w = open("first", true, one, one); w.step != stepCreating {
+		t.Fatalf("the only agent starts without asking: step %d", w.step)
+	}
+
+	m, w = open("gemini", false, both, both)
+	if w.step != stepAgent || w.agents[w.agentIdx] != agents.Claude {
+		t.Fatalf("an agent not found is asked about: step %d, agent %s", w.step, w.agents[w.agentIdx])
+	}
+	if v := ansi.Strip(w.view(m, 120, 40)); !strings.Contains(v, "Found no gemini") {
+		t.Fatalf("the dialog says why it asks:\n%s", v)
+	}
+}

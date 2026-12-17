@@ -374,8 +374,9 @@ started with `task`.
  "agent":"claude","task":"The /orders call times out on large carts; find out why and fix it"}
 ```
 
-- `agent` is one of `state`'s `agents`, the first of them if not given;
-  `model` is optional.
+- `agent` is one of `state`'s `agents`. If not given, it is the config's
+  [`new_tab_agent`](../../configure/configuration/#tabs), or the first of
+  them when that is not set or not installed. `model` is optional.
 - The answer, `{"branch":"fix-timeout"}`, says the tab is being made.
   Making its worktrees takes a moment. The tab then arrives with a
   `tab_opened` [event](../events/), or a `notice` says why it was not

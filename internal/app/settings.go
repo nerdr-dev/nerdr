@@ -254,6 +254,15 @@ func (m *Model) settingRows() []settingRow {
 			example: `fps = 30`},
 
 		{label: "Tabs"},
+		{key: "new_tab_agent", kind: sChoice, choices: m.newTabAgents(), def: `"first"`,
+			desc: "Which agent is picked to begin with when you make a new tab, and the one a tab made through the API gets when none is named.\n" +
+				"first: the first agent nerdr finds, at the top of the list.\n" +
+				"Or name one. If it is not installed, the dialog says so and asks you to pick another.",
+			example: `new_tab_agent = "codex"`},
+		b("confirm_new_tab_agent", "true",
+			"Asks which agent to start each time you make a new tab, with new_tab_agent picked: enter starts it. With only one agent installed, nerdr does not ask, unless new_tab_agent names another.\n"+
+				"Off, new_tab_agent starts right away. The prefix and a s switches the tab to another agent afterwards.",
+			`confirm_new_tab_agent = false`),
 		{key: "max_tabs", kind: sInt, lo: 0, hi: 999, def: "20",
 			desc: "The most tabs that can be open at once. When this many are open, nerdr will not open another until you close one. It keeps too many agents from running at the same time.\n" +
 				"0 means no limit.",
@@ -506,10 +515,18 @@ func (m *Model) settingAgents() []agents.Kind {
 }
 
 // reviewAgents are review.agent's choices.
-func (m *Model) reviewAgents() []string {
-	out := []string{config.ReviewOther}
+func (m *Model) reviewAgents() []string { return m.agentChoices(config.ReviewOther) }
+
+// newTabAgents are new_tab_agent's choices.
+func (m *Model) newTabAgents() []string { return m.agentChoices(config.FirstAgent) }
+
+// agentChoices is first, then the agents there are to name.
+func (m *Model) agentChoices(first string) []string {
+	out := []string{first}
 	for _, k := range m.dialogOn().Core.Available() {
-		out = append(out, string(k))
+		if string(k) != first {
+			out = append(out, string(k))
+		}
 	}
 	return out
 }

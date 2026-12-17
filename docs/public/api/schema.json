@@ -333,7 +333,7 @@
       "type": "object"
     },
     "NewTabRequest": {
-      "description": "Make a tab on a new branch in the repositories named, its agent (the first of state's agents when not given) started with task. The tab comes with a tab_opened event once its worktrees are made, or a notice says why not.",
+      "description": "Make a tab on a new branch in the repositories named, its agent (when not given, the config's new_tab_agent, or else the first of state's agents) started with task. The tab comes with a tab_opened event once its worktrees are made, or a notice says why not.",
       "properties": {
         "agent": {
           "type": "string"

@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/nerdr-dev/nerdr/internal/agents"
+	"github.com/nerdr-dev/nerdr/internal/config"
 )
 
 // The agents whose commands are on the PATH, looked for on the client's
@@ -35,6 +36,33 @@ func (m *Core) Available() []agents.Kind {
 		return agents.AvailableIn(m.Cfg.Agents, envPath(m.BaseEnv()))
 	}
 	return m.Agents
+}
+
+// NewTabAgent is the agent a new tab starts with when no other is picked:
+// the config's new_tab_agent, or the first one found, "" when there is
+// none. missing is the one the config names when it is not found, and the
+// first stands in for it.
+func (m *Core) NewTabAgent() (k, missing agents.Kind) {
+	avail := m.Available()
+	// "first" is never an agent's name here, even where one is called so.
+	if want := agents.Kind(m.Cfg.NewTabAgent); want != "" && want != config.FirstAgent {
+		if slices.Contains(avail, want) {
+			return want, ""
+		}
+		missing = want
+	}
+	if len(avail) > 0 {
+		k = avail[0]
+	}
+	return k, missing
+}
+
+// ConfirmNewTabAgent is whether the user is asked which agent a new tab
+// starts with: as the config says, and always when the agent it names is
+// not found, so that another is never started in its place unasked.
+func (m *Core) ConfirmNewTabAgent() bool {
+	_, missing := m.NewTabAgent()
+	return missing != "" || m.Cfg.ConfirmNewTabAgent == nil || *m.Cfg.ConfirmNewTabAgent
 }
 
 // FindAgents looks for the agents now: as core starts, before its loop

@@ -80,3 +80,35 @@ func TestFindAgentsWhileAClientConnects(t *testing.T) {
 	}
 	<-done
 }
+
+// TestNewTabAgent: a new tab starts with the config's agent, or the first
+// found; it is asked about unless the config says not to, and always when
+// the config's agent is not there.
+func TestNewTabAgent(t *testing.T) {
+	no, yes := false, true
+	for _, c := range []struct {
+		name    string
+		agent   string
+		confirm *bool
+		found   []agents.Kind
+		want    agents.Kind
+		missing agents.Kind
+		asks    bool
+	}{
+		{"a core of an older config", "", nil, []agents.Kind{"claude", "codex"}, "claude", "", true},
+		{"the first", "first", &no, []agents.Kind{"claude", "codex"}, "claude", "", false},
+		{"one named", "codex", &yes, []agents.Kind{"claude", "codex"}, "codex", "", true},
+		{"one named, not asked", "codex", &no, []agents.Kind{"claude", "codex"}, "codex", "", false},
+		{"one not found", "gemini", &no, []agents.Kind{"claude", "codex"}, "claude", "gemini", true},
+		{"an agent called first", "first", &no, []agents.Kind{"claude", "first"}, "claude", "", false},
+		{"none found", "first", &no, nil, "", "", false},
+	} {
+		m := &Core{Cfg: config.Config{NewTabAgent: c.agent, ConfirmNewTabAgent: c.confirm}, Agents: c.found, AgentsAt: time.Now()}
+		if k, missing := m.NewTabAgent(); k != c.want || missing != c.missing {
+			t.Errorf("%s: %q, missing %q; want %q, missing %q", c.name, k, missing, c.want, c.missing)
+		}
+		if got := m.ConfirmNewTabAgent(); got != c.asks {
+			t.Errorf("%s: asks %v, want %v", c.name, got, c.asks)
+		}
+	}
+}
