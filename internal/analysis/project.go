@@ -29,15 +29,10 @@ type Project struct {
 	files   []string // source files, paths relative to Root
 
 	fileSetCache map[string]bool
-	wordIndex    map[string][]refEntry
-	wordBuilt    bool
 	stamps       map[string]sourceStamp
 	// unwalked is why the walk may have missed source files: set only as
-	// the project is loaded, it is part of what Same compares. incomplete
-	// is what reading the files found since, the index or a file asked
-	// about: it says nothing of whether the tree changed.
-	unwalked   string
-	incomplete string
+	// the project is loaded, it is part of what Same compares.
+	unwalked string
 }
 
 type sourceStamp struct {
@@ -58,9 +53,6 @@ const (
 	maxSourceBytes  = 512 << 10
 	maxProjectFiles = 10000
 	maxWalkEntries  = 100000
-	maxIndexBytes   = 32 << 20
-	maxIndexRefs    = 2000000
-	maxIndexWords   = 250000 // bound map overhead for adversarial unique identifiers
 )
 
 // readSource never follows a worktree link or opens a special file. All
@@ -148,16 +140,10 @@ func loadProject(root string, fileLimit, entryLimit int) *Project {
 // Same reports whether q was loaded from the same source files as p, none
 // of them changed since.
 // It reads only what loading set, which nothing changes after: what reads
-// p meanwhile, as References does, may go on.
+// p meanwhile, as Imports does, may go on.
 func (p *Project) Same(q *Project) bool {
 	return p.unwalked == q.unwalked && slices.Equal(p.files, q.files) && maps.Equal(p.stamps, q.stamps)
 }
-
-// Index reads every source file into the index References looks names up
-// in. It is the slow part of a project, so whoever loads one off the UI's
-// goroutine does it there too; References does it itself on a project
-// that has not been indexed.
-func (p *Project) Index() { p.buildWordIndex() }
 
 func (p *Project) loadTsconfig() {
 	data, err := p.readSource("tsconfig.json")
@@ -230,27 +216,13 @@ func (p *Project) fileSet() map[string]bool {
 	return p.fileSetCache
 }
 
-// Incomplete describes why analysis may omit files or references; empty means complete.
-func (p *Project) Incomplete() string {
-	switch {
-	case p.unwalked == "":
-		return p.incomplete
-	case p.incomplete == "":
-		return p.unwalked
-	}
-	return p.unwalked + "; " + p.incomplete
-}
-
-func (p *Project) markIncomplete(reason string) { addReason(&p.incomplete, reason) }
-
-func (p *Project) markUnwalked(reason string) { addReason(&p.unwalked, reason) }
-
-// addReason adds reason to the reasons in *to, if it is not there yet.
-func addReason(to *string, reason string) {
-	if !strings.Contains(*to, reason) {
-		if *to != "" {
-			*to += "; "
+// markUnwalked adds reason to the reasons in unwalked, if it is not there
+// yet.
+func (p *Project) markUnwalked(reason string) {
+	if !strings.Contains(p.unwalked, reason) {
+		if p.unwalked != "" {
+			p.unwalked += "; "
 		}
-		*to += reason
+		p.unwalked += reason
 	}
 }

@@ -5,7 +5,6 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/nerdr-dev/nerdr/internal/analysis"
 	"github.com/nerdr-dev/nerdr/internal/browser"
 	"github.com/nerdr-dev/nerdr/internal/forge"
 	"github.com/nerdr-dev/nerdr/internal/git"
@@ -249,11 +248,16 @@ type Model struct {
 	selRect   rect
 	selHeader int
 
-	// symbols and their references drive the diff pane's "↳ used in"
-	// annotations, and the jump those rows offer.
-	symbols            []analysis.Symbol
-	symbolRefs         [][]analysis.Ref
-	analysisIncomplete string
+	// diffOf is the file the lines in the diff are of, which is not yet
+	// the one shown while that is read.
+	diffOf diffSide
+
+	// markedName is the name marked in the diff, findToken the last search for
+	// one, and pressedMarked whether the button went down on what was
+	// marked already, to be followed when it is let go; see names.go.
+	markedName    nameMark
+	findToken     int
+	pressedMarked bool
 
 	// peek, when set, shows an arbitrary file's current content in the diff
 	// pane instead of the tree-selected file — used when jumping to a
@@ -342,9 +346,8 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.projectVer = msg.projectVer
 		m.pr, m.prOK, m.prMsg, m.noGh = msg.pr, msg.prOK, msg.prMsg, msg.noGh
 		m.lastPRLoad = time.Now()
-		// The tree groups files by the project's imports, and the diff is
-		// annotated from it, so both are read again now it has arrived.
-		return m, tea.Batch(m.readImports(), m.loadDiff())
+		// The tree groups files by the project's imports.
+		return m, m.readImports()
 
 	case projectMsg:
 		if msg.wt != m.curWT {
@@ -355,7 +358,7 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		m.projectVer = msg.version
-		return m, tea.Batch(m.readImports(), m.loadDiff())
+		return m, m.readImports()
 
 	case importsMsg:
 		if msg.wt != m.curWT || msg.version != m.projectVer {
@@ -424,6 +427,9 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case diffMsg:
 		m.onDiff(msg)
 		return m, nil
+
+	case foundMsg:
+		return m, m.onFound(msg)
 
 	case commentsReadyMsg:
 		return m, m.onCommentsReady(msg)
@@ -602,9 +608,20 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				if m.openWhyDetail() {
 					return m, nil
 				}
+				if msg.String() == "enter" {
+					return m, m.follow()
+				}
+				m.stepName(1)
+				return m, nil
 			}
 			m.focusRight()
 			return m, m.loadFocus()
+
+		case "f":
+			if m.focus == focusDiff {
+				return m, m.followUses()
+			}
+			return m, nil
 
 		case "u":
 			return m, m.jumpBack()
@@ -621,6 +638,9 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				if msg.String() == "esc" {
 					return m, m.quit()
 				}
+				return m, nil
+			}
+			if m.closePlaces() || msg.String() != "esc" && m.stepName(-1) {
 				return m, nil
 			}
 			m.focusLeft()

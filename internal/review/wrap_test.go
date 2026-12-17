@@ -46,7 +46,7 @@ func TestLongLinesWrap(t *testing.T) {
 		{kind: '+', text: long, newLine: 2},
 		{kind: ' ', text: " after", newLine: 3},
 	}
-	pane := renderDiff(nil, lines, 1, 0, 60, 20, true, "diff", "", lineSpan{})
+	pane := renderDiff(nil, lines, 1, 0, 60, 20, true, "diff", "", diffMarks{})
 	plain := ansi.Strip(pane)
 	if !strings.Contains(plain, "END") {
 		t.Fatalf("the end of a long line is shown:\n%s", plain)
@@ -147,7 +147,7 @@ func TestScrollWithinTallDiffLine(t *testing.T) {
 	if m.diffViewTop != v.maxTop() {
 		t.Fatalf("scrollbar top %d, want %d", m.diffViewTop, v.maxTop())
 	}
-	pane := renderTitledDiff(nil, m.diffLines, m.diffCursor, m.diffViewTop, lay.diff.w, lay.diff.h, true, "diff", "", lineSpan{})
+	pane := renderTitledDiff(nil, m.diffLines, m.diffCursor, m.diffViewTop, lay.diff.w, lay.diff.h, true, "diff", "", diffMarks{})
 	if !strings.Contains(ansi.Strip(pane), "END") {
 		t.Fatalf("end of line missing:\n%s", ansi.Strip(pane))
 	}
@@ -196,7 +196,7 @@ func TestGitHubGutter(t *testing.T) {
 	defer useDiffColors(DiffColors[0])
 	useDiffColors("github")
 	lines := buildDiffLines("@@ -7,3 +7,3 @@\n same\n-old\n+new\n tail")
-	pane := renderDiff(nil, lines, 0, 0, 40, 10, false, "diff", "", lineSpan{})
+	pane := renderDiff(nil, lines, 0, 0, 40, 10, false, "diff", "", diffMarks{})
 	rows := strings.Split(ansi.Strip(pane), "\n")
 	want := []string{
 		"│       @@ -7,3 +7,3 @@                │",

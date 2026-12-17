@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
 
 	"github.com/nerdr-dev/nerdr/internal/analysis"
@@ -78,17 +79,17 @@ type Source interface {
 	// walkthrough.
 	WalkthroughPage(wt, branch string) (page []byte, ok bool, err error)
 
-	// LoadProject reads worktree wt's code anew, for Imports and
-	// Relations, and gives its version: another once the code has changed.
-	// It walks the whole tree and every source file: the slow part.
+	// LoadProject reads worktree wt's code anew, for Imports, and gives
+	// its version: another once the code has changed. It walks the whole
+	// tree: the slow part.
 	LoadProject(wt string) (version int)
 	// Imports is the import graph among paths in wt's code, as
 	// LoadProject last read it (see analysis.Project.Imports); nil before.
 	Imports(wt string, paths []string) map[string][]string
-	// Relations are the symbols file in wt declares, and where each is
-	// used in the others, from wt's code as LoadProject last read it.
-	// The final result describes incomplete analysis, or is empty.
-	Relations(wt, file string) ([]analysis.Symbol, [][]analysis.Ref, string)
+	// Find is where name is in wt's files as they are now, in any
+	// language: the lines that define it, and those that use it, the ones
+	// in file first.
+	Find(wt, file, name string) (analysis.Found, error)
 }
 
 // Local is the Source that reads the repositories on this machine.
@@ -178,7 +179,7 @@ func (Local) WalkthroughPage(wt, branch string) ([]byte, bool, error) {
 }
 
 // projects are the worktrees' code as LoadProject last read it, the
-// worktrees read last kept; see LoadProject.
+// worktrees read last kept.
 var projects struct {
 	sync.Mutex
 	byWt map[string]*loaded
@@ -186,8 +187,7 @@ var projects struct {
 	next int      // the version the next new read gets
 }
 
-// projectsKept is how many worktrees' code is kept: each holds the words
-// of every source file.
+// projectsKept is how many worktrees' code is kept.
 const projectsKept = 4
 
 // loaded is a worktree's code as read; mu is held while it is used, as a
@@ -200,33 +200,8 @@ type loaded struct {
 
 func (Local) LoadProject(wt string) int {
 	p := analysis.LoadProject(wt)
-	// The files unchanged since they were read last, the project read then
-	// is kept, and the slow part, reading every file into the index, is
-	// not done again. Same reads only what loading set, which Relations
-	// does not change, so the project's own mu is not needed for it.
-	projects.Lock()
-	if v, ok := keepProject(wt, p); ok {
-		projects.Unlock()
-		return v
-	}
-	projects.Unlock()
-	indexProject(p) // not under projects: every worktree's reads wait for it
 	projects.Lock()
 	defer projects.Unlock()
-	if v, ok := keepProject(wt, p); ok {
-		return v // read meanwhile by a load of its own
-	}
-	projects.next++
-	projects.byWt[wt] = &loaded{p: p, version: projects.next}
-	return projects.next
-}
-
-// indexProject reads p's files into its index; a test counts the reads.
-var indexProject = (*analysis.Project).Index
-
-// keepProject has wt as the worktree read last, and reports the version of
-// the project kept of it, if p is the same. projects is held.
-func keepProject(wt string, p *analysis.Project) (int, bool) {
 	if projects.byWt == nil {
 		projects.byWt = map[string]*loaded{}
 	}
@@ -235,10 +210,14 @@ func keepProject(wt string, p *analysis.Project) (int, bool) {
 		delete(projects.byWt, projects.used[0])
 		projects.used = projects.used[1:]
 	}
+	// Same reads only what loading set, which Imports does not change, so
+	// the project's own mu is not needed for it.
 	if was := projects.byWt[wt]; was != nil && was.p.Same(p) {
-		return was.version, true
+		return was.version
 	}
-	return 0, false
+	projects.next++
+	projects.byWt[wt] = &loaded{p: p, version: projects.next}
+	return projects.next
 }
 
 // project is wt's code as LoadProject last read it, held for use (its mu
@@ -265,17 +244,50 @@ func (Local) Imports(wt string, paths []string) map[string][]string {
 	return l.p.Imports(paths)
 }
 
-func (Local) Relations(wt, file string) ([]analysis.Symbol, [][]analysis.Ref, string) {
-	l := project(wt)
-	if l == nil {
-		return nil, nil, "project not loaded"
+// maxUses is how many of the lines that use a name Find gives, and
+// maxRefText how much of each line, in runes.
+const (
+	maxUses    = 200
+	maxRefText = 200
+)
+
+func (Local) Find(wt, file, name string) (analysis.Found, error) {
+	lines, partial, err := git.Grep(wt, name)
+	if err != nil {
+		return analysis.Found{}, err
 	}
-	defer l.mu.Unlock()
-	p := l.p
-	syms := p.Symbols(file)
-	refs := make([][]analysis.Ref, len(syms))
-	for i, s := range syms {
-		refs[i] = p.References(s.Name, file)
+	slices.SortStableFunc(lines, func(a, b git.Match) int {
+		switch {
+		case a.File == b.File:
+			return 0
+		case a.File == file:
+			return -1
+		case b.File == file:
+			return 1
+		}
+		return 0
+	})
+	found := analysis.Found{Partial: partial}
+	decls := 0
+	for _, l := range lines {
+		// git's words are of ASCII letters alone.
+		if !analysis.HasWord(l.Text, name) {
+			continue
+		}
+		r := analysis.Ref{File: l.File, Line: l.Line}
+		if r.Decl, r.Local = analysis.Declares(l.File, l.Text, name); r.Decl {
+			if decls++; decls > maxUses {
+				found.Partial = true
+				continue
+			}
+		} else if found.Uses++; found.Uses > maxUses {
+			continue
+		}
+		r.Text = strings.TrimSpace(l.Text)
+		if t := []rune(r.Text); len(t) > maxRefText {
+			r.Text = string(t[:maxRefText]) + "…"
+		}
+		found.Refs = append(found.Refs, r)
 	}
-	return syms, refs, p.Incomplete()
+	return found, nil
 }

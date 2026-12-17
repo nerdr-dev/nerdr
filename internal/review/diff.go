@@ -9,7 +9,6 @@ import (
 	"charm.land/lipgloss/v2"
 	chroma "github.com/alecthomas/chroma/v2"
 
-	"github.com/nerdr-dev/nerdr/internal/analysis"
 	"github.com/nerdr-dev/nerdr/internal/git"
 	"github.com/nerdr-dev/nerdr/internal/term"
 	"github.com/nerdr-dev/nerdr/internal/why"
@@ -21,7 +20,7 @@ import (
 // word-highlighted for added/removed lines.
 type diffLine struct {
 	text    string
-	kind    byte // 'h' header, '@' hunk, '+' added, '-' removed, ' ' context, 'a' annotation, 'w' why
+	kind    byte // 'h' header, '@' hunk, '+' added, '-' removed, ' ' context, 'a' a place found, 'w' why
 	hl      string
 	newLine int // 1-based line number in the "new" side of the diff; 0 if not applicable
 	oldLine int // 1-based line number in the "old" side of the diff; 0 if not applicable
@@ -30,10 +29,17 @@ type diffLine struct {
 	// its sign, that the word diff marks as changed.
 	changed [][2]int
 
-	// refFile/refLine are the jump target for an 'a' annotation line (the
-	// first reference it lists), so the user can select it and jump there.
+	// place marks an 'a' line, of the list of places a name was found at
+	// (see listPlaces); refFile and refLine are the place it goes to, and
+	// refWord the name.
+	place   bool
 	refFile string
 	refLine int
+	refWord string
+
+	// mark is the columns of the line's text drawn as the name marked; set
+	// as the line is drawn.
+	mark [2]int
 
 	// whyDetail is the full rationale behind a 'w' line; whyMore marks a
 	// line of it opened in the diff (see toggleWhyInline).
@@ -233,87 +239,6 @@ func plainSourceLines(st *chroma.Style, path, source string) []diffLine {
 		lines[i] = dl
 	}
 	return lines
-}
-
-// maxShownRefAnnotations caps how many individual reference rows are
-// inserted per symbol — each is its own selectable/jumpable line, so a
-// symbol with many callers doesn't flood the diff pane.
-const maxShownRefAnnotations = 6
-
-// annotateDiffLines inserts "referenced by" lines right after each added
-// line that declares an exported symbol with known references elsewhere, so
-// a reviewer sees the blast radius of a changed declaration inline instead
-// of having to switch to the separate symbol tab. Each reference gets its
-// own line (not one line listing several) so every one of them is
-// individually selectable and jumpable — a symbol can be used from more
-// than one place.
-func annotateDiffLines(lines []diffLine, symbols []analysis.Symbol, refs [][]analysis.Ref, incomplete ...string) []diffLine {
-	partial := len(incomplete) > 0 && incomplete[0] != ""
-	if partial {
-		lines = append([]diffLine{{kind: 'a', text: "    ↳ Reference analysis incomplete: " + incomplete[0]}}, lines...)
-	}
-	if len(symbols) == 0 {
-		return lines
-	}
-	refByName := make(map[string][]analysis.Ref, len(symbols))
-	for i, s := range symbols {
-		refByName[s.Name] = refs[i]
-	}
-
-	out := make([]diffLine, 0, len(lines))
-	seen := map[string]bool{}
-	for _, l := range lines {
-		out = append(out, l)
-		if l.kind != '+' {
-			continue
-		}
-		name, _, ok := analysis.ParseSymbolDecl(strings.TrimPrefix(l.text, "+"))
-		if !ok || seen[name] {
-			continue
-		}
-		rs, ok := refByName[name]
-		if !ok {
-			continue
-		}
-		seen[name] = true
-		out = append(out, refAnnotationLines(name, rs, partial)...)
-	}
-	return out
-}
-
-// refAnnotationLines builds one jumpable diffLine per reference (up to
-// maxShownRefAnnotations), each carrying its own refFile/refLine target.
-func refAnnotationLines(name string, refs []analysis.Ref, partial bool) []diffLine {
-	if len(refs) == 0 {
-		if partial {
-			return []diffLine{{kind: 'a', text: "    ↳ " + name + ": no references found (analysis incomplete)"}}
-		}
-		return []diffLine{{kind: 'a', text: "    ↳ " + name + ": no other references"}}
-	}
-	header := fmt.Sprintf("    ↳ %s used (%d):", name, len(refs))
-	if partial {
-		header = fmt.Sprintf("    ↳ %s used (at least %d; analysis incomplete):", name, len(refs))
-	}
-	out := []diffLine{{kind: 'a', text: header}}
-
-	shown := refs
-	more := 0
-	if len(shown) > maxShownRefAnnotations {
-		shown = shown[:maxShownRefAnnotations]
-		more = len(refs) - maxShownRefAnnotations
-	}
-	for _, r := range shown {
-		out = append(out, diffLine{
-			kind:    'a',
-			text:    fmt.Sprintf("        • %s:%d", r.File, r.Line),
-			refFile: r.File,
-			refLine: r.Line,
-		})
-	}
-	if more > 0 {
-		out = append(out, diffLine{kind: 'a', text: fmt.Sprintf("        (+%d more not shown)", more)})
-	}
-	return out
 }
 
 // wordDiffMax is the longest line, in bytes, whose changed words are

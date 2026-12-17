@@ -179,8 +179,7 @@ func (m *Model) resetFilesPane() {
 	m.diff = ""
 	m.diffLines, m.diffSel = nil, lineSpan{}
 	m.diffCursor, m.diffViewTop = 0, 0
-	m.symbols, m.symbolRefs = nil, nil
-	m.analysisIncomplete = ""
+	m.markedName, m.diffOf = nameMark{}, diffSide{}
 }
 
 // setFiles updates the changed-file list, rebuilding the tree and analysis

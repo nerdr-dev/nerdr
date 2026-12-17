@@ -117,9 +117,9 @@ func (s countingSource) Imports(wt string, paths []string) map[string][]string {
 	return s.Local.Imports(wt, paths)
 }
 
-func (s countingSource) Relations(wt, file string) ([]analysis.Symbol, [][]analysis.Ref, string) {
+func (s countingSource) Find(wt, file, name string) (analysis.Found, error) {
 	s.n.Add(1)
-	return s.Local.Relations(wt, file)
+	return s.Local.Find(wt, file, name)
 }
 
 // TestUpdateReadsNothingOnTheSpot: the panel's Source may be on another
@@ -166,9 +166,10 @@ func TestUpdateReadsNothingOnTheSpot(t *testing.T) {
 	step("tick", tickMsg{})
 
 	m = openFileDiff(t, m, "lib.ts")
-	m.diffCursor = annotationIndex(t, m)
+	m = onCode(t, m, "export function helper")
+	step("enter on a definition", key("enter"))
 	want := m.diffLines[m.diffCursor].refLine
-	step("enter on a reference", key("enter"))
+	step("enter on a use", key("enter"))
 	if m.peek == nil || !strings.Contains(m.diff, "export function use()") {
 		t.Fatalf("the jump did not land: peek %v, diff %q", m.peek, m.diff)
 	}

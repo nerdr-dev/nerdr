@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-func TestProjectImportsAndSymbols(t *testing.T) {
+func TestProjectImports(t *testing.T) {
 	root := t.TempDir()
 	write := func(rel, content string) {
 		p := filepath.Join(root, rel)
@@ -34,23 +34,6 @@ export function main() { return helper() + util(); }
 	imports := p.ImportsOf("src/index.ts")
 	if len(imports) != 2 {
 		t.Fatalf("ImportsOf(src/index.ts) = %v", imports)
-	}
-
-	syms := p.Symbols("src/index.ts")
-	if len(syms) != 1 || syms[0].Name != "main" || syms[0].Kind != "function" {
-		t.Fatalf("Symbols = %v", syms)
-	}
-
-	refs := p.References("helper", "src/lib.ts")
-	if len(refs) != 2 {
-		t.Fatalf("References = %v", refs)
-	}
-	// Expect the import site (line 1) and the call site (line 4).
-	if refs[0].File != "src/index.ts" || refs[0].Line != 1 {
-		t.Fatalf("first ref = %v", refs[0])
-	}
-	if refs[1].Line != 4 {
-		t.Fatalf("second ref = %v", refs[1])
 	}
 }
 

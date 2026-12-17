@@ -9,8 +9,8 @@ import (
 // Lines of the diff are chosen by dragging over them with the mouse, and
 // copied when the button is let go: nerdr has the mouse, so the
 // terminal's own selection would take the gutter and the pane's frame
-// with them. A click alone chooses nothing; it puts the cursor there, as
-// it always has.
+// with them. A click alone chooses no lines; it puts the cursor there, and
+// marks the name clicked (see names.go).
 
 // lineSpan is the diff's lines from one to another, either way round;
 // the zero one has none.
@@ -49,6 +49,9 @@ func (m *Model) startSelect(l paneLayout, x, y int) {
 	if line < 0 {
 		return
 	}
+	if !m.diffLines[line].place { // a list keeps the name it is of
+		m.markedName, _ = m.nameAt(r, i, x)
+	}
 	m.diffSel = lineSpan{from: line, to: line}
 	m.selecting, m.selRect, m.selHeader = true, r, header
 }
@@ -84,6 +87,12 @@ func (m *Model) endSelect() tea.Cmd {
 	m.selecting = false
 	if !m.diffSel.on {
 		m.diffSel = lineSpan{}
+		if m.pressedMarked {
+			if cmd, ok := m.jumpToSelected(); ok {
+				return cmd
+			}
+			return m.follow()
+		}
 		return nil
 	}
 	text := m.selText()

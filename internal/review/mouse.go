@@ -95,8 +95,10 @@ const wheelRows = 3
 
 // handleMouse routes a mouse event to the pane under the pointer: the wheel
 // scrolls it without taking focus, a click gives it focus and puts its
-// cursor on the row clicked. Nothing is activated by a click — enter still
-// does that, so a stray click cannot open a browser or start an agent.
+// cursor on the row clicked, and in the diff marks the name clicked. Nothing
+// is activated by a click — enter still does that, so a stray click cannot
+// open a browser or start an agent — but for a name, or a place in a list,
+// that was marked already: a second click goes to it.
 func (m *Model) handleMouse(msg tea.MouseMsg) tea.Cmd {
 	if m.filtering {
 		return nil
@@ -128,11 +130,12 @@ func (m *Model) handleMouse(msg tea.MouseMsg) tea.Cmd {
 		m.extendSelect(ev.Y)
 	case ev.Button == tea.MouseLeft && click:
 		m.dragging = scrollNone
-		m.diffSel, m.selecting = lineSpan{}, false
+		m.diffSel, m.selecting, m.pressedMarked = lineSpan{}, false, false
 		if p, r, header := m.onScrollbar(l, ev.X, ev.Y); p != scrollNone {
 			m.dragging, m.dragRect, m.dragHeader = p, r, header
 			return m.dragScrollbar(p, r, header, ev.Y)
 		}
+		m.pressedMarked = m.onMarked(l, ev.X, ev.Y)
 		cmd := m.click(l, ev.X, ev.Y)
 		m.startSelect(l, ev.X, ev.Y)
 		return cmd

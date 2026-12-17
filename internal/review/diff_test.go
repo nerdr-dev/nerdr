@@ -5,8 +5,6 @@ import (
 	"testing"
 
 	chroma "github.com/alecthomas/chroma/v2"
-
-	"github.com/nerdr-dev/nerdr/internal/analysis"
 )
 
 func TestBuildDiffLinesWordHighlight(t *testing.T) {
@@ -39,57 +37,6 @@ index 0000000..1111111 100644
 	}
 	if !strings.Contains(removedHl, "old") || !strings.Contains(addedHl, "new") {
 		t.Fatalf("highlight should keep original words: removed=%q added=%q", removedHl, addedHl)
-	}
-}
-
-func TestAnnotateDiffLinesInsertsReferences(t *testing.T) {
-	diff := `diff --git a/lib.ts b/lib.ts
---- a/lib.ts
-+++ b/lib.ts
-@@ -1,1 +1,1 @@
-+export function helper() { return 1; }
-`
-	lines := buildDiffLines(diff)
-	symbols := []analysis.Symbol{{Name: "helper", Kind: "function"}}
-	refs := [][]analysis.Ref{{{File: "src/index.ts", Line: 4}}}
-
-	out := annotateDiffLines(lines, symbols, refs)
-	// A header line ("↳ helper used (1):") plus one jumpable reference row.
-	if len(out) != len(lines)+2 {
-		t.Fatalf("expected two annotation lines inserted, got %d lines (from %d)", len(out), len(lines))
-	}
-
-	var found bool
-	for i, l := range out {
-		if l.kind != '+' {
-			continue
-		}
-		if i+2 >= len(out) || out[i+1].kind != 'a' || out[i+2].kind != 'a' {
-			t.Fatalf("expected annotation lines right after the '+' declaration line")
-		}
-		if !strings.Contains(out[i+1].text, "helper") {
-			t.Fatalf("header text = %q, want it to mention helper", out[i+1].text)
-		}
-		ref := out[i+2]
-		if !strings.Contains(ref.text, "src/index.ts:4") {
-			t.Fatalf("reference text = %q, want it to mention src/index.ts:4", ref.text)
-		}
-		if ref.refFile != "src/index.ts" || ref.refLine != 4 {
-			t.Fatalf("reference jump target = %q:%d, want src/index.ts:4", ref.refFile, ref.refLine)
-		}
-		found = true
-	}
-	if !found {
-		t.Fatal("no '+' line found to annotate")
-	}
-}
-
-func TestAnnotateDiffLinesNoSymbolsNoOp(t *testing.T) {
-	diff := "+export function helper() { return 1; }\n"
-	lines := buildDiffLines(diff)
-	out := annotateDiffLines(lines, nil, nil)
-	if len(out) != len(lines) {
-		t.Fatalf("expected no-op with no symbols, got %d lines from %d", len(out), len(lines))
 	}
 }
 
@@ -128,38 +75,6 @@ func TestBuildDiffLinesShowsControlCharactersInsteadOfSendingThem(t *testing.T) 
 	want := []string{"@@ -0,0 +1,2 @@", "+a␛[2Jb\tc", "+d␍e"} // the line end ends the last line, it starts none
 	if strings.Join(got, "|") != strings.Join(want, "|") {
 		t.Fatalf("lines = %q, want %q", got, want)
-	}
-}
-
-func TestIncompleteReferencesShownInDiff(t *testing.T) {
-	m := Model{
-		symbols:            []analysis.Symbol{{Name: "helper", Kind: "function"}},
-		symbolRefs:         [][]analysis.Ref{nil},
-		analysisIncomplete: "directory entry limit reached",
-	}
-	lines := m.displayLines("a.ts", "@@ -0,0 +1 @@\n+export function helper() {}\n", "", false)
-	var text string
-	for _, line := range lines {
-		text += line.text + "\n"
-	}
-	if !strings.Contains(text, "Reference analysis incomplete: directory entry limit reached") ||
-		!strings.Contains(text, "no references found (analysis incomplete)") ||
-		strings.Contains(text, "no other references") {
-		t.Fatalf("misleading incomplete diff:\n%s", text)
-	}
-	m.symbolRefs = [][]analysis.Ref{{{File: "caller.ts", Line: 1}}}
-	lines = m.displayLines("a.ts", "@@ -0,0 +1 @@\n+export function helper() {}\n", "", false)
-	text = ""
-	for _, line := range lines {
-		text += line.text + "\n"
-	}
-	if !strings.Contains(text, "at least 1; analysis incomplete") {
-		t.Fatalf("unqualified count: %s", text)
-	}
-	m.symbols = nil
-	lines = m.displayLines("a.ts", "", "", false)
-	if len(lines) == 0 || !strings.Contains(lines[0].text, "Reference analysis incomplete") {
-		t.Fatal("warning hidden without symbols")
 	}
 }
 

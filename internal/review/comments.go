@@ -362,7 +362,9 @@ func (m *Model) placeComments() {
 			lines = append(lines, dl)
 		}
 	}
+	nameLine := keyOf(m.diffLines, m.markedName.line)
 	m.diffLines = m.withComments(lines)
+	m.markedName.line = rowOfKey(m.diffLines, nameLine, m.markedName.line)
 	cursor, seen := len(m.diffLines)-1, 0
 	for i, dl := range m.diffLines {
 		if onComment != 0 && dl.comment == onComment {

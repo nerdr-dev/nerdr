@@ -12,7 +12,6 @@ import (
 
 	chroma "github.com/alecthomas/chroma/v2"
 	"github.com/alecthomas/chroma/v2/lexers"
-	"github.com/nerdr-dev/nerdr/internal/analysis"
 	"github.com/nerdr-dev/nerdr/internal/git"
 
 	tea "charm.land/bubbletea/v2"
@@ -90,13 +89,11 @@ func (m *Model) loadDiff() tea.Cmd {
 		m.diffLines = nil
 		m.diffAim = nil
 		m.diffPending, m.diffSlow = false, false
-		m.symbols, m.symbolRefs = nil, nil
-		m.analysisIncomplete = ""
 		return nil
 	}
 	r := diffReq{
 		src: m.src, wt: m.worktrees[m.wtIdx].Path, path: path,
-		token: m.diffToken, latest: m.diffLatest, peek: m.peek != nil, relations: m.projectVer != 0,
+		token: m.diffToken, latest: m.diffLatest, peek: m.peek != nil,
 		scheme: curScheme,
 	}
 	if !r.peek {
@@ -145,11 +142,19 @@ var diffSlowAfter = 150 * time.Millisecond
 type diffSlowMsg struct{ token int }
 
 // diffAim is where the diff cursor goes when the diff being loaded comes:
-// to a line of the file (line > 0), or else to row cursor with the view's
-// top at top.
+// to a line of the file (line > 0), with word marked on it, or else to
+// place.
 type diffAim struct {
-	line        int
-	cursor, top int
+	line  int
+	word  string
+	place diffPlace
+}
+
+// diffSide is what the numbers of the diff's lines are of: the file, as it
+// is, or as it was before the change.
+type diffSide struct {
+	path string
+	old  bool
 }
 
 // diffReq is what loadDiff reads, taken from the model so the read runs
@@ -162,7 +167,6 @@ type diffReq struct {
 	untracked bool
 	mode      diffMode
 	peek      bool // path is a file peeked at, shown as it is
-	relations bool // the worktree's code has been read, for its symbols
 	token     int
 	latest    *atomic.Int64 // the token of the newest load, when known
 	scheme    diffScheme    // the colours the diff is drawn in, as they were asked for
@@ -179,9 +183,6 @@ func (r diffReq) read() diffMsg {
 		r.scheme = diffSchemes[DiffColors[0]] // a request that names none
 	}
 	msg := diffMsg{wt: r.wt, path: r.path, token: r.token, peek: r.peek, scheme: r.scheme}
-	if r.relations && !r.overtaken() {
-		msg.symbols, msg.refs, msg.incomplete = r.src.Relations(r.wt, r.path)
-	}
 	if r.overtaken() {
 		return msg // its answer would be let go: see onDiff
 	}
@@ -247,25 +248,22 @@ func (r diffReq) fileDiff() (string, error) {
 
 // diffMsg is the diff of path, and its source, read in the background.
 type diffMsg struct {
-	wt, path   string
-	token      int
-	peek       bool
-	diff, src  string
-	srcOK      bool
-	old        string // the file before the change, when its removed lines are coloured by syntax
-	oneSide    bool   // one whole file, the new or the old, numbered in one column
-	scheme     diffScheme
-	srcGone    bool              // the file is not there: deleted, and its src known empty
-	symbols    []analysis.Symbol // what path declares, and where each is used
-	refs       [][]analysis.Ref
-	incomplete string
-	err        error
-	lines      []diffLine // diff as lines, highlighted, when built
-	built      bool
+	wt, path  string
+	token     int
+	peek      bool
+	diff, src string
+	srcOK     bool
+	old       string // the file before the change, when its removed lines are coloured by syntax
+	oneSide   bool   // one whole file, the new or the old, numbered in one column
+	scheme    diffScheme
+	srcGone   bool // the file is not there: deleted, and its src known empty
+	err       error
+	lines     []diffLine // diff as lines, highlighted, when built
+	built     bool
 }
 
 // diffLines is the diff as the pane's lines, syntax- and word-highlighted,
-// before the notes and references that hang on the model are put in.
+// before the notes that hang on the model are put in.
 func (msg diffMsg) diffLines() []diffLine {
 	if msg.built {
 		return msg.lines
@@ -301,38 +299,46 @@ func (m *Model) onDiff(msg diffMsg) {
 		return
 	}
 	m.diff = msg.diff
-	// First: displayLines annotates the lines with them.
-	m.symbols, m.symbolRefs = msg.symbols, msg.refs
-	m.analysisIncomplete = msg.incomplete
-	if msg.peek {
-		m.diffLines = annotateWhyLines(msg.diffLines(), path, m.whyIndex)
-	} else {
-		m.diffLines = m.annotateLines(path, msg.diffLines())
-	}
+	m.closePlaces() // the cursor goes by the lines without the list
+	was := m.diffPlace()
+	of := diffSide{path: path, old: !msg.peek && m.diffMode == diffModeOld && !m.untracked(path)}
+	from := m.diffOf
+	m.diffOf = of
+	m.diffLines = annotateWhyLines(msg.diffLines(), path, m.whyIndex)
 	m.followComments(msg, m.diffLines)
 	m.commentsVer = m.comments.Version()
 	m.diffLines = m.withComments(m.diffLines)
 	m.diffSel = lineSpan{}
 	switch {
+	case aim == nil && from == of:
+		m.setDiffPlace(was)
+	case aim == nil && from.path == path && from.old && was.line.n > 0:
+		// From the old code to the diff, which has its lines' numbers too.
+		if row, ok := rowOfOld(m.diffLines, was.line.n); ok {
+			was.row = row
+		}
+		was.line = lineKey{}
+		m.setDiffPlace(was)
 	case aim == nil:
+		m.markedName = nameMark{} // it was of the file or code before
 		// The same cursor, kept within the new content.
 		m.setDiffCursor(m.diffCursor)
 	case aim.line > 0:
 		m.diffViewTop = 0 // fresh content: the old file's scroll means nothing
 		m.setDiffCursor(m.diffRowForLine(aim.line))
+		m.markWord(aim.word)
 	default:
-		m.diffViewTop = aim.top
-		m.setDiffCursor(aim.cursor)
+		m.setDiffPlace(aim.place)
 	}
 }
 
 // displayLines turns the raw diff text for path into the lines shown in
 // the diff pane: word-highlighted, syntax-highlighted on unmarked context
-// lines from src, and annotated with symbol references. Computed once per
+// lines from src, and with the agent's notes. Computed once per
 // load rather than per render frame, since chroma tokenisation of a full
 // file is too expensive to redo on every keystroke, scroll or tick.
 func (m *Model) displayLines(path, diff, src string, srcOK bool) []diffLine {
-	return m.annotateLines(path, builtDiffLines(path, diff, src, srcOK, "", curScheme))
+	return annotateWhyLines(builtDiffLines(path, diff, src, srcOK, "", curScheme), path, m.whyIndex)
 }
 
 // builtDiffLines is the costly part of displayLines, which diffReq.read
@@ -373,10 +379,4 @@ func hasRemovedLines(diff string) bool {
 		}
 	}
 	return false
-}
-
-// annotateLines puts the symbol references and the notes in lines.
-func (m *Model) annotateLines(path string, lines []diffLine) []diffLine {
-	lines = annotateDiffLines(lines, m.symbols, m.symbolRefs, m.analysisIncomplete)
-	return annotateWhyLines(lines, path, m.whyIndex)
 }
