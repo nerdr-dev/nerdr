@@ -57,7 +57,8 @@ func TestSkillsAlternativesWithoutInstallation(t *testing.T) {
 	}
 }
 
-// The other list has the agent's skills and those used in the tab, by name;
+// The other list has the agent's skills and those used in the tab that its
+// conversation lists, by name, and none that is gone though it was used;
 // a skill's use is the tab's until a asks for all tabs. tab goes between
 // the lists, and space leaves the other skills as they are.
 func TestSkillsOtherListAndScope(t *testing.T) {
@@ -72,11 +73,21 @@ func TestSkillsOtherListAndScope(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "SKILL.md"), []byte(text), 0o644); err != nil {
 		t.Fatal(err)
 	}
+	t.Setenv("CLAUDE_CONFIG_DIR", filepath.Join(home, ".claude"))
 	m := testModel(t)
 	cur := m.Cur()
+	cur.SessionID = "s1"
+	log := filepath.Join(home, ".claude", "projects", "p", "s1.jsonl")
+	if err := os.MkdirAll(filepath.Dir(log), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	listing := `{"type":"attachment","cwd":"` + cur.Dir + `","attachment":{"type":"skill_listing","isInitial":true,"names":["alpha","unused"]}}` + "\n"
+	if err := os.WriteFile(log, []byte(listing), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	u := core.LoadSkillUse()
 	now := time.Now()
-	u.Set("claude:here", "claude", cur.ID, "", map[string]int{"alpha": 1}, now)
+	u.Set("claude:here", "claude", cur.ID, "", map[string]int{"alpha": 1, "gone": 5}, now)
 	u.Set("claude:there", "claude", "elsewhere", "", map[string]int{"alpha": 2, "beta": 4, "nerdr-send": 3}, now)
 	if err := u.Save(); err != nil {
 		t.Fatal(err)
@@ -87,14 +98,14 @@ func TestSkillsOtherListAndScope(t *testing.T) {
 		t.Fatalf("the tab's use by default:\n%s", body)
 	}
 	m.skillsKey(keyMsg("a"))
-	if body := draw(); !strings.Contains(body, "use in all tabs") || !strings.Contains(body, "nerdr-send  3×") {
+	if body := draw(); !strings.Contains(body, "use in all tabs") || !strings.Contains(body, "nerdr-send  3×") || !strings.Contains(body, "other 2") {
 		t.Fatalf("a counts all tabs:\n%s", body)
 	}
 	m.skillsKey(keyMsg("a"))
 
 	m.skillsKey(keyMsg("tab"))
 	body := draw()
-	if !strings.Contains(body, "other 2") || strings.Contains(body, "beta") {
+	if !strings.Contains(body, "other 2") || strings.Contains(body, "beta") || strings.Contains(body, "gone") || strings.Contains(body, "unused") {
 		t.Fatalf("Zebra and alpha in this tab:\n%s", body)
 	}
 	if a, z := strings.Index(body, "alpha  1×"), strings.Index(body, "Zebra"); a < 0 || z < a {

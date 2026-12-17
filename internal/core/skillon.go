@@ -31,13 +31,15 @@ const SkillsEvery = 30 * time.Second
 
 // SkillLook is a look at where a tab's agent has the skills: for the tab
 // and agent of Key, at At, where each of skills.All is (Found) and in what
-// state, and the agent's other skills.
+// state, the agent's other skills in those folders, and the names of those
+// its conversation lists (agents.ListedSkills), built-in and plugins' too.
 type SkillLook struct {
 	Key    string
 	At     time.Time
 	Found  []string
 	States []skills.State
 	Others []skills.Local
+	Listed []string `json:",omitempty"`
 }
 
 // SkillLookOf is the last look at where t's agent has the skills, the
@@ -76,12 +78,12 @@ func SkillKey(t *Tab) string {
 // skillsAsk is what reading where an agent has the skills needs, taken
 // under Mu to read with it let go.
 type skillsAsk struct {
-	id, key, dir string
-	agent        agents.Kind
+	id, key, dir, session string
+	agent                 agents.Kind
 }
 
 func skillsAskOf(t *Tab) skillsAsk {
-	return skillsAsk{id: t.ID, key: SkillKey(t), dir: t.Dir, agent: t.Agent}
+	return skillsAsk{id: t.ID, key: SkillKey(t), dir: t.Dir, session: t.SessionID, agent: t.Agent}
 }
 
 // read looks at where the agent has the skills. Without Mu.
@@ -91,6 +93,7 @@ func (q skillsAsk) read() SkillLook {
 	home, _ := os.UserHomeDir()
 	dirs := skills.Dirs(home, q.dir, q.agent)
 	v.Others = skills.Others(dirs)
+	v.Listed = agents.ListedSkills(q.agent, q.session, q.dir)
 	for i, s := range all {
 		file, st := s.Find(dirs)
 		v.Found[i], v.States[i] = TildePath(file, home), st

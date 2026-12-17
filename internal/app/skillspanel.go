@@ -330,7 +330,7 @@ func (m *Model) nerdrSkillsList(t *core.Tab, tot map[string]*core.SkillTotal, te
 func (m *Model) otherSkillsList(t *core.Tab, others []skills.Local, tot map[string]*core.SkillTotal, textW int) (head, text []string) {
 	v := &m.skills
 	if len(others) == 0 {
-		return []string{dim("  No other skills found or used here.")}, nil
+		return []string{dim("  No other skills found here.")}, nil
 	}
 	v.otherCursor = min(max(v.otherCursor, 0), len(others)-1)
 	for i, s := range others {
@@ -342,7 +342,7 @@ func (m *Model) otherSkillsList(t *core.Tab, others []skills.Local, tot map[stri
 	if s.File != "" {
 		text = append(text, dim("  "+core.TildePath(s.File, home)))
 	} else {
-		for _, l := range wrapRows("Not in a folder this tab's agent reads: built into an agent, from a plugin, or used elsewhere.", textW-2, 3) {
+		for _, l := range wrapRows("Listed in the agent's conversation, but in no folder nerdr looks in: built into the agent, from a plugin, or removed since the list was made.", textW-2, 6) {
 			text = append(text, dim("  "+l))
 		}
 	}

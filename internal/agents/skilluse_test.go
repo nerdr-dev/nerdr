@@ -65,3 +65,26 @@ func TestLogStampIsOfTheConversationInDir(t *testing.T) {
 		t.Errorf("stamp %q, not of %s", s, own)
 	}
 }
+
+// The skills a claude conversation has are its last full list and those
+// that came after; the list is read again when the log changes.
+func TestListedSkills(t *testing.T) {
+	cfg, dir := t.TempDir(), t.TempDir()
+	t.Setenv("CLAUDE_CONFIG_DIR", cfg)
+	list := func(initial, names string) string {
+		return `{"type":"attachment","cwd":"` + dir + `","attachment":{"type":"skill_listing","isInitial":` + initial + `,"names":[` + names + `]}}` + "\n"
+	}
+	log := filepath.Join(claudeProject(dir), "s1.jsonl")
+	if got := ListedSkills(Claude, "s1", dir); got != nil {
+		t.Fatalf("with no log: %v", got)
+	}
+	first := list("true", `"run","gone"`) + list("false", `"p:new"`)
+	writeFile(t, log, first)
+	if got := strings.Join(ListedSkills(Claude, "s1", dir), " "); got != "gone p:new run" {
+		t.Fatalf("listed %q", got)
+	}
+	writeFile(t, log, first+list("true", `"run"`))
+	if got := strings.Join(ListedSkills(Claude, "s1", dir), " "); got != "run" {
+		t.Fatalf("after a new list: %q", got)
+	}
+}
