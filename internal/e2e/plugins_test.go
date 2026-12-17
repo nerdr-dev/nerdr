@@ -26,6 +26,9 @@ func TestPlugins(t *testing.T) {
 	_ = os.WriteFile(filepath.Join(cfgDir, "nerdr", "plugins", "hello-ui", "plugin.toml"),
 		[]byte("description = \"Says hello.\"\nui = [\"sh\", \"-c\", \"echo hello-there; sleep 60\"]\n"), 0o644)
 
+	// What the agent is told, and not FAKE_LOG: its arguments have a random
+	// session id, which can have "abc" in it.
+	lines := filepath.Join(scratch, "lines.log")
 	var env []string
 	for _, kv := range os.Environ() {
 		if !strings.HasPrefix(kv, "HERDR_") {
@@ -33,7 +36,7 @@ func TestPlugins(t *testing.T) {
 		}
 	}
 	env = append(env, "XDG_CONFIG_HOME="+cfgDir, "XDG_STATE_HOME="+filepath.Join(scratch, "state"),
-		"FAKE_LOG="+filepath.Join(scratch, "a.log"), "TERM=xterm-256color")
+		"FAKE_LOG="+filepath.Join(scratch, "a.log"), "FAKE_LINES="+lines, "TERM=xterm-256color")
 	h := start(t, bin, root, env)
 	h.waitFor("Repositories in", 10*time.Second)
 	h.keys(" \r")
@@ -73,7 +76,7 @@ func TestPlugins(t *testing.T) {
 	h.keys("y")
 	h.waitFor("hello-there", 5*time.Second)
 
-	if log, _ := os.ReadFile(filepath.Join(scratch, "a.log")); strings.Contains(string(log), "abc") {
+	if log, _ := os.ReadFile(lines); strings.Contains(string(log), "abc") {
 		t.Fatal("what was typed in the plugin's screen reached the agent")
 	}
 }
