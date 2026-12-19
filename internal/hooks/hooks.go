@@ -29,6 +29,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -140,6 +141,10 @@ type Report struct {
 	// asking tab's).
 	Branch string
 	Repo   string
+	// Repos are the repositories a Repos report asks to have added to the
+	// tab, by name; NoAsk, that the user said not to be asked about it.
+	Repos []string
+	NoAsk bool
 	// Run, Values, Dir and Offset are of an agent's run of a plugin: which
 	// run, the parameters it is given, the folder it runs in and how much
 	// of its output has been read; see PluginRun.
@@ -216,6 +221,9 @@ const (
 	// NewTab is nerdr's own: `nerdr tab new` makes a tab on a new branch,
 	// with an agent given a task.
 	NewTab = "nerdr.tab"
+	// Repos is nerdr's own: `nerdr repo add` asks to have repositories
+	// added to the agent's tab, each a worktree on the tab's branch.
+	Repos = "nerdr.repo"
 	// Status is nerdr's own: `nerdr status` sets the line saying where
 	// the tab's work stands, shown above the agent and in nerdr tabs, or
 	// clears it, or asks what it says.
@@ -278,6 +286,7 @@ const (
 	QueryTabs   = "tabs"   // every tab, as JSON
 	QueryRoots  = "roots"  // the folders whose conversations are searched, one a line
 	QueryPorts  = "ports"  // the first and last of the tab's ports
+	QueryRepos  = "repos"  // the tab's repositories and those it can ask for, as JSON
 	// QueryReply takes the message agent To sent the one asking, if one
 	// waits, out of its list: `nerdr send --wait` asks it until one is
 	// there.
@@ -330,6 +339,8 @@ type params struct {
 	Branch           string             `json:"branch"`
 	Part             string             `json:"part"`
 	Repo             string             `json:"repo"`
+	Repos            []string           `json:"repos"`
+	NoAsk            bool               `json:"no_ask"`
 	Limits           *usage.Report      `json:"limits"`
 	Run              string             `json:"run"`
 	Values           map[string]any     `json:"values"`
@@ -790,6 +801,7 @@ func init() {
 		Terminal:           handleTerminal,
 		Close:              handleClose,
 		NewTab:             handleNewTab,
+		Repos:              handleRepos,
 		Status:             handleStatus,
 		Plugin:             handlePlugin,
 		Usage:              handleUsage,
@@ -971,7 +983,7 @@ func handleNewAgent(c *client, id string, p params) []byte {
 
 func handleQuery(c *client, id string, p params) []byte {
 	switch p.What {
-	case QueryAgents, QueryTabs, QueryRoots, QueryPorts:
+	case QueryAgents, QueryTabs, QueryRoots, QueryPorts, QueryRepos:
 	case QueryReply:
 		if p.To < 1 || len(p.Tab) > 200 {
 			return invalid(id, "reply takes an agent's number")
@@ -981,7 +993,7 @@ func handleQuery(c *client, id string, p params) []byte {
 			return invalid(id, "read takes an agent's number or a terminal's name")
 		}
 	default:
-		return invalid(id, "what is agents, ports, read, reply, tabs or roots")
+		return invalid(id, "what is agents, ports, read, reply, repos, tabs or roots")
 	}
 	return c.answered(id, Report{Method: Query, Pane: p.PaneID, What: p.What, To: p.To,
 		Name: clean.Line(p.Name), Lines: min(p.Lines, 5000), Tab: clean.Line(p.Tab)})
@@ -1022,6 +1034,29 @@ func handleNewTab(c *client, id string, p params) []byte {
 	}
 	return c.answered(id, Report{Method: NewTab, Pane: p.PaneID, Text: text, Branch: branch,
 		Kind: kind, Model: model, Repo: repo})
+}
+
+// MaxRepos is the most repositories one Repos report asks for.
+const MaxRepos = 8
+
+// handleRepos takes the names of the repositories to add: names as nerdr
+// lists them, never paths.
+func handleRepos(c *client, id string, p params) []byte {
+	if len(p.Repos) == 0 || len(p.Repos) > MaxRepos {
+		return invalid(id, fmt.Sprintf("repos is one to %d repositories, by name", MaxRepos))
+	}
+	names := make([]string, 0, len(p.Repos))
+	for _, r := range p.Repos {
+		name := clean.Line(r)
+		if name == "" || name != r || len(name) > 200 || strings.ContainsAny(name, `/\`) || name == "." || name == ".." {
+			return invalid(id, "a repository is named as nerdr repo list names it, not by its path")
+		}
+		if slices.Contains(names, name) {
+			continue
+		}
+		names = append(names, name)
+	}
+	return c.answered(id, Report{Method: Repos, Pane: p.PaneID, Repos: names, NoAsk: p.NoAsk})
 }
 
 func handleStatus(c *client, id string, p params) []byte {

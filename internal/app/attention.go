@@ -275,6 +275,8 @@ func (b *inbox) view(m *Model, w, h int) string {
 				need = "wants " + core.Plural(n, "new tab")
 			} else if t.AsksRun != "" {
 				need = "would run the plugin " + clean.Line(t.AsksRun)
+			} else if t.AsksRepos != "" {
+				need = "would add " + clean.Line(t.AsksRepos)
 			}
 			what = lipgloss.NewStyle().Foreground(lightColours[core.StBlocked]).Render(need)
 		}

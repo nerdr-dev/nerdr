@@ -28,6 +28,12 @@ const (
 	// the agent's command is told so and ends, and the question goes on
 	// waiting: see pluginask.go.
 	AskPluginRun
+	// AskRepoAdd is whether agent A may have the repositories of Change
+	// added to its tab, each a worktree on the tab's branch; Confined, that
+	// A is in a sandbox, which then reaches them. AnswerAllowed adds them;
+	// any other answer does not. The agent is told either way: see
+	// repoadd.go.
+	AskRepoAdd
 )
 
 // AnswerAllowed is yes, to any Question.
@@ -47,10 +53,14 @@ type Question struct {
 	Dir      string
 	Confined bool
 	Until    time.Time
+	// Change is what an AskRepoAdd would do.
+	Change *RepoChange
 
 	then func(answer string) Cmd
 	// run is what an AskPluginRun is about, core's alone.
 	run *runAsk
+	// add is what an AskRepoAdd is about, core's alone.
+	add *repoAsk
 }
 
 // AskMsg tells the client of Q, a copy, to show and answer by its ID;

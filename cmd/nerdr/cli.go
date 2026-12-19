@@ -120,6 +120,27 @@ Only when the user asks for new tabs or branches made without asking them
 about each, as nerdr spinoff does.
 `
 
+const repoUsage = `usage: nerdr repo list
+       nerdr repo add [--no-ask] NAME…
+
+list prints this tab's repositories, each with its worktree and branch,
+and those that can be added to it, each with its path, as JSON. In a
+sandbox it prints the tab's own alone.
+
+add asks nerdr to add the repositories NAME… to this tab, named as list
+names them: each gets a worktree on the tab's branch, in the tab's folder
+under its name. The user is asked first, in this tab. nerdr answers at
+once and tells you with a message when they are there, or that the user
+said no. Adding to a tab with one repository moves its worktree into a
+folder of its own and starts the tab's agents again, you too.
+
+--no-ask adds them without asking the user: only when they said outright
+that they do not want to be asked. It is refused in a tab with an agent in
+a sandbox.
+
+An agent adds repositories only; the user takes them away.
+`
+
 const searchUsage = `usage: nerdr search [--limit 20] WORDS…
        nerdr search --show ID
 
@@ -662,6 +683,44 @@ func runTab(args []string) int {
 	answer, ok := ask("nerdr tab new", hooks.NewTab, map[string]any{
 		"branch": *branch, "repo": *repo, "kind": *kind, "model": *model, "text": text,
 	})
+	if !ok {
+		return 1
+	}
+	fmt.Println(answer)
+	return 0
+}
+
+// runRepo is `nerdr repo list` and `nerdr repo add`.
+func runRepo(args []string) int {
+	if len(args) == 0 || helpAsked(args) {
+		fmt.Fprint(os.Stderr, repoUsage)
+		return 2
+	}
+	switch args[0] {
+	case "list":
+		if len(args) > 1 {
+			fmt.Fprint(os.Stderr, repoUsage)
+			return 2
+		}
+		return query("nerdr repo list", map[string]any{"what": hooks.QueryRepos})
+	case "add":
+	default:
+		fmt.Fprint(os.Stderr, repoUsage)
+		return 2
+	}
+	fs := flag.NewFlagSet("repo add", flag.ContinueOnError)
+	fs.SetOutput(io.Discard)
+	noAsk := fs.Bool("no-ask", false, "")
+	names, err := takeFlags(fs, args[1:])
+	if err != nil || len(names) == 0 {
+		fmt.Fprint(os.Stderr, repoUsage)
+		return 2
+	}
+	if len(names) > hooks.MaxRepos {
+		fmt.Fprintf(os.Stderr, "nerdr repo add: at most %d repositories at a time\n", hooks.MaxRepos)
+		return 2
+	}
+	answer, ok := ask("nerdr repo add", hooks.Repos, map[string]any{"repos": names, "no_ask": *noAsk})
 	if !ok {
 		return 1
 	}

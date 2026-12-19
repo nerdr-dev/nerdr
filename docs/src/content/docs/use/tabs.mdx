@@ -79,6 +79,32 @@ The tab's folder keeps its name, even when the name no longer matches
 the repositories, since agents find their conversations by the folder
 they start in. nerdr tells the tab's agents what changed.
 
+### When an agent asks for a repository
+
+An agent whose work needs a repository that is not in its tab can ask
+for it with `nerdr repo add NAME`, by the name the repository has in the
+*Repositories…* dialog. nerdr asks you in the agent's tab, which turns
+red until you answer: the dialog lists the repositories and says whether
+the tab's worktree moves and its agents restart. With yes they are added
+as if you had ticked them, and the agent is told where the new worktrees
+are; with no the agent is told that. Press `esc` to answer later.
+
+An agent can only add repositories. Removing one deletes a worktree, so
+that stays with you.
+
+If you tell an agent not to ask, it can add `--no-ask`, and nerdr adds
+the repository at once and shows a notice. nerdr refuses `--no-ask` in a
+tab where an agent runs, or has run, in a [sandbox](../../configure/agents/#what-a-sandbox-must-allow):
+an added repository is one more place such an agent reaches, so you are
+always asked, and the dialog says so. In such a tab nerdr also runs no
+Git hook in an added worktree and leaves the `setup` of its repository's
+`.nerdr.toml` for you to run, whether you or the agent added it, since
+the agent can write the new worktree before they would run outside the
+sandbox.
+
+When two repositories have the same name, nerdr does not add either by
+that name for an agent: add the one you mean yourself.
+
 ## Starting points
 
 ### From an issue

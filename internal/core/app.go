@@ -236,6 +236,8 @@ func (m *Core) OnReport(msg hooks.Report) Cmd {
 		return m.OnClose(msg)
 	case hooks.NewTab:
 		return m.OnNewTab(msg)
+	case hooks.Repos:
+		return m.OnRepoAdd(msg)
 	case hooks.Status:
 		m.OnStatus(msg)
 		return nil

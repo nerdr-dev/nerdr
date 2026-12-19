@@ -448,6 +448,8 @@ func (m *Core) Handle(ev Event) (Cmd, bool) {
 		return nil, true
 	case TabMadeMsg:
 		return m.TabMade(ev), true
+	case repoAddPlanned:
+		return m.onRepoAddPlanned(ev), true
 	case TreeMsg:
 		return m.OnTree(ev), true
 	case PRWatchMsg:

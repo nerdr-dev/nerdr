@@ -1,6 +1,6 @@
 ---
 name: nerdr-tools
-description: Use nerdr from inside a nerdr tab (NERDR=1). Keep the status line above your pane current when your work changes phase — a cause found, a fix made, tests running, waiting on something (nerdr status). See how the other tabs and agents are doing — branches, pull requests, CI ("which tabs have failing CI?"). Find the ports the tab has to itself for its servers ("which port should the dev server use?", nerdr ports). Start, restart or close a dev server, watcher or long run in a terminal pane the user sees ("start the dev server", "restart the server", "close the terminal", "run the tests in a terminal"). Find what was said or decided in an earlier conversation ("what did we decide about the cache last week?"). Check the Claude and Codex plans' rate limits before starting more agents or long work ("how much quota is left?"). Make new tabs only when the user says not to be asked about each ("make the tabs, don't ask me"); any other request for new tabs, branches or worktrees is for nerdr-spinoff.
+description: Use nerdr from inside a nerdr tab (NERDR=1). Keep the status line above your pane current when your work changes phase — a cause found, a fix made, tests running, waiting on something (nerdr status). See how the other tabs and agents are doing — branches, pull requests, CI ("which tabs have failing CI?"). Find the ports the tab has to itself for its servers ("which port should the dev server use?", nerdr ports). Start, restart or close a dev server, watcher or long run in a terminal pane the user sees ("start the dev server", "restart the server", "close the terminal", "run the tests in a terminal"). Find what was said or decided in an earlier conversation ("what did we decide about the cache last week?"). Check the Claude and Codex plans' rate limits before starting more agents or long work ("how much quota is left?"). Get another repository into the tab when the work needs one that is not in it ("add the api repo to this tab", nerdr repo add). Make new tabs only when the user says not to be asked about each ("make the tabs, don't ask me"); any other request for new tabs, branches or worktrees is for nerdr-spinoff.
 ---
 
 <!-- nerdr: installed and kept up to date by nerdr. Remove this line to keep your own edits. -->
@@ -15,7 +15,8 @@ run another nerdr.
 
 With `NERDR_SANDBOXED=1` you run in a sandbox: `nerdr terminal` is refused
 (run the command in your own shell, or ask the user), `nerdr tab new` takes
-only sandboxed agents, and `nerdr tabs` shows only your own tab.
+only sandboxed agents, `nerdr tabs` shows only your own tab, and
+`nerdr repo list` only its repositories.
 
 ## Where your work stands: `nerdr status`
 
@@ -82,6 +83,30 @@ TASK
 
 The new agent has none of your conversation and cannot message you: write
 the task in full, and follow the tab with `nerdr tabs`.
+
+## Another repository in the tab: `nerdr repo add`
+
+```sh
+"${NERDR_BIN:-nerdr}" repo list        # the tab's, and those that can be added
+"${NERDR_BIN:-nerdr}" repo add api     # by the name list gives it
+```
+
+When the work needs a repository that is not in your tab — the user asks
+for it, or the change spans it — ask nerdr for it rather than reading or
+changing its main checkout, or making a worktree yourself. It gets a
+worktree on the tab's branch, in the tab's folder under its name. Not for
+a repository you only want to look something up in.
+
+nerdr asks the user first and answers you at once: say what you asked for
+and why, end your turn, and wait for the message telling you it is there,
+with the worktree's path, or that they said no. In a tab with one
+repository the worktree you are in moves into a folder of its own and you
+are started again on your conversation, so commit or note down what you
+are in the middle of before you ask.
+
+`--no-ask` adds it without asking, only when the user said outright that
+they do not want to be asked; it is refused where an agent runs in a
+sandbox. You cannot take a repository away: ask the user to.
 
 ## Past conversations: `nerdr search WORDS…`
 

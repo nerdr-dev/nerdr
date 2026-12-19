@@ -84,6 +84,9 @@ type Agent struct {
 	// AsksRun is the plugin the user is asked whether it may run, "" when
 	// none: the light is red until they answer.
 	AsksRun string
+	// AsksRepos is the repositories the user is asked whether the agent
+	// may have added to the tab, by name, "" when none: red as well.
+	AsksRepos string
 	// Why is what the last check went by, for the debug log: core's
 	// alone, and not sent, as it changes at every check.
 	Why string `json:"-"`

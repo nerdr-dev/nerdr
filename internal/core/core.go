@@ -50,6 +50,9 @@ type Core struct {
 	// runGrants are the runs the user said yes to after the command that
 	// asked had ended: see pluginask.go.
 	runGrants []*runAsk
+	// repoAsks are the repositories agents asked to have added to their
+	// tabs, from the asking until the user has answered: one a tab.
+	repoAsks []*repoAsk
 
 	// pluginRuns is the runs of plugins by agents; see pluginruns.go.
 	PluginRuns PluginRuns

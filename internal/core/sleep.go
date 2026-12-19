@@ -133,7 +133,7 @@ func (m *Core) CanSleep(t *Tab, now time.Time) bool {
 	}
 	for _, a := range append([]*Tab{t}, t.ExtraAgents()...) {
 		if a.Pane == nil || a.Light != StIdle || now.Sub(a.Changed) < d || !m.CanCarryOn(a) ||
-			a.Review != nil || a.Spinoff != nil || a.AsksRun != "" || HasAuto(a) || m.Watching(a) {
+			a.Review != nil || a.Spinoff != nil || a.AsksRun != "" || a.AsksRepos != "" || HasAuto(a) || m.Watching(a) {
 			return false
 		}
 		if exited, _, _ := a.Pane.Exited(); exited {

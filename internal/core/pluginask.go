@@ -150,6 +150,10 @@ func (m *Core) ExpireAsks(now time.Time) Cmd {
 	for _, q := range slices.Clone(m.Asking) {
 		r := q.run
 		switch {
+		case q.add != nil:
+			if m.repoAskGone(q.add) {
+				cmds = append(cmds, m.Answer(q.ID, RunUnanswered))
+			}
 		case r == nil:
 		case m.runAskGone(r):
 			cmds = append(cmds, m.Answer(q.ID, RunUnanswered))
