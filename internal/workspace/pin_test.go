@@ -249,3 +249,41 @@ func TestFailedCheckoutLeavesNothing(t *testing.T) {
 		t.Fatal("the branch was left")
 	}
 }
+
+// TestNoHooksEvenFromAPinnedBase covers a worktree added to a tab where an
+// agent runs in a sandbox (Plan.NoHooks): the post-checkout hook, which
+// reads what the agent can have written in the new worktree, is not run,
+// though the base is the commit origin named. Without NoHooks it is.
+func TestNoHooksEvenFromAPinnedBase(t *testing.T) {
+	for _, noHooks := range []bool{false, true} {
+		root := t.TempDir()
+		a, push := cloneWithOrigin(t, root, "a")
+		push()
+		mark := filepath.Join(t.TempDir(), "hook")
+		hook := "#!/bin/sh\ntouch " + mark + "\n"
+		if err := os.WriteFile(filepath.Join(a.Path, ".git", "hooks", "post-checkout"), []byte(hook), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		dir := filepath.Join(root, "tab")
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		plan, err := PlanAdd(dir, "feat", []Repo{a})
+		if err != nil {
+			t.Fatal(err)
+		}
+		plan.Sandboxed, plan.NoHooks = noHooks, noHooks
+		if _, err := plan.Sync(); err != nil {
+			t.Fatal(err)
+		}
+		if plan.Items[0].Pinned == "" {
+			t.Fatal("the base is not pinned")
+		}
+		if _, err := plan.Execute(); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := os.Stat(mark); (err == nil) == noHooks {
+			t.Fatalf("NoHooks %v: hook ran %v", noHooks, err == nil)
+		}
+	}
+}

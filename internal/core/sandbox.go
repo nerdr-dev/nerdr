@@ -445,6 +445,25 @@ func (m *Core) HoldSandboxed(t *Tab) {
 	}
 }
 
+// TabSandboxed reports whether an agent of t's tab runs or ran in a
+// sandbox, or is of a kind the config puts in one: an agent being started
+// is not in its sandbox yet (see SpawnPrepared), and is by the time what
+// was decided here is done.
+func (m *Core) TabSandboxed(t *Tab) bool {
+	if t == nil {
+		return false
+	}
+	if t.HasSandboxed() {
+		return true
+	}
+	for _, a := range t.Owner().AgentsIn() {
+		if m.SandboxedKind(a.Agent) {
+			return true
+		}
+	}
+	return false
+}
+
 // HasSandboxed reports whether any agent of t's tab runs or ran in a sandbox.
 func (t *Tab) HasSandboxed() bool {
 	if t == nil {

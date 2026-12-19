@@ -331,7 +331,8 @@ func (q *runQuestion) answer(m *Model, what string) tea.Cmd {
 }
 
 // askPluginRuns shows the question whether an agent of the active tab may
-// run a plugin, when one waits and no other dialog is open, that of the
+// run a plugin, or have repositories added to the tab (askRepoAdd), when
+// one waits and no other dialog is open, that of the
 // agent with the keyboard before another's, and takes it
 // away when it is answered elsewhere or its tab is left.
 func (m *Model) askPluginRuns() {
@@ -347,7 +348,7 @@ func (m *Model) askPluginRuns() {
 		if _, answered := m.asksAnswered[askKey{mc, q.ID}]; answered {
 			return false
 		}
-		return q.Kind == core.AskPluginRun && a != nil && a.Owner() == cur
+		return (q.Kind == core.AskPluginRun || q.Kind == core.AskRepoAdd) && a != nil && a.Owner() == cur
 	}
 	if rq := m.pluginAsking; rq != nil {
 		still := cur != nil && m.machineOf(cur) == rq.mc && slices.ContainsFunc(rq.mc.Core.Asking, func(q *core.Question) bool {
@@ -378,7 +379,11 @@ func (m *Model) askPluginRuns() {
 			next = q
 		}
 	}
-	if next != nil {
+	switch {
+	case next == nil:
+	case next.Kind == core.AskRepoAdd:
+		m.askRepoAdd(mc, *next)
+	default:
 		m.askPluginRun(mc, *next)
 	}
 }

@@ -127,6 +127,13 @@ Such an agent:
   starts outside a sandbox waits in F3 for you to approve it. Results
   from work it spun off are reported only to that agent;
 - sees only its own tab in `nerdr tabs`;
+- sees only its own tab's repositories in `nerdr repo list`, and can ask
+  for another by name (`nerdr repo add`) only with your yes, never with
+  `--no-ask`. An added repository gets the tab's sandbox history, no
+  Git hook runs as its worktree is made, and its `.nerdr.toml` setup is
+  left for you to run. A wrapper that grants
+  Git from `NERDR_WORKTREE_INFO` does so when the agent starts: restart
+  the agent if it cannot reach a worktree added while it ran;
 - can run the plugins you allowed, but nerdr asks you before each run.
   Plugins run outside the sandbox, as you, since that is what they are
   for (see [Plugins](../plugins/#safety)).

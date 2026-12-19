@@ -58,11 +58,13 @@ spinoff takes a prepared JSON plan and lets you confirm each branch and agent. t
      nerdr read terminal
      nerdr close terminal
      nerdr tab new --branch fix/example "Complete task"
+     nerdr repo list
+     nerdr repo add NAME
      nerdr search WORDS
      nerdr search --show ID
      nerdr usage
 
-These replace the individual actions. Without the skill, the agent loses guidance on keeping status current, showing long runs in terminals and finding past decisions. tab new starts an agent and can use tokens; close stops the pane's work. Sandbox restrictions still apply.`
+These replace the individual actions. Without the skill, the agent loses guidance on keeping status current, showing long runs in terminals and finding past decisions. tab new starts an agent and can use tokens; close stops the pane's work; repo add asks you before it adds a repository to the tab. Sandbox restrictions still apply.`
 	}
 	return ""
 }

@@ -3,6 +3,7 @@ package hooks
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -345,7 +346,7 @@ func TestEveryMethodReachesNerdr(t *testing.T) {
 			}
 		}
 	}()
-	for _, m := range []string{Spinoff, Handoff, Review, RequestReview, Message, NewAgent, Usage, Query, Terminal, Close, NewTab, Status,
+	for _, m := range []string{Spinoff, Handoff, Review, RequestReview, Message, NewAgent, Usage, Query, Terminal, Close, NewTab, Repos, Status,
 		ReportAgent, ReportAgentSession, ReleaseAgent, ReportMetadata} {
 		_, err := Request(s.Path(), m, map[string]any{"pane_id": "x"})
 		if err != nil && strings.Contains(err.Error(), "method_not_found") {
@@ -454,5 +455,27 @@ func TestTesterNamesItsAgent(t *testing.T) {
 		if err := Send(s.Path(), Tester, bad); err == nil {
 			t.Errorf("taken: %v", bad)
 		}
+	}
+}
+
+// TestReposAreNamesNotPaths: nerdr repo add takes the names of a few
+// repositories, each once, and no path.
+func TestReposAreNamesNotPaths(t *testing.T) {
+	s, got := listen(t)
+	go func() {
+		for r := range got {
+			if r.Reply != nil {
+				r.Reply <- Answer{Text: strings.Join(r.Repos, ",") + fmt.Sprint(r.NoAsk)}
+			}
+		}
+	}()
+	for _, bad := range [][]string{nil, {""}, {"../etc"}, {"/r/lib"}, {"a\\b"}, {".."}, {"a\nb"}, make([]string, MaxRepos+1)} {
+		if _, err := Request(s.Path(), Repos, map[string]any{"pane_id": "x", "repos": bad}); err == nil {
+			t.Errorf("%q taken", bad)
+		}
+	}
+	answer, err := Request(s.Path(), Repos, map[string]any{"pane_id": "x", "repos": []string{"lib", "api", "lib"}, "no_ask": true})
+	if err != nil || answer != "lib,apitrue" {
+		t.Fatalf("answer %q, %v", answer, err)
 	}
 }

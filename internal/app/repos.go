@@ -1,11 +1,14 @@
 package app
 
 import (
+	"fmt"
 	"path/filepath"
 	"slices"
 	"strings"
 
+	"github.com/nerdr-dev/nerdr/internal/clean"
 	"github.com/nerdr-dev/nerdr/internal/core"
+	"github.com/nerdr-dev/nerdr/internal/fleet"
 	"github.com/nerdr-dev/nerdr/internal/workspace"
 
 	tea "charm.land/bubbletea/v2"
@@ -296,6 +299,75 @@ func (d *repoDialog) changeLines(m *Model, c *core.RepoChange) []string {
 		return append(lines, m.button("Y", "go ahead anyway")+"   "+m.button("n", "back"))
 	}
 	return append(lines, m.button("y", "go ahead")+dim(" (enter)")+"   "+m.button("n", "back"))
+}
+
+// askRepoAdd asks the user whether an agent may have repositories added to
+// its tab, as core's question q says (nerdr repo add): which, how git
+// would make their worktrees, and what it means for the tab and for an
+// agent in a sandbox. It is shown in the agent's tab, as a plugin's run is
+// (askPluginRuns), and esc leaves it for later.
+func (m *Model) askRepoAdd(mc *fleet.Machine, q core.Question) {
+	a, c := mc.Core.ByRef(q.A), q.Change
+	if a == nil || c == nil {
+		return
+	}
+	o := a.Owner()
+	agent := mc.Core.AgentLabel(o, a)
+	bold := lipgloss.NewStyle().Bold(true)
+	lines := []string{
+		o.Name + ": " + bold.Render(agent) + " asks for these in the tab, each a worktree",
+		"on " + clean.Line(c.Add.Branch) + " in " + dim(clean.Line(o.Dir)) + ":", "",
+	}
+	// Each is shown with where it is, as two may have one name, and with
+	// its control and invisible characters drawn as marked escapes; the
+	// list is scrolled if long, and yes taken only once its end, with
+	// what it means for the tab, has been shown.
+	hidden := 0
+	shown := func(s string) string {
+		t, n := clean.Marked(s, warn)
+		hidden += n
+		return t
+	}
+	var scroll []string
+	what := c.Add.Describe()
+	for i, it := range c.Add.Items {
+		if i < len(what) {
+			scroll = append(scroll, "  "+bold.Render(shown(what[i])))
+		}
+		scroll = append(scroll, "    "+dim(shown(it.Repo.Path)))
+	}
+	if hidden > 0 {
+		scroll = append(scroll, "", warn(fmt.Sprintf("The names hold %d character%s that would not show, drawn here as escapes.", hidden, pluralS(hidden))))
+	}
+	if c.Nest {
+		scroll = append(scroll, "",
+			"The tab's worktree moves into that folder under its repository's",
+			"name first. Its agents stop and start again on their conversations;",
+			"its terminals close.")
+	}
+	if q.Confined {
+		scroll = append(scroll, "",
+			warn("An agent runs in a sandbox in this tab: it reaches what is added,"),
+			warn("and the repositories get the tab's sandbox history."))
+	}
+	rq := &runQuestion{q: q, mc: mc}
+	rq.dialog = &confirm{
+		title:  "Add repositories to " + clean.Line(o.Name) + "?",
+		lines:  lines,
+		scroll: scroll,
+		after:  []string{"", dim("y adds them · n does not · esc: later, asked again when you come back to the tab")},
+		toEnd:  true,
+		yes:    func(m *Model) tea.Cmd { return rq.answer(m, core.AnswerAllowed) },
+		no:     func(m *Model) tea.Cmd { return rq.answer(m, core.RunDeclined) },
+		later: func(m *Model) {
+			if m.asksAside == nil {
+				m.asksAside = map[askKey]bool{}
+			}
+			m.asksAside[askKey{mc, q.ID}] = true
+		},
+	}
+	m.pluginAsking = rq
+	m.dialog = rq.dialog
 }
 
 // rescanned has what lists the repositories list those core found again.

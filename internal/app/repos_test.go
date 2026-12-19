@@ -7,6 +7,7 @@ import (
 	"github.com/nerdr-dev/nerdr/internal/core"
 	"github.com/nerdr-dev/nerdr/internal/workspace"
 
+	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 )
 
@@ -103,5 +104,76 @@ func TestReposOneChangeAtATime(t *testing.T) {
 	m.Update(keyMsg("r"))
 	if _, ok := m.dialog.(*repoDialog); !ok {
 		t.Fatalf("dialog = %T after the change", m.dialog)
+	}
+}
+
+// TestAgentAsksForRepos covers the question of nerdr repo add: shown in
+// the agent's tab with what would be added and what it means there, left
+// for later with esc, and answered with y.
+func TestAgentAsksForRepos(t *testing.T) {
+	m := testModel(t)
+	c := &m.home().Core
+	tb := m.Cur()
+	lib := workspace.Repo{Name: "lib", Path: "/r/lib"}
+	answer := ""
+	c.Ask(&core.Question{Kind: core.AskRepoAdd, A: c.Ref(tb), Confined: true, Change: &core.RepoChange{Nest: true,
+		Add: workspace.Plan{Branch: "login", Dir: tb.Dir, Items: []workspace.PlanItem{{Repo: lib, Path: "/w/login/lib", Mode: "new", Base: "main"}}}}},
+		func(a string) core.Cmd { answer = a; return nil })
+	m.Update(core.RedrawMsg{})
+	if m.pluginAsking == nil || m.dialog != m.pluginAsking.dialog {
+		t.Fatalf("not asked: dialog %T", m.dialog)
+	}
+	v := ansi.Strip(m.View().Content)
+	for _, want := range []string{"Add repositories to login?", "lib: new branch from main", "/r/lib", "start again", "runs in a sandbox"} {
+		if !strings.Contains(v, want) {
+			t.Fatalf("%q missing:\n%s", want, v)
+		}
+	}
+	m.Update(keyMsg("esc"))
+	m.Update(core.RedrawMsg{})
+	if m.dialog != nil || answer != "" || len(c.Asking) != 1 {
+		t.Fatalf("esc answered it: %q, dialog %T", answer, m.dialog)
+	}
+	m.asksAside = nil // as coming back to the tab does
+	m.Update(core.RedrawMsg{})
+	m.Update(keyMsg("y"))
+	if answer != core.AnswerAllowed || len(c.Asking) != 0 {
+		t.Fatalf("answer %q, still asking %d", answer, len(c.Asking))
+	}
+}
+
+// TestAgentAsksForManyRepos covers the question in a low terminal: the
+// list scrolls, and yes is not taken before its end, with what it means
+// for the tab, has been shown.
+func TestAgentAsksForManyRepos(t *testing.T) {
+	m := testModel(t)
+	m.Update(tea.WindowSizeMsg{Width: 100, Height: 24})
+	c := &m.home().Core
+	tb := m.Cur()
+	var items []workspace.PlanItem
+	for _, n := range []string{"api", "web", "lib", "docs", "infra", "auth", "jobs", "mail"} {
+		items = append(items, workspace.PlanItem{Repo: workspace.Repo{Name: n, Path: "/r/" + n}, Path: "/w/login/" + n, Mode: "new", Base: "main"})
+	}
+	answer := ""
+	c.Ask(&core.Question{Kind: core.AskRepoAdd, A: c.Ref(tb), Confined: true,
+		Change: &core.RepoChange{Nest: true, Add: workspace.Plan{Branch: "login", Dir: tb.Dir, Items: items}}},
+		func(a string) core.Cmd { answer = a; return nil })
+	m.Update(core.RedrawMsg{})
+	v := ansi.Strip(m.View().Content)
+	if !strings.Contains(v, "Add repositories to login?") || strings.Contains(v, "runs in a sandbox") {
+		t.Fatalf("the whole question fits, or is not shown:\n%s", v)
+	}
+	m.Update(keyMsg("y"))
+	m.Update(keyMsg("enter"))
+	if answer != "" {
+		t.Fatal("yes taken before the warning was shown")
+	}
+	m.Update(keyMsg("end"))
+	if v = ansi.Strip(m.View().Content); !strings.Contains(v, "runs in a sandbox") {
+		t.Fatalf("the end is not reached:\n%s", v)
+	}
+	m.Update(keyMsg("y"))
+	if answer != core.AnswerAllowed {
+		t.Fatalf("answer %q", answer)
 	}
 }

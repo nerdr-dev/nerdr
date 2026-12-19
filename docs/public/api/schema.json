@@ -426,7 +426,7 @@
       "type": "object"
     },
     "Question": {
-      "description": "Question is something nerdr asks the user, to answer yes or no by its ID. Kind is \"repo_setup\" (may the setup of Repos run in new worktrees) or \"plugin_run\" (may Agent run Plugin with Values, in Dir; the agent's command waits until Until, and the question, then without one, until it is answered).",
+      "description": "Question is something nerdr asks the user, to answer yes or no by its ID. Kind is \"repo_setup\" (may the setup of Repos run in new worktrees), \"plugin_run\" (may Agent run Plugin with Values, in Dir; the agent's command waits until Until, and the question, then without one, until it is answered) or \"repo_add\" (may Agent have Repos added to its tab, each a worktree on the tab's branch).",
       "properties": {
         "agent": {
           "type": "string"

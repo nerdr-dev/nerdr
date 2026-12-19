@@ -198,7 +198,7 @@ func (m *Model) Tell(ev core.Event) core.Cmd {
 		switch ev.Q.Kind {
 		case core.AskRepoSetup:
 			m.askRepoSetup(ev.Q)
-		case core.AskPluginRun:
+		case core.AskPluginRun, core.AskRepoAdd:
 			// Shown in its agent's tab, once that is the active one: see
 			// askPluginRuns.
 		}

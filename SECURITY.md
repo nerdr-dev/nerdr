@@ -122,6 +122,17 @@ link, with nonblocking opens and limits of 64 KiB (1 MiB for
 input, which has 5 seconds to answer. A plugin's `plugin.toml` and the
 files its key hashes are read the same way.
 
+An agent can ask for repositories in its tab (`nerdr repo add`) by the
+names nerdr found them under, never by a path or by a name two of them
+have, and cannot remove one. The
+user is asked first; only an agent outside a sandbox, in a tab where none
+has run in one, can be spared the question, by saying the user asked not
+to be. In a tab with sandbox history a worktree added, by the agent or by
+the user, is made as for a sandboxed agent, gets that history, and has
+neither a Git hook nor setup run in it, also from a base origin named: the
+agent can write it as soon as it is there. Whether the tab has that
+history is looked at again once Git and the user have answered.
+
 The agent socket (`nerdr.sock`) serves at most 64 connections at once,
 closing more as they come; a request line is at most 8 MiB, and only 4 of
 those over 64 KiB are read at a time.

@@ -349,6 +349,8 @@ func (m *Core) OnQuery(r hooks.Report) Cmd {
 		reply(m.TakeReply(t, from, r.To))
 	case hooks.QueryPorts:
 		reply(m.tabPorts(from))
+	case hooks.QueryRepos:
+		reply(JsonAnswer(m.ReposJSON(o, confined)))
 	default:
 		reply(hooks.Answer{Err: "nerdr cannot tell " + r.What})
 	}

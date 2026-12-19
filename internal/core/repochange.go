@@ -127,6 +127,9 @@ type ReposChangedMsg struct {
 	Restart  []*Tab
 	Warnings []string
 	Err      error
+	// By is the agent of T that asked for the change (nerdr repo add),
+	// nil when the user made it.
+	By *Tab
 }
 
 // ReposDoneMsg tells the client tab T's repositories changed: Text says
@@ -140,6 +143,18 @@ type ReposDoneMsg struct {
 // whose worktree is moved has every program in it stopped first: its
 // agents, started again once it is done, and its terminals, closed.
 func (m *Core) ChangeRepos(t *Tab, c RepoChange) Cmd {
+	return m.changeRepos(t, c, nil)
+}
+
+// changeRepos is ChangeRepos, by being the agent of t that asked for it,
+// nil for the user.
+//
+// A tab an agent runs, or ran, in a sandbox in has the new worktrees made
+// as for a sandboxed agent, and their setup left to the user: the agent
+// can write the tab's folder, and so a worktree in it the moment it is
+// there, before the hooks and the setup that would run in it outside the
+// sandbox: neither is run.
+func (m *Core) changeRepos(t *Tab, c RepoChange, by *Tab) Cmd {
 	if m.TabIndex(t) < 0 {
 		return nil
 	}
@@ -180,12 +195,13 @@ func (m *Core) ChangeRepos(t *Tab, c RepoChange) Cmd {
 		ports = t.Ports
 	}
 	force := len(c.Dirty) > 0
+	sandboxed := m.TabSandboxed(t)
 	remove := append([]workspace.Worktree(nil), c.Remove...)
 	return func() Event {
 		for _, p := range progs {
 			p.Close()
 		}
-		out := ReposChangedMsg{T: t, Wts: wts, Restart: restart}
+		out := ReposChangedMsg{T: t, Wts: wts, Restart: restart, By: by}
 		if c.Nest {
 			w, err := workspace.Nest(wts[0])
 			if err != nil {
@@ -202,6 +218,8 @@ func (m *Core) ChangeRepos(t *Tab, c RepoChange) Cmd {
 		}
 		if len(c.Add.Items) > 0 {
 			plan := c.Add
+			plan.Sandboxed = plan.Sandboxed || sandboxed
+			plan.NoHooks = plan.NoHooks || sandboxed
 			warnings, err := plan.Sync()
 			out.Warnings = append(out.Warnings, warnings...)
 			var made []workspace.Worktree
@@ -212,7 +230,11 @@ func (m *Core) ChangeRepos(t *Tab, c RepoChange) Cmd {
 				out.Err = err
 				return out
 			}
-			out.Warnings = append(out.Warnings, workspace.PrepareWith(made, plan.SetupIn(), allowed, ports, func(string) {})...)
+			setupIn := plan.SetupIn()
+			if sandboxed {
+				setupIn = nil
+			}
+			out.Warnings = append(out.Warnings, workspace.PrepareWith(made, setupIn, allowed, ports, func(string) {})...)
 			out.Wts = append(out.Wts, made...)
 			out.Added = made
 		}
@@ -246,6 +268,9 @@ func (m *Core) OnReposChanged(msg ReposChangedMsg) Cmd {
 	}
 	before := len(t.Worktrees)
 	t.Worktrees = msg.Wts
+	// Before TrustWorktrees reads the origins of the new ones: a tab with
+	// an agent in a sandbox gives them its history.
+	m.MarkSandboxed(t)
 	TrustWorktrees(t)
 	for _, a := range t.ExtraAgents() {
 		a.Worktrees = t.Worktrees
@@ -261,8 +286,8 @@ func (m *Core) OnReposChanged(msg ReposChangedMsg) Cmd {
 	t.Info.Stale, t.Info.StalePR = true, true
 	m.LookAtSkillsSoon()
 	m.InstallProjectSkills(t)
-	if note := msg.Note(t); note != "" {
-		for _, a := range append([]*Tab{t}, t.ExtraAgents()...) {
+	for _, a := range append([]*Tab{t}, t.ExtraAgents()...) {
+		if note := msg.Note(t, a); note != "" {
 			m.AddMessage(a, note, true)
 		}
 	}
@@ -294,14 +319,24 @@ func (msg ReposChangedMsg) Done() string {
 	return strings.Join(parts, "; ")
 }
 
-// Note is what t's agents are told of the change: it cannot see it
-// otherwise, and its NERDR_WORKTREES is as it was when it started.
-func (msg ReposChangedMsg) Note(t *Tab) string {
+// Note is what agent a of t is told of the change: it cannot see it
+// otherwise, and its NERDR_WORKTREES is as it was when it started. The
+// one that asked for it (By) is told how it went, also when nothing came
+// of it.
+func (msg ReposChangedMsg) Note(t, a *Tab) string {
+	asked := msg.By != nil && msg.By == a
 	if len(msg.Added) == 0 && len(msg.Removed) == 0 && msg.Nested == nil {
+		if asked && msg.Err != nil {
+			return "nerdr could not add the repositories you asked for: " + msg.Err.Error() + ". The tab's repositories are as they were."
+		}
 		return ""
 	}
 	var b strings.Builder
 	b.WriteString("nerdr: the repositories of this tab have changed.")
+	if asked {
+		b.Reset()
+		b.WriteString("nerdr: the repositories of this tab have changed, as you asked.")
+	}
 	if w := msg.Nested; w != nil {
 		fmt.Fprintf(&b, " The worktree of %s moved to %s; you now start in %s, the folder above it.", filepath.Base(w.Repo), w.Path, t.Dir)
 	}
@@ -315,6 +350,17 @@ func (msg ReposChangedMsg) Note(t *Tab) string {
 	for _, w := range t.Worktrees {
 		b.WriteString(" " + w.Path)
 	}
-	b.WriteString(". Nothing to do about it unless your task needs it.")
+	if len(msg.Added) > 0 && a.InSandbox && !slices.Contains(msg.Restart, a) {
+		// Its sandbox was set up for the worktrees it started with.
+		b.WriteString(". If your sandbox keeps you from a worktree added, tell the user: starting you again sets it up for them")
+	}
+	switch {
+	case asked && msg.Err != nil:
+		b.WriteString(". It stopped there: " + msg.Err.Error() + ".")
+	case asked:
+		b.WriteString(". Go on with what you needed them for.")
+	default:
+		b.WriteString(". Nothing to do about it unless your task needs it.")
+	}
 	return b.String()
 }

@@ -259,6 +259,12 @@ type Plan struct {
 	// so its code is not taken for the base's and setup is not run there
 	// (see SetupIn), nor a hook from inside the new worktree.
 	Sandboxed bool
+	// NoHooks has no hook run as the worktrees are made, the base pinned
+	// or not: for worktrees added to a tab where an agent runs in a
+	// sandbox, in a folder it can write. A hook run once the files are
+	// checked out reads what the worktree says, and that agent can have
+	// written there by then.
+	NoHooks bool
 }
 
 // PlanItem is one repository's part of a Plan.
@@ -939,7 +945,7 @@ func (p Plan) Execute() ([]Worktree, error) {
 	}
 	var made []Worktree
 	for _, it := range p.Items {
-		if err := it.add(p.Branch, p.Sandboxed); err != nil {
+		if err := it.add(p.Branch, p.Sandboxed, p.NoHooks); err != nil {
 			for j, w := range made {
 				_, _ = git(w.Repo, "worktree", "remove", "--force", w.Path)
 				p.Items[j].undo(p.Branch)
@@ -969,10 +975,11 @@ func (p Plan) Execute() ([]Worktree, error) {
 	return made, nil
 }
 
-// add makes the item's worktree on branch. sandboxed is Plan.Sandboxed.
-func (it PlanItem) add(branch string, sandboxed bool) error {
+// add makes the item's worktree on branch. sandboxed is Plan.Sandboxed,
+// noHooks Plan.NoHooks.
+func (it PlanItem) add(branch string, sandboxed, noHooks bool) error {
 	if it.Mode == "new" && !it.Stacked {
-		return it.addFromBase(branch, sandboxed)
+		return it.addFromBase(branch, sandboxed, noHooks)
 	}
 	var args []string
 	switch {
@@ -998,7 +1005,7 @@ func (it PlanItem) add(branch string, sandboxed bool) error {
 // it out, so the worktree is made empty and the files are then checked out
 // from the commit itself, which no ref names. The commit is Pinned, or,
 // where there is none, what Base is at when looked at, once.
-func (it PlanItem) addFromBase(branch string, sandboxed bool) error {
+func (it PlanItem) addFromBase(branch string, sandboxed, noHooks bool) error {
 	start := it.Pinned
 	if start == "" {
 		out, err := git(it.Repo.Path, "rev-parse", "--verify", "--end-of-options", it.Base+"^{commit}")
@@ -1055,7 +1062,7 @@ func (it PlanItem) addFromBase(branch string, sandboxed bool) error {
 	// the commit, which is the base's only when origin named it or the
 	// user asked for the tab.
 	env := gitsafe.Hooks(it.Path)
-	if it.Pinned == "" && (sandboxed || gitsafe.RepoSandboxed(it.Repo.Path)) {
+	if noHooks || it.Pinned == "" && (sandboxed || gitsafe.RepoSandboxed(it.Repo.Path)) {
 		env = gitsafe.SandboxedHooks(it.Path)
 	}
 	zero := strings.Repeat("0", len(start))

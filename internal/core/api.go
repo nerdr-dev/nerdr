@@ -78,10 +78,11 @@ type APITerminal struct {
 }
 
 // APIQuestion is something nerdr asks the user, to answer yes or no by its
-// ID. Kind is "repo_setup" (may the setup of Repos run in new worktrees)
-// or "plugin_run" (may Agent run Plugin with Values, in Dir; the
+// ID. Kind is "repo_setup" (may the setup of Repos run in new worktrees),
+// "plugin_run" (may Agent run Plugin with Values, in Dir; the
 // agent's command waits until Until, and the question, then without one,
-// until it is answered).
+// until it is answered) or "repo_add" (may Agent have Repos added to its
+// tab, each a worktree on the tab's branch).
 type APIQuestion struct {
 	ID     int            `json:"id"`
 	Kind   string         `json:"kind"`
@@ -163,6 +164,27 @@ func (m *Core) apiQuestion(q *Question) APIQuestion {
 		if !q.Until.IsZero() {
 			until := q.Until
 			j.Until = &until
+		}
+	case AskRepoAdd:
+		j.Kind = "repo_add"
+		var names []string
+		if q.Change != nil {
+			for _, it := range q.Change.Add.Items {
+				j.Repos = append(j.Repos, it.Repo.Path)
+				names = append(names, it.Repo.Name)
+			}
+		}
+		who := "an agent"
+		if a := m.ByRef(q.A); a != nil {
+			j.Agent = q.A.Tab
+			who = m.AgentName(a)
+		}
+		j.Text = who + " would have " + strings.Join(names, ", ") + " added to its tab, each a worktree on the tab's branch"
+		if q.Confined {
+			j.Text += "; an agent runs in a sandbox there, and would reach them"
+		}
+		if q.Change != nil && q.Change.Nest {
+			j.Text += ". The tab's worktree moves into a folder of its own, and its agents start again"
 		}
 	default:
 		j.Kind = "other"
