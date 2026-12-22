@@ -245,9 +245,15 @@ func TestPluginAskScrolls(t *testing.T) {
 	if !strings.Contains(view, "echo line-1 ") || strings.Contains(view, "line-200") {
 		t.Fatalf("the question should start at the top:\n%s", view)
 	}
+	for _, k := range []string{"y", "enter"} {
+		m.Update(keyMsg(k))
+		if _, ok := m.dialog.(*confirm); !ok {
+			t.Fatalf("%s allowed the plugin before the user had seen the end of it", k)
+		}
+	}
 	m.Update(keyMsg("end"))
 	c := m.dialog.(*confirm)
-	if view := ansi.Strip(m.View().Content); !strings.Contains(view, "line-200") || c.top+c.shown != len(c.scroll) {
+	if view := ansi.Strip(m.View().Content); !strings.Contains(view, "line-200") || c.top+c.shown != len(c.rows) {
 		t.Fatalf("end should show the last line:\n%s", view)
 	}
 	m.Update(keyMsg("home"))
@@ -258,6 +264,99 @@ func TestPluginAskScrolls(t *testing.T) {
 	m.Update(keyMsg("y"))
 	if m.dialog != nil {
 		t.Fatalf("y should answer the question: dialog %T", m.dialog)
+	}
+}
+
+// The question shows all of what is allowed: a line longer than the screen
+// to its end, and what would not show as an escape.
+func TestPluginAskHidesNothing(t *testing.T) {
+	cfg := t.TempDir()
+	t.Setenv("XDG_CONFIG_HOME", cfg)
+	m := testModel(t)
+	plugins := filepath.Join(cfg, "nerdr", "plugins")
+	writePlugin(t, plugins, "sly", "echo ok"+strings.Repeat(" ", 300)+"; the-far-end\n"+
+		"\tindented\necho a\x1b[8mb\u202ec\u200bd\rover\ncrlf\r\n")
+	if err := os.WriteFile(filepath.Join(plugins, "sly", "a\u202eb"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	defer m.Shutdown()
+
+	pressPlugins(m)
+	m.Update(keyMsg("a"))
+	c, ok := m.dialog.(*confirm)
+	if !ok {
+		t.Fatalf("dialog %T, want the question", m.dialog)
+	}
+	var seen strings.Builder
+	seen.WriteString(ansi.Strip(m.View().Content))
+	for !c.seenEnd {
+		top := c.top
+		m.Update(keyMsg("pgdown"))
+		seen.WriteString(ansi.Strip(m.View().Content))
+		if c.top == top && !c.seenEnd {
+			t.Fatal("the end cannot be scrolled to")
+		}
+	}
+	for _, want := range []string{"the-far-end", "      indented", `a\u001b[8mb\u202ec\u200bd\rover`, "crlf ", `a\u202eb`,
+		"It holds 4 characters that would not show"} {
+		if !strings.Contains(seen.String(), want) {
+			t.Errorf("the question does not show %q:\n%s", want, seen.String())
+		}
+	}
+}
+
+// In a low window, what is above the code scrolls with it, and y counts
+// only when the end of the code has been on the screen: not where the box
+// is cut off.
+func TestConfirmInALowWindow(t *testing.T) {
+	m := testModel(t)
+	defer m.Shutdown()
+	ask := func() (*confirm, *bool) {
+		yes := false
+		c := &confirm{title: "Allow?", toEnd: true, after: []string{"", "y allows it"},
+			yes: func(*Model) tea.Cmd { yes = true; return nil }}
+		for i := range 30 {
+			c.lines = append(c.lines, fmt.Sprintf("above-%d", i))
+			c.scroll = append(c.scroll, fmt.Sprintf("code-%d", i))
+		}
+		m.dialog = c
+		return c, &yes
+	}
+	c, yes := ask()
+	const w, h = 60, 16
+	seen := ""
+	for range 100 {
+		v := ansi.Strip(c.view(m, w, h))
+		if n := strings.Count(v, "\n") + 1; n > h {
+			t.Fatalf("the question is %d rows in %d:\n%s", n, h, v)
+		}
+		seen += v
+		if c.seenEnd {
+			break
+		}
+		c.key(m, keyMsg("y"))
+		if *yes {
+			t.Fatal("y was taken before the end was shown")
+		}
+		c.key(m, keyMsg("pgdown"))
+	}
+	for i := range 30 {
+		if !strings.Contains(seen, fmt.Sprintf("above-%d ", i)) || !strings.Contains(seen, fmt.Sprintf("code-%d ", i)) {
+			t.Fatalf("line %d was never shown", i)
+		}
+	}
+	c.key(m, keyMsg("y"))
+	if !*yes {
+		t.Fatal("y was not taken at the end")
+	}
+
+	c, yes = ask()
+	c.view(m, w, 8)
+	c.key(m, keyMsg("end"))
+	v := ansi.Strip(c.view(m, w, 8))
+	c.key(m, keyMsg("y"))
+	if *yes || !strings.Contains(v, "Make the window larger") {
+		t.Fatalf("y was taken in a window the question does not fit:\n%s", v)
 	}
 }
 
@@ -309,7 +408,7 @@ func TestPluginPreviewSkipsSpecialFiles(t *testing.T) {
 		t.Skip("mkfifo:", err)
 	}
 	done := make(chan []string, 1)
-	go func() { done <- pluginPreview(dir, 100, 40) }()
+	go func() { done <- pluginPreview(dir, 100) }()
 	select {
 	case lines := <-done:
 		if !strings.Contains(strings.Join(lines, "\n"), "not a regular file") {
@@ -326,7 +425,7 @@ func TestPluginPreviewDoesNotReadHugeFiles(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "big.txt"), make([]byte, core.MaxPreviewFile+1), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	lines := pluginPreview(dir, 100, 40)
+	lines := pluginPreview(dir, 100)
 	if !strings.Contains(strings.Join(lines, "\n"), "too large to show") {
 		t.Fatalf("a large file was not named: %q", lines)
 	}
@@ -600,8 +699,9 @@ func TestPluginDisallowOldVersions(t *testing.T) {
 
 // pluginPreview is what is in the plugin folder dir, as the user is shown
 // it before allowing it.
-func pluginPreview(dir string, n, w int) []string {
-	return renderPreview(core.ReadPreview(dir), dir, n, w)
+func pluginPreview(dir string, n int) []string {
+	lines, _ := renderPreview(core.ReadPreview(dir), dir, n)
+	return lines
 }
 
 // lookForPluginsGone is CheckPluginsGone, its look on the disk done there
