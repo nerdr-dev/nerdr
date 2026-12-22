@@ -200,3 +200,20 @@ func TestAFileNotThereIsToldApart(t *testing.T) {
 		t.Fatal("another failure is not a file not there")
 	}
 }
+
+// A job's name cannot be worked out from another's: a machine asked one
+// thing could else answer what another was asked.
+func TestJobNamesAreNotCounted(t *testing.T) {
+	var jobs []string
+	k := NewAsker(func(job string, _ Query) bool { jobs = append(jobs, job); return false })
+	k.DetectBase("a")
+	k.DetectBase("a")
+	if len(jobs) != 2 || jobs[0] == jobs[1] {
+		t.Fatalf("jobs %q, want two of their own", jobs)
+	}
+	for _, j := range jobs {
+		if r, ok := strings.CutPrefix(j, "review-"); !ok || len(r) < 26 {
+			t.Errorf("job %q is not random", j)
+		}
+	}
+}

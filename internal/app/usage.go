@@ -3,7 +3,6 @@ package app
 import (
 	"fmt"
 	"math"
-	"strconv"
 	"strings"
 	"time"
 
@@ -61,8 +60,7 @@ func (m *Model) readUsage(d *usageDialog) tea.Cmd {
 			q.Sessions = append(q.Sessions, core.AgentSession{A: m.fleet.Ref(a), Session: a.SessionID})
 		}
 	}
-	m.usageJobs++
-	d.job = "usage-" + strconv.Itoa(m.usageJobs)
+	d.job = newJob("usage")
 	q.Job = d.job
 	return m.do(q)
 }
@@ -70,7 +68,7 @@ func (m *Model) readUsage(d *usageDialog) tea.Cmd {
 // onUsage takes what core read for the usage dialog's read asked last.
 func (m *Model) onUsage(ev core.UsageMsg) {
 	d, ok := m.dialog.(*usageDialog)
-	if !ok || ev.Job != d.job {
+	if !ok || !answers(ev.Job, d.job) {
 		return
 	}
 	d.reading, d.firstRead = false, true

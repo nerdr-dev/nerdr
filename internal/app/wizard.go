@@ -1241,7 +1241,7 @@ func cursorLine(on bool, s string, st lipgloss.Style) string {
 // dialog when it is still the one that asked.
 func (m *Model) wizardAnswer(ev core.Event) tea.Cmd {
 	w, _ := m.dialog.(*wizard)
-	ours := func(job string) bool { return w != nil && w.id == job }
+	ours := func(job string) bool { return w != nil && answers(job, w.id) }
 	switch ev := ev.(type) {
 	case core.PlanMsg:
 		if ours(ev.Job) {

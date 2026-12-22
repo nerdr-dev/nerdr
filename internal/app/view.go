@@ -165,6 +165,7 @@ func (m *Model) render() string {
 	if m.hover.shown {
 		frame = strings.Join(m.drawTip(strings.Split(frame, "\n")), "\n")
 	}
+	frame = safeFrame(frame)
 	m.frame = frame
 	m.syncPointer()
 	if m.wheelStepped {

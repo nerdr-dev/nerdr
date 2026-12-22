@@ -213,9 +213,9 @@ func (m *Model) prAnswer(ev core.Event) tea.Cmd {
 	switch ev := ev.(type) {
 	case core.CheckoutMsg:
 		switch {
-		case w != nil && w.id == ev.Job:
+		case w != nil && answers(ev.Job, w.id):
 			return w.pickedPR(m, ev.E, ev.Group)
-		case ev.Job != "" && ev.Job == m.prPick:
+		case answers(ev.Job, m.prPick):
 			m.prPick = ""
 			if m.dialog != m.prPickOn {
 				return nil // the user has gone on to something else
@@ -224,14 +224,14 @@ func (m *Model) prAnswer(ev core.Event) tea.Cmd {
 		}
 	case core.ForkFetchedMsg:
 		switch {
-		case w != nil && w.id == ev.Job:
+		case w != nil && answers(ev.Job, w.id):
 			w.busy = ""
 			if ev.Err != "" {
 				w.err = ev.Err
 				return nil
 			}
 			return w.continuePR(m, ev.E)
-		case ev.Job != "" && ev.Job == m.prPick:
+		case answers(ev.Job, m.prPick):
 			m.prPick = ""
 			switch {
 			case ev.Err != "":

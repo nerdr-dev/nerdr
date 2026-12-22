@@ -97,8 +97,8 @@ func TestRemoteF4ReadsThroughCore(t *testing.T) {
 	until("the list", func() bool { return m.skills.context.Key == key })
 
 	m.home().Core.Mu.Lock()
-	m.skills.fileAsked = file
-	m.tellCore(core.ReadContextFile{Job: file, File: file})
+	m.skills.fileAsked, m.skills.fileJob = file, "file"
+	m.tellCore(core.ReadContextFile{Job: "file", File: file})
 	m.home().Core.Mu.Unlock()
 	until("the file", func() bool { return m.skills.context.Shown == file })
 	if c := m.skills.context; !c.Exists || c.Text != "be brief\n" {

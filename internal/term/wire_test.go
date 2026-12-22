@@ -4,6 +4,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -383,3 +384,26 @@ type runningProc struct {
 }
 
 func (p *runningProc) Wait() error { <-p.stop; return nil }
+
+// A core on another machine may send any text for a cell: a control
+// character in it, and so an escape sequence, is not kept.
+func TestCopyTakesNoControls(t *testing.T) {
+	c := NewCopy(6, 1, nil)
+	err := c.Apply(&ScreenMsg{W: 6, H: 1, Full: true, Title: "t\x1b]0;x\x07", Rows: []WireRow{{Runs: []WireRun{
+		{T: "a\x1b\u0090"}, {C: []string{"\x1bPx\x1b\\", "\x1b", ""}, W: []int{1, 2, 0}},
+	}}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, rows := c.Rows(0, 0)
+	var got []string
+	for _, cell := range rows[0] {
+		got = append(got, cell.Text)
+	}
+	if want := []string{"a", " ", " ", "Px\\", "  ", ""}; !slices.Equal(got, want) {
+		t.Errorf("cells %q, want %q", got, want)
+	}
+	if s := c.Title(); s != "t]0;x" {
+		t.Errorf("title %q", s)
+	}
+}

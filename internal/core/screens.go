@@ -637,7 +637,7 @@ func (c *ScreenClient) read() {
 				Debugf("core: screen: %v", err)
 				continue
 			}
-			renameRefs(reflect.ValueOf(&w.Ref).Elem(), "", c.id)
+			adoptRefs(reflect.ValueOf(&w.Ref).Elem(), c.id)
 			c.mu.Lock()
 			cp := c.copies[w.Ref]
 			c.mu.Unlock()

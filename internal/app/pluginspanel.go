@@ -2,7 +2,6 @@ package app
 
 import (
 	"fmt"
-	"strconv"
 	"strings"
 	"time"
 
@@ -461,8 +460,7 @@ func (m *Model) pluginJob(then func(m *Model, ev any) tea.Cmd) string {
 			return m.inView(t, p, func() tea.Cmd { return inner(m, ev) })
 		}
 	}
-	m.pluginLastJob++
-	job := "plugin-" + strconv.Itoa(m.pluginLastJob)
+	job := newJob("plugin")
 	m.pluginJobs[job] = then
 	return job
 }

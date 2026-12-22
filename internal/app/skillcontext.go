@@ -27,7 +27,8 @@ func (m *Model) contextItems(t *core.Tab) []core.ContextRow {
 	// The repository is core's to find, with the tab's branches: the
 	// list is looked up again once it is known.
 	repo := t.Info.Repo
-	key := t.ID + "/" + string(t.Agent) + "/" + t.Dir + "/" + repo
+	// The machine too: two can have a tab of the same ID and folder.
+	key := m.machineOf(t).Name + "\x00" + t.ID + "/" + string(t.Agent) + "/" + t.Dir + "/" + repo
 	if key == v.Key && time.Since(v.At) < core.SkillsCheckEvery {
 		return v.Rows
 	}
@@ -36,7 +37,8 @@ func (m *Model) contextItems(t *core.Tab) []core.ContextRow {
 	s := &m.skills
 	if s.ctxAsked != key || time.Since(s.ctxAskedAt) >= core.SkillsCheckEvery {
 		s.ctxAsked, s.ctxAskedAt, s.ctxTab = key, time.Now(), m.fleet.Ref(t)
-		m.tellCore(core.ReadContext{Job: key, T: s.ctxTab})
+		s.ctxJob = newJob("context")
+		m.tellCore(core.ReadContext{Job: s.ctxJob, T: s.ctxTab})
 	}
 	if key != v.Key {
 		return nil
@@ -65,25 +67,25 @@ func (m *Model) contextRows(t *core.Tab, items []agents.ContextItem) []core.Cont
 func (m *Model) onContext(ev core.ContextMsg) {
 	s := &m.skills
 	t := m.fleet.ByRef(s.ctxTab)
-	if ev.Job != s.ctxAsked || t == nil {
+	if !answers(ev.Job, s.ctxJob) || t == nil {
 		return
 	}
 	v := &s.context
-	if v.Key != ev.Job {
+	if v.Key != s.ctxAsked {
 		v.Shown = "" // another tab's: its file is read anew
 	}
-	v.Key, v.At = ev.Job, time.Now()
+	v.Key, v.At = s.ctxAsked, time.Now()
 	v.Rows = m.contextRows(t, ev.Items)
 }
 
 // onContextFile takes the text of a file core read for the row picked.
 func (m *Model) onContextFile(ev core.ContextFileMsg) {
 	s := &m.skills
-	if ev.Job != s.fileAsked {
+	if !answers(ev.Job, s.fileJob) {
 		return
 	}
-	s.fileAsked = ""
-	s.context.Shown, s.context.Text, s.context.Exists = ev.Job, ev.Text, ev.Exists
+	s.context.Shown, s.context.Text, s.context.Exists = s.fileAsked, ev.Text, ev.Exists
+	s.fileAsked, s.fileJob = "", ""
 }
 
 // contextList is the list of what t's agent reads, and the text of the row
@@ -143,12 +145,13 @@ func (m *Model) contextList(t *core.Tab, rows []core.ContextRow, textW int) (hea
 	}
 	text = append(text, dim("  "+core.ContextName(r, home)))
 	c := &v.context
-	if c.Shown != r.Path {
-		if v.fileAsked != r.Path {
-			v.fileAsked = r.Path
-			m.tellOn(m.tabOn(), core.ReadContextFile{Job: r.Path, File: r.Path})
+	// The path on its machine: another can have a file there too.
+	if file := m.tabOn().Name + "\x00" + r.Path; c.Shown != file {
+		if v.fileAsked != file {
+			v.fileAsked, v.fileJob = file, newJob("file")
+			m.tellOn(m.tabOn(), core.ReadContextFile{Job: v.fileJob, File: r.Path})
 		}
-		if c.Shown != r.Path {
+		if c.Shown != file {
 			return head, append(text, "", dim("  Reading…")), picked
 		}
 	}

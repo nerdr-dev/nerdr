@@ -2,7 +2,6 @@ package app
 
 import (
 	"fmt"
-	"strconv"
 	"strings"
 	"time"
 
@@ -72,8 +71,7 @@ func (m *Model) openSentOf(t *core.Tab) tea.Cmd {
 		return nil
 	}
 	d.reading = true
-	m.sentJobs++
-	d.job = "sent-" + strconv.Itoa(m.sentJobs)
+	d.job = newJob("sent")
 	return tea.Batch(m.doOn(m.machineOf(t), core.ReadPrompts{Job: d.job, Kind: t.Agent, Session: t.SessionID}),
 		tea.Tick(sentWait, func(time.Time) tea.Msg { return sentShowMsg{d} }))
 }
@@ -83,7 +81,7 @@ func (m *Model) openSentOf(t *core.Tab) tea.Cmd {
 // nerdr or not.
 func (m *Model) onSent(ev core.PromptsMsg) {
 	d, ok := m.dialog.(*sentDialog)
-	if !ok || d.job != ev.Job {
+	if !ok || !answers(ev.Job, d.job) {
 		return
 	}
 	d.reading = false

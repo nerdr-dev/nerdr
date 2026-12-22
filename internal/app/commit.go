@@ -62,7 +62,7 @@ func (m *Model) openCommit(t *core.Tab) tea.Cmd {
 // onCommitFiles shows the changes in the dialog that asked for them.
 func (m *Model) onCommitFiles(msg core.ChangesMsg) {
 	d, ok := m.dialog.(*commitDialog)
-	if !ok || d.job != msg.Job {
+	if !ok || !answers(msg.Job, d.job) {
 		return
 	}
 	d.files, d.worktreeHooks, d.err = msg.Files, msg.WorktreeHooks, msg.Err

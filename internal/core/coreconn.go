@@ -245,12 +245,10 @@ func (cc *CoreConn) takeUntil(id int64) ([]Event, bool) {
 				Debugf("core: %v", err)
 				continue
 			}
-			if cc.C.ID != "" {
-				v := reflect.New(reflect.TypeOf(ev)).Elem()
-				v.Set(reflect.ValueOf(ev))
-				renameRefs(v, "", cc.C.ID)
-				ev = v.Interface()
-			}
+			v := reflect.New(reflect.TypeOf(ev)).Elem()
+			v.Set(reflect.ValueOf(ev))
+			adoptRefs(v, cc.C.ID)
+			ev = v.Interface()
 			evs = append(evs, ev)
 		case wireDone:
 			var d doneWire

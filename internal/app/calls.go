@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"slices"
 	"sort"
-	"strconv"
 	"strings"
 	"time"
 
@@ -49,8 +48,7 @@ func (m *Model) newCallsDialog() (*callsDialog, tea.Cmd) {
 
 // readCalls has the core of d's machine say what it has run.
 func (m *Model) readCalls(d *callsDialog) tea.Cmd {
-	m.callsJobs++
-	d.job = "calls-" + strconv.Itoa(m.callsJobs)
+	d.job = newJob("calls")
 	return m.doOn(d.mc, core.ReadCalls{Job: d.job})
 }
 
@@ -58,7 +56,7 @@ func (m *Model) readCalls(d *callsDialog) tea.Cmd {
 // and asks again in a while, while the dialog is open.
 func (m *Model) onCalls(ev core.CallsMsg) tea.Cmd {
 	d, ok := m.dialog.(*callsDialog)
-	if !ok || ev.Job != d.job {
+	if !ok || !answers(ev.Job, d.job) {
 		return nil
 	}
 	d.calls, d.since = core.CallsOf(ev.Calls), ev.Since

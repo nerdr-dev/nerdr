@@ -49,10 +49,13 @@ type skillsView struct {
 	context core.ContextView
 	// ctxAsked is the context read last asked of core, for tab ctxTab, at
 	// ctxAskedAt; fileAsked the file. See contextItems.
+	// ctxJob and fileJob name the reads to core.
 	ctxAsked   string
+	ctxJob     string
 	ctxAskedAt time.Time
 	ctxTab     core.TabRef
 	fileAsked  string
+	fileJob    string
 }
 
 // panelSkills reports whether the review panel shows the skills.
