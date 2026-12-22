@@ -37,8 +37,9 @@
 // silently producing an unsigned commit. See delegates.go.
 // A submodule's config is in the worktree, the
 // agent's to write, and git reads it when it runs status inside the
-// submodule. So nerdr's status and diff do not look inside submodules
-// (ignoreDirtySubmodules), and its git add leaves gitlinks out (git.AddAll).
+// submodule, or a diff that shows what changed in it. So nerdr's status and
+// diff do not look inside submodules (ignoreDirtySubmodules, and
+// diff.submodule in envDirs), and its git add leaves gitlinks out (git.AddAll).
 // Repositories with executable filter, diff or merge drivers and sandbox
 // history are refused (LFS conversion is disabled with required=true):
 // even a trusted filter definition can execute the worktree's scripts.
@@ -293,6 +294,12 @@ func envDirs(d gitDirs, ok bool, mode hookMode, origin bool) []string {
 	// commands is what holds; this is for the git that gh runs, as far as
 	// a .gitmodules without an ignore setting of its own lets it.
 	settings = append(settings, [2]string{"diff.ignoreSubmodules", "dirty"})
+	// With diff.submodule=diff, or log, in the user's config, a diff runs
+	// git inside each submodule that moved, to show what changed there,
+	// with that folder's own config: its textconv and external diff
+	// commands would run. short names the two commits and runs nothing.
+	// A .gitmodules has no setting to override it.
+	settings = append(settings, [2]string{"diff.submodule", "short"})
 	switch mode {
 	case hookOff, hookSandboxed:
 		settings = append(settings, [2]string{"core.hooksPath", os.DevNull})
