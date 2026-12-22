@@ -354,11 +354,22 @@ func (m *Model) askAllowPlugin(f core.PluginFacts, again, then func(m *Model) te
 		"what it does, whatever it is given.", "",
 	}
 	bold := lipgloss.NewStyle().Bold(true)
+	// What is allowed is shown whole, long lines wrapped, and with the
+	// characters that would not show drawn as marked escapes, as
+	// askRepoSetup shows a setup; and y is taken only once it has all been
+	// on the screen.
+	hidden := 0
+	command := func(argv []string) string {
+		s, n := clean.Marked(strings.Join(p.Command(argv), " "), warn)
+		hidden += n
+		return bold.Render(s)
+	}
+	var scroll []string
 	if len(p.UI) > 0 {
-		lines = append(lines, "screen:     "+bold.Render(ansi.Truncate(clean.Line(strings.Join(p.Command(p.UI), " ")), 8<<10, "…")))
+		scroll = append(scroll, "screen:     "+command(p.UI))
 	}
 	if len(p.Run) > 0 {
-		lines = append(lines, "agents run: "+bold.Render(ansi.Truncate(clean.Line(strings.Join(p.Command(p.Run), " ")), 8<<10, "…")))
+		scroll = append(scroll, "agents run: "+command(p.Run))
 		var free []string
 		for _, q := range p.Params {
 			if q.Type == plugin.String || q.Type == plugin.Multi && len(q.Options) == 0 {
@@ -370,11 +381,20 @@ func (m *Model) askAllowPlugin(f core.PluginFacts, again, then func(m *Model) te
 				". Check the plugin uses it with care: quoted, never run as code."))
 		}
 	}
+	if len(scroll) > 0 {
+		scroll = append(scroll, "")
+	}
+	files, n := renderPreview(f.Preview, p.Dir, core.MaxPreviewLines)
+	scroll = append(scroll, files...)
+	if hidden += n; hidden > 0 {
+		lines = append(lines, warn(fmt.Sprintf("It holds %d character%s that would not show, drawn here as escapes.", hidden, pluralS(hidden))))
+	}
 	lines = append(lines, dim("in "+clean.Line(core.TildePath(p.Dir, core.HomeDir()))), "")
 	m.dialog = &confirm{
 		title:  "Allow " + clean.Line(p.Name) + "?",
 		lines:  lines,
-		scroll: renderPreview(f.Preview, p.Dir, core.MaxPreviewLines, max(boxInner(m.width)-2, 20)),
+		scroll: scroll,
+		toEnd:  true,
 		after:  []string{"", keyHint("y") + dim(" allows it until something in its folder changes · ") + keyHint("n") + dim(" does not")},
 		yes: m.whileGlobalStill(func(m *Model) tea.Cmd {
 			return m.allowNow(p, key, again, then)
@@ -506,17 +526,22 @@ func (m *Model) pluginsChanged() {
 }
 
 // renderPreview draws files, of the plugin folder dir: each file's name
-// and, for text, its lines, at most n lines in all, each at most w
-// columns.
-func renderPreview(files []core.PreviewFile, dir string, n, w int) []string {
-	var out []string
+// and, for text, its lines, at most n lines in all, each whole. The
+// characters in them that would not show are drawn as marked escapes, and
+// hidden is how many there are.
+func renderPreview(files []core.PreviewFile, dir string, n int) (out []string, hidden int) {
+	mark := func(s string) string {
+		s, k := clean.Marked(s, warn)
+		hidden += k
+		return s
+	}
 	more := 0
 	bold := lipgloss.NewStyle().Bold(true)
 	for _, f := range files {
-		head := bold.Render(f.Rel)
+		head := bold.Render(mark(f.Rel))
 		switch {
 		case f.Link != "":
-			out = append(out, head+dim(" → "+f.Link))
+			out = append(out, head+dim(" → "+mark(f.Link)))
 			continue
 		case f.Why == "special":
 			out = append(out, head+dim("  not a regular file"))
@@ -533,18 +558,23 @@ func renderPreview(files []core.PreviewFile, dir string, n, w int) []string {
 			continue
 		}
 		out = append(out, head)
-		for _, l := range f.Text {
+		for _, l := range f.Lines() {
 			if len(out) >= n {
 				more++
 				continue
 			}
-			out = append(out, "  "+ansi.Truncate(strings.ReplaceAll(l, "\t", "    "), w-2, "…"))
+			// A tab is drawn as the space it is.
+			cols := strings.Split(l, "\t")
+			for i, c := range cols {
+				cols[i] = mark(c)
+			}
+			out = append(out, "  "+strings.Join(cols, "    "))
 		}
 	}
 	if more > 0 {
-		out = append(out, warn(fmt.Sprintf("… and %d more lines: read them in %s before you allow it", more, core.TildePath(dir, core.HomeDir()))))
+		out = append(out, warn(fmt.Sprintf("… and %d more lines: read them in %s before you allow it", more, clean.Line(core.TildePath(dir, core.HomeDir())))))
 	}
-	return out
+	return out, hidden
 }
 
 // pluginsBody draws the plugins for t, w×h, for the panel's frame.

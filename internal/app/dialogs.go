@@ -134,32 +134,49 @@ func (c *confirm) scrollRows() []string {
 }
 
 func (c *confirm) view(m *Model, w, h int) string {
-	body := append([]string{}, c.lines...)
-	if c.scroll != nil {
+	inner := boxInner(w)
+	lines, scroll := c.lines, c.scroll
+	atEnd := false
+	var body []string
+	if c.scroll == nil {
+		body = append(body, lines...)
+	} else {
+		// The line saying where in scroll it is, which can wrap.
+		more := ""
+		if c.toEnd && !c.seenEnd {
+			more = " · y once you have seen it to the end"
+		}
+		where := func(from, to, of int) string {
+			return dim(fmt.Sprintf("lines %d–%d of %d · ↑↓ pgup pgdown scroll%s", from, to, of, more))
+		}
+		// The box's border, title and buttons take 6 rows.
+		room := h - 6 - wrappedRows([]string{where(9999, 9999, 9999)}, inner) - wrappedRows(c.after, inner)
+		// Paths and explanatory text can wrap too (notably macOS temp paths).
+		left := room - wrappedRows(lines, inner)
+		if left < 3 {
+			// Too low a window for lines above what scrolls: they scroll
+			// with it, rather than push it out of the box's end.
+			scroll = append(append([]string{}, lines...), scroll...)
+			lines = nil
+			left = room
+		}
+		body = append(body, lines...)
 		// Wrapped here rather than by the box, so that the window is
 		// counted in the rows it takes and its end is not cut off below
 		// the screen.
 		c.rows = c.rows[:0]
-		for _, l := range c.scroll {
-			c.rows = append(c.rows, strings.Split(ansi.Hardwrap(l, boxInner(w), true), "\n")...)
+		for _, l := range scroll {
+			c.rows = append(c.rows, strings.Split(ansi.Hardwrap(l, inner, true), "\n")...)
 		}
-		// The box's border, title and buttons, and the line saying where
-		// in scroll it is.
-		// Paths and explanatory text can wrap too (notably macOS temp paths).
-		fixedRows := wrappedRows(c.lines, boxInner(w)) + wrappedRows(c.after, boxInner(w))
-		c.shown = min(max(h-fixedRows-7, 3), len(c.rows))
+		c.shown = min(max(left, 1), len(c.rows))
 		c.scrollTo(c.top)
 		body = append(body, c.rows[c.top:c.top+c.shown]...)
-		if c.top+c.shown >= len(c.rows) {
-			c.seenEnd = true
-		}
+		atEnd = c.top+c.shown >= len(c.rows)
 		if c.shown < len(c.rows) {
-			more := ""
-			if !c.seenEnd && c.toEnd {
-				more = " · y once you have seen it to the end"
+			if atEnd {
+				more = ""
 			}
-			body = append(body, dim(fmt.Sprintf("lines %d–%d of %d · ↑↓ pgup pgdown scroll%s",
-				c.top+1, c.top+c.shown, len(c.rows), more)))
+			body = append(body, where(c.top+1, c.top+c.shown, len(c.rows)))
 		}
 		body = append(body, c.after...)
 	}
@@ -175,7 +192,18 @@ func (c *confirm) view(m *Model, w, h int) string {
 		buttons = m.button("enter", no) + "   " + m.button("y", yes)
 	}
 	body = append(body, "", buttons)
-	return box(c.title, body, w)
+	out := box(c.title, body, w)
+	// The end counts as seen only when all of the box is on the screen,
+	// which cuts off what does not fit.
+	fits := lipgloss.Height(out) <= h && lipgloss.Width(out) <= w
+	if atEnd && fits {
+		c.seenEnd = true
+	}
+	if c.toEnd && !c.seenEnd && !fits {
+		// At the top, where it shows whatever is cut off.
+		return box("Make the window larger to answer: "+c.title, body, w)
+	}
+	return out
 }
 
 // closeTab asks whether closing a tab should also delete its worktrees.

@@ -173,6 +173,24 @@ type PreviewFile struct {
 	// "large" (more than MaxPreviewFile), "unreadable" or "binary".
 	Why  string   `json:",omitempty"`
 	Text []string `json:",omitempty"`
+	// Raw is the lines as they are in the file, when Text is without some
+	// control characters of theirs: for the question to mark them. Text is
+	// what a client from before Raw draws, so it stays safe to draw.
+	Raw []string `json:",omitempty"`
+}
+
+// Lines is the file's lines as they are, to be drawn with clean.Marked.
+func (f PreviewFile) Lines() []string {
+	if f.Raw != nil {
+		return f.Raw
+	}
+	return f.Text
+}
+
+// escaped is s with its hidden characters as escapes; see clean.Marked.
+func escaped(s string) string {
+	s, _ = clean.Marked(s, func(e string) string { return e })
+	return s
 }
 
 // ReadPreview reads what is in the plugin folder dir, for the user to read
@@ -185,10 +203,12 @@ func ReadPreview(dir string) []PreviewFile {
 			return nil
 		}
 		rel, _ := filepath.Rel(dir, path)
-		f := PreviewFile{Rel: clean.Line(rel)}
+		// A name's hidden characters are written as escapes: the user is
+		// not to take it for another.
+		f := PreviewFile{Rel: escaped(rel)}
 		if d.Type()&fs.ModeSymlink != 0 {
 			to, _ := os.Readlink(path)
-			f.Link = clean.Line(to)
+			f.Link = escaped(to)
 			out = append(out, f)
 			return nil
 		}
@@ -210,7 +230,13 @@ func ReadPreview(dir string) []PreviewFile {
 			case bytes.IndexByte(b, 0) >= 0 || !utf8.Valid(b):
 				f.Why, f.Size = "binary", int64(len(b))
 			default:
-				f.Text = strings.Split(strings.TrimRight(clean.Text(string(b)), "\n"), "\n")
+				lines := func(s string) []string { return strings.Split(strings.TrimRight(s, "\n"), "\n") }
+				raw := strings.ReplaceAll(string(b), "\r\n", "\n")
+				text := clean.Text(raw)
+				f.Text = lines(text)
+				if text != raw {
+					f.Raw = lines(raw)
+				}
 			}
 		}
 		out = append(out, f)
