@@ -12,7 +12,7 @@ func (e *Emulator) nextTab(n int) {
 	scroll := e.scr.ScrollRegion()
 	for range n {
 		ts := e.tabstops.Next(x)
-		if ts < x {
+		if ts <= x { // nerdr: < upstream, which counts on at the last stop
 			break
 		}
 		x = ts
@@ -41,7 +41,7 @@ func (e *Emulator) prevTab(n int) {
 
 	for range n {
 		ts := e.tabstops.Prev(x)
-		if ts > x {
+		if ts >= x { // nerdr: > upstream, as in nextTab
 			break
 		}
 		x = ts
@@ -104,7 +104,9 @@ func (e *Emulator) repeatPreviousCharacter(n int) {
 	if e.lastChar == 0 {
 		return
 	}
-	for range n {
+	// nerdr: a screenful at most, as more shows nothing else; upstream
+	// prints as many as it is told. See UPSTREAM.md.
+	for range min(n, e.Width()*e.Height()) {
 		e.handlePrint(e.lastChar)
 	}
 }

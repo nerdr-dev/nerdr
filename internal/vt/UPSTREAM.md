@@ -43,6 +43,13 @@ Every file not listed here is upstream's, byte for byte; `go.mod` and
   handler runs, BEL or ST, so a reply to an OSC query ends as the query
   did, as nerdr's answer to OSC 7501 ; ? does. Upstream does not say.
 
+- `csi.go`, `capParams` (new): a CSI parameter is at most 65535, as in
+  xterm. `csi_cursor.go`: REP prints a screenful at most, and CHT and CBT
+  stop where there is no further tab stop; `csi_screen.go`: ECH stops at the
+  end of the line. Upstream counts as far as it is told, so a dozen bytes
+  (`a`, then `CSI 2000000000 b`) hold the screen for minutes. Tests in
+  `params_test.go` (new).
+
 ## Updating
 
 1. Copy the new upstream version over this directory, leaving out `go.mod`
