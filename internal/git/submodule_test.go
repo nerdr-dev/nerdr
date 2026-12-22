@@ -174,3 +174,57 @@ func TestAddAllAddsTheRest(t *testing.T) {
 		t.Fatalf("status after AddAll:\n%s\nwant:\n%s", got, want)
 	}
 }
+
+// A user's diff.submodule=diff has git show what changed inside a submodule
+// by a diff run in it, with its own config: a textconv there must not run.
+func TestSubmoduleDiffRunsNoTextconv(t *testing.T) {
+	_, wt, sub, marker := nestedRepoWorktree(t)
+	run := func(args ...string) {
+		t.Helper()
+		cmd := exec.Command("git", append([]string{"-C", sub, "-c", "user.name=t", "-c", "user.email=t@t"}, args...)...)
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+	}
+	run("config", "--unset", "filter.x.clean")
+	run("config", "diff.x.textconv", "touch "+marker+"; cat")
+	if err := os.WriteFile(filepath.Join(sub, ".git", "info", "attributes"), []byte("* diff=x\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(sub, "x"), []byte("y\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	run("commit", "-q", "-a", "-m", "moved")
+	config := filepath.Join(t.TempDir(), "gitconfig")
+	if err := os.WriteFile(config, []byte("[diff]\n\tsubmodule = diff\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("GIT_CONFIG_GLOBAL", config)
+
+	// Without nerdr's guard, the agent's command runs.
+	os.Remove(marker)
+	plain := gitsafe.Command(wt, "diff", "--submodule=diff", "HEAD", "--", "sub")
+	if out, err := plain.CombinedOutput(); err != nil {
+		t.Fatalf("git diff: %v\n%s", err, out)
+	}
+	if _, err := os.Stat(marker); err != nil {
+		t.Fatal("the textconv did not run without the guard, so the test shows nothing")
+	}
+
+	for name, diff := range map[string]func() (string, error){
+		"Diff":     func() (string, error) { return Diff(wt, "sub") },
+		"DiffBase": func() (string, error) { return DiffBase(wt, "main", "sub") },
+	} {
+		os.Remove(marker)
+		out, err := diff()
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if _, err := os.Stat(marker); err == nil {
+			t.Fatalf("%s ran the submodule's textconv", name)
+		}
+		if !strings.Contains(out, "+Subproject commit ") {
+			t.Fatalf("%s does not say where the submodule is:\n%s", name, out)
+		}
+	}
+}
