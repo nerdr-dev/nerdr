@@ -17,7 +17,9 @@ import (
 	"encoding/json"
 	"errors"
 	"net/url"
+	"os"
 	"os/exec"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -95,6 +97,53 @@ var run = func(timeout time.Duration, dir string, noRepo bool, env []string, arg
 // go by that.
 const outside = "/"
 
+// tokenVars are the variables glab takes a token from, whatever the host:
+// before 1.126 it sends it to any it is told to ask. The last has it take
+// a CI job's.
+var tokenVars = []string{"GITLAB_TOKEN", "GITLAB_ACCESS_TOKEN", "OAUTH_TOKEN", "GLAB_ENABLE_CI_AUTOLOGIN"}
+
+// ownHost is whether a token in nerdr's environment may go to host: to
+// gitlab.com, the server GITLAB_HOST names, which such a token is for, and
+// one the user's config names. Any other host is GitLab only by its name,
+// which is of a repository's remote, and so whoever made the repository
+// chose it: gitlab.example.net is not to be given the user's token.
+func ownHost(host string) bool {
+	host = strings.ToLower(host)
+	if host == "gitlab.com" || forge.Named(host) {
+		return true
+	}
+	for _, k := range []string{"GITLAB_HOST", "GITLAB_URI", "GL_HOST"} {
+		v := strings.ToLower(os.Getenv(k))
+		if _, rest, ok := strings.Cut(v, "://"); ok {
+			v = rest
+		}
+		if v, _, _ = strings.Cut(v, "/"); v != "" && v == host {
+			return true
+		}
+	}
+	return false
+}
+
+// tokenEnv is what glab's environment has beside nerdr's own for a call to
+// host: the tokens emptied, which is to glab as if they were not set, when
+// host is not to have them (see ownHost). A login glab has for host itself,
+// from glab auth login, is not touched.
+func tokenEnv(host string) []string {
+	if ownHost(host) {
+		return nil
+	}
+	env := make([]string, len(tokenVars))
+	for i, k := range tokenVars {
+		env[i] = k + "="
+	}
+	return env
+}
+
+// tokenWithheld is whether tokenEnv keeps a token that is set from host.
+func tokenWithheld(host string) bool {
+	return host != "" && !ownHost(host) && slices.ContainsFunc(tokenVars[:3], func(k string) bool { return os.Getenv(k) != "" })
+}
+
 // api makes c, and says what went wrong in a line when it fails. dir is
 // the repository it is about, for nothing but that: c names its project
 // and host in full, and glab runs outside any repository (see outside).
@@ -113,7 +162,7 @@ func api(dir string, c call) ([]byte, error) {
 	if timeout == 0 {
 		timeout = glabTimeout
 	}
-	out, err := run(timeout, outside, true, nil, args...)
+	out, err := run(timeout, outside, true, tokenEnv(c.Host), args...)
 	if err != nil {
 		return nil, errors.New(errorMessage(c.Host, err))
 	}
@@ -196,7 +245,11 @@ func NotLoggedInMessage(host string) string {
 	if host == "" || host == "gitlab.com" {
 		return "glab is not logged in to GitLab: run glab auth login in a terminal"
 	}
-	return "glab is not logged in to " + host + ": run glab auth login --hostname " + host + " in a terminal"
+	msg := "glab is not logged in to " + host + ": run glab auth login --hostname " + host + " in a terminal"
+	if tokenWithheld(host) {
+		msg += ", or name it in [forges] in nerdr's config for the token in your environment to go to it"
+	}
+	return msg
 }
 
 // NotLoggedIn is whether glab's message stderr says it has no login, or

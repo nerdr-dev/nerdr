@@ -232,7 +232,9 @@ can name another server for a host, and an agent can write to the Git
 directory of its worktree. When nerdr asks GitLab about a worktree, it
 therefore runs `glab` outside the repository, with the host and project
 named in full: the `glab` config in the worktree's Git directory cannot
-send those calls, and your token, to another server.
+send those calls, and your token, to another server. A token in your
+environment goes only to gitlab.com, the server `GITLAB_HOST` names and the
+hosts in `[forges]`, not to every host with `gitlab` in its name.
 
 The sandbox must not let the agent write to `~/.config/nerdr` or
 `~/.local/state/nerdr` (which holds `plugins-allowed.json`,

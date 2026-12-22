@@ -129,6 +129,18 @@ func KindOf(host string) Kind {
 	return kindBy(host, hosts.m)
 }
 
+// Named is whether the config's [forges] names host: the user said what it
+// is, where KindOf otherwise goes by its name, which anyone can choose.
+func Named(host string) bool {
+	hosts.RLock()
+	defer hosts.RUnlock()
+	host = strings.ToLower(host)
+	name, _, _ := strings.Cut(host, ":")
+	_, full := hosts.m[host]
+	_, bare := hosts.m[name]
+	return full || bare
+}
+
 // kindBy is KindOf with by for the config's hosts. A host with a port
 // is the host without it, unless by names it with the port.
 func kindBy(host string, by map[string]Kind) Kind {

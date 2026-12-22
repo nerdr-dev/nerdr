@@ -399,3 +399,55 @@ func TestCommentOnAFileKeepsIt(t *testing.T) {
 		t.Fatalf("comments: %+v", cs)
 	}
 }
+
+// A token in the environment goes to gitlab.com, the server GITLAB_HOST
+// names and those the config names, and to no host that only has gitlab in
+// its name: a repository's remote names it, and glab before 1.126 sends the
+// token to any host it is told to ask.
+func TestTokenGoesToOwnHostsOnly(t *testing.T) {
+	bin, out := t.TempDir(), filepath.Join(t.TempDir(), "env")
+	script := "#!/bin/sh\necho \"[$GITLAB_TOKEN$GITLAB_ACCESS_TOKEN$OAUTH_TOKEN]\" > " + out + "\necho '{}'\n"
+	if err := os.WriteFile(filepath.Join(bin, "glab"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	t.Setenv("GITLAB_TOKEN", "a")
+	t.Setenv("GITLAB_ACCESS_TOKEN", "b")
+	t.Setenv("OAUTH_TOKEN", "c")
+	t.Setenv("GITLAB_HOST", "https://gitlab.work.example/")
+	forge.SetHosts(map[string]string{"gitlab.named.example": "gitlab"})
+	defer forge.SetHosts(nil)
+	for host, want := range map[string]string{
+		"gitlab.com":                "[abc]",
+		"gitlab.work.example":       "[abc]",
+		"gitlab.named.example":      "[abc]",
+		"gitlab.named.example:8443": "[abc]",
+		"gitlab.evil.example":       "[]",
+		"gitlab.com.evil.example":   "[]",
+		"gitlab.com:8443":           "[]",
+	} {
+		calls := map[string]func() error{
+			"api":   func() error { _, err := api("", call{Host: host, Path: "user"}); return err },
+			"clone": func() error { _, err := CloneRepo(t.TempDir(), host, "a/b", "b"); return err },
+		}
+		for name, do := range calls {
+			os.Remove(out)
+			if err := do(); err != nil {
+				t.Fatalf("%s of %s: %v", name, host, err)
+			}
+			got, err := os.ReadFile(out)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if s := strings.TrimSpace(string(got)); s != want {
+				t.Errorf("%s of %s was given %s, want %s", name, host, s, want)
+			}
+		}
+	}
+	if s := NotLoggedInMessage("gitlab.evil.example"); !strings.Contains(s, "[forges]") {
+		t.Errorf("the message does not say why the token was not used: %s", s)
+	}
+	if s := NotLoggedInMessage("gitlab.named.example"); strings.Contains(s, "[forges]") {
+		t.Errorf("the message says to name a host that is named: %s", s)
+	}
+}
