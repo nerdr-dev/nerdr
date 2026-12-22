@@ -116,6 +116,11 @@ glab auth login                                 # gitlab.com
 glab auth login --hostname git.example.com      # a server of your own
 ```
 
+A token in your environment (`GITLAB_TOKEN`, `GITLAB_ACCESS_TOKEN` or
+`OAUTH_TOKEN`) is used for gitlab.com, the server `GITLAB_HOST` names, and
+the hosts in `[forges]`. For any other host nerdr keeps it from `glab`, as
+a repository's remote can name any host.
+
 Everything above works the same, with GitLab's words: a merge request
 is `!12`, and `P` opens one into the project's default branch, or the
 branch a stacked one is on, titled from its commits. Its pipeline's jobs

@@ -28,7 +28,8 @@ func CloneRepo(parent, host, path, name string) (string, error) {
 		return "", err
 	}
 	// Not pinned to a repository parent is inside, as gh's clone is not.
-	if _, err := run(cloneTimeout, parent, true, []string{"GITLAB_HOST=" + host}, "repo", "clone", path, name, "--", "--quiet"); err != nil {
+	env := append(tokenEnv(host), "GITLAB_HOST="+host)
+	if _, err := run(cloneTimeout, parent, true, env, "repo", "clone", path, name, "--", "--quiet"); err != nil {
 		return "", errors.New(errorMessage(host, err))
 	}
 	return filepath.Join(parent, name), nil
@@ -79,7 +80,7 @@ func CreateRepo(dir, host string) (string, error) {
 // gitProtocol is the protocol glab is set to clone with on host: "ssh"
 // or "https".
 func gitProtocol(host string) string {
-	out, err := run(glabTimeout, outside, true, nil, "config", "get", "git_protocol", "--host", host)
+	out, err := run(glabTimeout, outside, true, tokenEnv(host), "config", "get", "git_protocol", "--host", host)
 	if err != nil {
 		return "https"
 	}
