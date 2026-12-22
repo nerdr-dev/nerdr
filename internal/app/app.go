@@ -108,17 +108,12 @@ type Model struct {
 	// typed to the pane walked to, as after walking along the tabs.
 	groupWalk bool
 
-	// searchJobs, usageJobs and sentJobs count the jobs the search,
-	// usage and sent prompts dialogs asked of core, to name the next.
-	searchJobs, usageJobs, sentJobs int
-
 	// cfgMod is the config file's time when last taken in; restartNoted
 	// the settings read only at start that the file has changed, and to
 	// what, told once (see reloadConfig).
 	cfgMod time.Time
-	// cfgJob numbers what the TUI asks core of its config file, and
-	// cfgWhat names each change asked, for a toast should it fail.
-	cfgJob       int
+	// cfgWhat names each change the TUI asked core to make to its config
+	// file, by job, for a toast should it fail.
 	cfgWhat      map[string]string
 	restartNoted map[string]string
 	router       *input.Router
@@ -213,9 +208,8 @@ type Model struct {
 	// pluginJobs are what waits for core's answers to the plugins pane's questions, by
 	// job (see pluginJob); pluginAsking the question whether an agent may
 	// run a plugin, while it is asked. The client's, not one panel's.
-	pluginJobs    map[string]func(m *Model, ev any) tea.Cmd
-	pluginLastJob int
-	pluginAsking  *runQuestion
+	pluginJobs   map[string]func(m *Model, ev any) tea.Cmd
+	pluginAsking *runQuestion
 	// asksAnswered are the questions answered of late: see askAnswered.
 	asksAnswered map[askKey]time.Time
 	// asksAside are those of the active tab closed without an answer, to
@@ -350,7 +344,7 @@ type Model struct {
 	issuePanel      *issueList
 	issuePanelShown bool
 	// prAsking is the PRs a message for an agent is being made for, by
-	// prKey, so a second f does not make another.
+	// machine and prKey, so a second f does not make another.
 	prAsking map[string]prAsk
 	// prPick is the id of what core is asked for a PR picked in F2's
 	// list, while it is: where it is checked out, a fork's fetched; and
@@ -378,9 +372,6 @@ type Model struct {
 	// the last was said in a toast, and by nil the TUI's own process's
 	// (see toastDenied).
 	deniedSaid map[*fleet.Machine]int
-	// callsJobs counts the reads of the calls asked for by the calls
-	// dialog (see readCalls).
-	callsJobs int
 	// inApp is what tabs behind the one shown have to say this tick, and
 	// inAppTabs the tabs saying it; see notify.go. toastTabs are the tabs
 	// the toast shown tells of, toastOf the text it was for them.

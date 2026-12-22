@@ -98,7 +98,7 @@ func (w *wizard) makeRepo(m *Model) tea.Cmd {
 // repoMade takes the repository made or cloned: it is listed, and
 // picked, in the dialog that asked for it.
 func (m *Model) repoMade(msg core.RepoMadeMsg) tea.Cmd {
-	if w, ok := m.dialog.(*wizard); ok && w.newRepo.job == msg.Job {
+	if w, ok := m.dialog.(*wizard); ok && answers(msg.Job, w.newRepo.job) {
 		return w.handleNewRepo(m, msg)
 	}
 	if msg.Path != "" {

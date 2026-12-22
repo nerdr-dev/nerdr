@@ -3,11 +3,13 @@ package term
 import (
 	"errors"
 	"fmt"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
 
 	uv "github.com/charmbracelet/ultraviolet"
+	"github.com/nerdr-dev/nerdr/internal/clean"
 )
 
 // Copy is a client's copy of a program's screen run elsewhere, kept from
@@ -128,7 +130,7 @@ func (c *Copy) Apply(msg *ScreenMsg) error {
 	v := &c.view
 	v.W, v.H, v.Top, v.Scrollback, v.Scroll = msg.W, msg.H, msg.Top, msg.Scrollback, msg.Scroll
 	v.CursorX, v.CursorY, v.Cursor, v.Alt = msg.CursorX, msg.CursorY, msg.Cursor, msg.Alt
-	v.Title, v.Incomplete, v.Mouse, v.MouseSgr = msg.Title, msg.Incomplete, msg.Mouse, msg.MouseSgr
+	v.Title, v.Incomplete, v.Mouse, v.MouseSgr = clean.Line(msg.Title), msg.Incomplete, msg.Mouse, msg.MouseSgr
 	v.Exited, v.ExitErr, v.Busy = msg.Exited, msg.ExitErr, msg.Busy
 	v.ExitAfter = time.Duration(msg.ExitAfter) * time.Millisecond
 	c.started = time.Now().Add(-v.ExitAfter)
@@ -141,6 +143,18 @@ func (c *Copy) Apply(msg *ScreenMsg) error {
 	c.gen++
 	v.Gen = c.gen
 	return err
+}
+
+// sentText is t, the text of a cell w wide another machine sent, without
+// control characters: a terminal's screen has none in its cells, so one
+// there is no program's output, and the escape sequence it may start would
+// reach the terminal the copy is drawn on.
+func sentText(t string, w int) string {
+	s := clean.Line(t)
+	if s == "" && t != "" {
+		return strings.Repeat(" ", w)
+	}
+	return s
 }
 
 // setRow fills row from runs; what they leave out is blank. A row the runs
@@ -171,7 +185,7 @@ func setRow(row []Cell, runs []WireRun, styles []uv.Style) error {
 					err = fmt.Errorf("cell %d wide", w)
 					w = 1
 				}
-				row[x] = Cell{Text: t, Width: w, Style: st}
+				row[x] = Cell{Text: sentText(t, w), Width: w, Style: st}
 				x++
 			}
 			continue
@@ -180,7 +194,7 @@ func setRow(row []Cell, runs []WireRun, styles []uv.Style) error {
 			if x >= len(row) {
 				return errors.New("row too long")
 			}
-			row[x] = Cell{Text: string(ch), Width: 1, Style: st}
+			row[x] = Cell{Text: sentText(string(ch), 1), Width: 1, Style: st}
 			x++
 		}
 	}

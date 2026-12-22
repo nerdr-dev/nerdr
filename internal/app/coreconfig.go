@@ -2,7 +2,6 @@ package app
 
 import (
 	"cmp"
-	"strconv"
 
 	tea "charm.land/bubbletea/v2"
 
@@ -26,8 +25,7 @@ func (m *Model) editCoreConfig(what string, e core.EditConfig) tea.Cmd {
 // editCoreConfigJob is editCoreConfig, with the job that names the edit
 // in the ConfigSavedMsg that tells of it.
 func (m *Model) editCoreConfigJob(what string, e core.EditConfig) (string, tea.Cmd) {
-	m.cfgJob++
-	e.Job = "config-" + strconv.Itoa(m.cfgJob)
+	e.Job = newJob("config")
 	if m.cfgWhat == nil {
 		m.cfgWhat = map[string]string{}
 	}
@@ -43,7 +41,7 @@ func (m *Model) onConfigSaved(ev core.ConfigSavedMsg) tea.Cmd {
 		return nil // another client's
 	}
 	delete(m.cfgWhat, ev.Job)
-	if d, ok := m.dialog.(*setupDialog); ok && d.saving == ev.Job {
+	if d, ok := m.dialog.(*setupDialog); ok && answers(ev.Job, d.saving) {
 		return d.saved(m, ev)
 	}
 	if ev.Err != "" {
@@ -61,11 +59,10 @@ func (m *Model) onConfigSaved(ev core.ConfigSavedMsg) tea.Cmd {
 // else read by core where it runs.
 func (m *Model) readCoreConfig(d *settings) tea.Cmd {
 	if d.mc.Conn == nil {
-		d.coreRaw, d.coreErr = d.raw, ""
+		d.coreJob, d.coreRaw, d.coreErr = "", d.raw, ""
 		return nil
 	}
-	m.cfgJob++
-	d.coreJob = "config-" + strconv.Itoa(m.cfgJob)
+	d.coreJob = newJob("config")
 	m.tellOn(d.mc, core.ReadConfig{Job: d.coreJob})
 	return nil
 }
@@ -73,9 +70,10 @@ func (m *Model) readCoreConfig(d *settings) tea.Cmd {
 // onConfigText takes in core's config file, as the settings dialog asked.
 func (m *Model) onConfigText(ev core.ConfigTextMsg) {
 	d, ok := m.dialog.(*settings)
-	if !ok || d.coreJob != ev.Job {
+	if !ok || !answers(ev.Job, d.coreJob) {
 		return
 	}
+	d.coreJob = ""
 	raw, err := config.RawText(ev.Text)
 	d.coreRaw, d.coreErr = raw, ev.Err
 	if err != nil && ev.Err == "" {

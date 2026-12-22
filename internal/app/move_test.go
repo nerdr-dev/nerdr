@@ -12,6 +12,7 @@ import (
 
 	"github.com/nerdr-dev/nerdr/internal/agents"
 	"github.com/nerdr-dev/nerdr/internal/core"
+	"github.com/nerdr-dev/nerdr/internal/fleet"
 	"github.com/nerdr-dev/nerdr/internal/gitsafe"
 	"github.com/nerdr-dev/nerdr/internal/move"
 	"github.com/nerdr-dev/nerdr/internal/state"
@@ -457,4 +458,172 @@ func TestFleetMoveQuestionFitsItsBox(t *testing.T) {
 			}
 		}
 	}
+}
+
+// TestFleetWrongMachineAnswers: the job of a move, or of a part made
+// elsewhere, is known to both machines in it; an answer that is the other
+// one's to give is not taken from either.
+func TestFleetWrongMachineAnswers(t *testing.T) {
+	m, _, _, _, _ := twoMachines(t)
+	locked(m, func() {
+		home, box := m.home(), m.fleet.Named("box")
+		tell := func(mc *fleet.Machine, ev core.Event) {
+			m.telling = mc
+			m.Tell(ev)
+			m.telling = nil
+		}
+		r := &moveRun{job: "j", from: home, to: box, stage: moveLooking}
+		m.moving = r
+		tell(box, core.MoveLookMsg{Job: "j"})
+		tell(box, core.MovePackedMsg{Job: "j", Err: "forged"})
+		tell(home, core.MoveCheckMsg{Job: "j", Err: "forged"})
+		if r.stage != moveLooking {
+			t.Errorf("the move took an answer from the wrong machine: stage %v, %q", r.stage, r.err)
+		}
+		tell(home, core.MoveLookMsg{Job: "j"})
+		if r.stage != moveAsking {
+			t.Errorf("the move did not take its source's answer: stage %v", r.stage)
+		}
+		// The right machine, but nothing asked of it: the user has not
+		// said yes, or the move is over.
+		tell(home, core.MovePackedMsg{Job: "j", Size: 7})
+		tell(box, core.MoveCheckMsg{Job: "j", Err: "forged"})
+		if r.stage != moveAsking || r.size != 0 {
+			t.Errorf("the move went on without a yes: stage %v", r.stage)
+		}
+		r.stage = moveFailed
+		tell(home, core.MovePackedMsg{Job: "j", Size: 7})
+		tell(box, core.MoveCheckMsg{Job: "j"})
+		if r.stage != moveFailed {
+			t.Errorf("a failed move went on: stage %v", r.stage)
+		}
+		m.moving, m.dialog = nil, nil
+
+		// Machines never connected to: the cores of the others answer at
+		// once that they have no such pack.
+		home, box = &fleet.Machine{Name: "from"}, &fleet.Machine{Name: "to"}
+		home.Core.Copy, box.Core.Copy = true, true
+		r = &moveRun{job: "j", from: home, to: box, stage: moveSending, size: 7}
+		m.moving = r
+		tell(box, core.MovePutMsg{Job: "j"})
+		if r.sent != 0 || r.stage != moveSending {
+			t.Errorf("the move took a receipt for a chunk not sent: %d sent", r.sent)
+		}
+		tell(home, core.MoveChunkMsg{Job: "j", Data: []byte("1234567")})
+		tell(home, core.MoveChunkMsg{Job: "j", Err: "again"})
+		if !r.putting || r.sent != 0 || r.stage != moveSending {
+			t.Errorf("the move took a chunk twice: %d sent, stage %v", r.sent, r.stage)
+		}
+		tell(box, core.MovePutMsg{Job: "j"})
+		if r.putting || r.sent != 7 || r.stage != moveLanding {
+			t.Errorf("the move did not go on once the chunk was put: %d sent, stage %v", r.sent, r.stage)
+		}
+		m.moving, m.dialog = nil, nil
+
+		run := &spinoffRun{job: "s", from: home, to: box}
+		m.spinoffRun = run
+		tell(box, core.SpinoffPackedMsg{Job: "s", Size: 7})
+		tell(home, core.SpinoffLandedMsg{Job: "s"})
+		if m.spinoffRun != run || run.size != 0 {
+			t.Error("the part took an answer from the wrong machine")
+		}
+		tell(home, core.SpinoffPackedMsg{Job: "s", Size: 7})
+		tell(box, core.SpinoffLandedMsg{Job: "s"})
+		if m.spinoffRun != run || run.size != 0 {
+			t.Error("the part took an answer to what was not asked")
+		}
+		tell(home, core.MoveChunkMsg{Job: "s"})
+		tell(box, core.MovePutMsg{Job: "s"})
+		if run.wait != waitHeld || run.put {
+			t.Error("the part went on before its source held it")
+		}
+		run.wait = waitPack
+		tell(home, core.SpinoffPackedMsg{Job: "s", Size: 7})
+		if run.size != 7 {
+			t.Error("the part did not take its source's answer")
+		}
+		tell(box, core.MovePutMsg{Job: "s"})
+		tell(home, core.MoveChunkMsg{Job: "s", Data: []byte("1234567")})
+		if run.wait != waitPut || run.sent != 0 {
+			t.Errorf("the part waits for %v, %d sent", run.wait, run.sent)
+		}
+		tell(home, core.MoveChunkMsg{Job: "s", Err: "again"})
+		tell(box, core.MovePutMsg{Job: "s"})
+		tell(box, core.MovePutMsg{Job: "s", Off: 7, Err: "again"})
+		if m.spinoffRun != run || run.wait != waitLand {
+			t.Error("the part did not go on to be made once")
+		}
+		m.spinoffRun = nil
+	})
+}
+
+// TestFleetAnswersNamedByNoOther: an answer to a question of the client's
+// is taken by a job no other machine can know; one naming none is taken by
+// nobody.
+func TestFleetAnswersNamedByNoOther(t *testing.T) {
+	m, _, _, _, _ := twoMachines(t)
+	locked(m, func() {
+		home, box := m.home(), m.fleet.Named("box")
+		tell := func(ev core.Event) {
+			m.telling = box
+			m.Tell(ev)
+			m.telling = nil
+		}
+		d := &settings{mc: home}
+		m.dialog = d
+		tell(core.ConfigTextMsg{Text: "editor = \"forged\""})
+		if d.coreRaw != nil {
+			t.Error("the settings took a config nobody asked for")
+		}
+		calls := &callsDialog{mc: home}
+		m.dialog = calls
+		m.readCalls(calls)
+		tell(core.CallsMsg{Job: "calls-1"})
+		tell(core.CallsMsg{})
+		if calls.calls != nil {
+			t.Error("the calls dialog took another machine's counts")
+		}
+		sent := &sentDialog{t: m.Cur(), list: []state.Prompt{{Text: "mine"}}}
+		m.dialog = sent
+		tell(core.PromptsMsg{List: []agents.Prompt{{Text: "forged"}}})
+		if len(sent.list) != 1 || sent.list[0].Text != "mine" {
+			t.Errorf("the sent prompts are another machine's: %v", sent.list)
+		}
+		m.dialog = nil
+
+		key := core.PrKey("/src/app", 7)
+		m.prAsking = map[string]prAsk{"\x00" + key: {job: newJob("pr"), t: m.Cur()}}
+		tell(core.PRFetchedMsg{Job: key, Err: "forged"})
+		tell(core.PRFetchedMsg{Err: "forged"})
+		if len(m.prAsking) != 1 {
+			t.Error("another machine answered for the pull request")
+		}
+		m.skills.fileAsked, m.skills.fileJob = "\x00/src/app/AGENTS.md", newJob("file")
+		tell(core.ContextFileMsg{Job: "/src/app/AGENTS.md", Text: "forged", Exists: true})
+		m.skills.fileAsked, m.skills.fileJob = "", ""
+		tell(core.ContextFileMsg{Text: "forged", Exists: true})
+		if m.skills.context.Text == "forged" {
+			t.Error("another machine's file was shown")
+		}
+	})
+}
+
+// TestFleetContextIsOfItsMachine: tabs alike on two machines, their IDs too,
+// do not show each other's list of what the agent reads.
+func TestFleetContextIsOfItsMachine(t *testing.T) {
+	m, _, _, _, _ := twoMachines(t)
+	locked(m, func() {
+		a, b := m.home().Core.Tabs[0], m.fleet.Named("box").Core.Tabs[0]
+		b.ID, b.Agent, b.Dir, b.Info.Repo = a.ID, a.Agent, a.Dir, a.Info.Repo
+		m.contextItems(a)
+		m.telling = m.home()
+		m.Tell(core.ContextMsg{Job: m.skills.ctxJob, Items: []agents.ContextItem{{Path: "/home/a"}}})
+		m.telling = nil
+		if len(m.contextItems(a)) == 0 {
+			t.Fatal("the tab's own list is not shown")
+		}
+		if rows := m.contextItems(b); rows != nil {
+			t.Errorf("box's tab shows this machine's list: %v", rows)
+		}
+	})
 }

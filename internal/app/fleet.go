@@ -2,6 +2,7 @@ package app
 
 import (
 	tea "charm.land/bubbletea/v2"
+	"crypto/rand"
 
 	"github.com/nerdr-dev/nerdr/internal/config"
 	"github.com/nerdr-dev/nerdr/internal/core"
@@ -37,6 +38,15 @@ func (m *Model) tellingOn() *fleet.Machine {
 	}
 	return m.fleet.Home()
 }
+
+// newJob names a request of core's, of kind, whose answer comes later. It
+// is random: every machine's core answers the same way, by the job, and
+// only the one asked is told its name, so another cannot answer for it.
+func newJob(kind string) string { return kind + "-" + rand.Text() }
+
+// answers is whether an answer of job got is to the request asked. None
+// asked is "", which an answer naming no job is not one to.
+func answers(got, asked string) bool { return got != "" && got == asked }
 
 // tabOn is the machine of the active tab: what the panels show is of it,
 // the pull requests and issues, the skills and plugins. Home with no tab.

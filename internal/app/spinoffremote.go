@@ -38,9 +38,23 @@ type spinoffRun struct {
 	reuse, held bool
 	packed, put bool
 	size, sent  int64
+	// wait is the answer the run waits for: any other is not taken.
+	wait spinoffWait
 	// froms are the tab's repositories the commits are bundled from.
 	froms []string
 }
+
+// spinoffWait is what a spinoffRun waits for: each step is asked for once
+// the one before is answered, and both cores know the job all along.
+type spinoffWait int
+
+const (
+	waitHeld  spinoffWait = iota // the source, to hold the part
+	waitPack                     // the source, to pack the commits
+	waitChunk                    // the source, for a chunk of the pack
+	waitPut                      // the target, to have put it down
+	waitLand                     // the target, to make the tab
+)
 
 // spinoffMachines are the machines a part can be made on: every one of
 // the fleet's that can be reached.
@@ -113,7 +127,7 @@ func (m *Model) spinoffFindAgain() tea.Cmd {
 // repositories.
 func (m *Model) spinoffFound(ev core.SpinoffFoundMsg) tea.Cmd {
 	d, ok := m.dialog.(*spinoffDialog)
-	if !ok || d.find == "" || ev.Job != d.find || !d.remote(m) || d.waiting {
+	if !ok || !answers(ev.Job, d.find) || !d.remote(m) || d.waiting {
 		return nil // one waiting keeps what the user ticked
 	}
 	d.found = &ev
@@ -203,7 +217,7 @@ func (m *Model) spinoffHeld() tea.Cmd {
 	r := m.spinoffRun
 	r.held = true
 	if r.reuse {
-		r.busy, r.packed = "bundling the commits…", true
+		r.busy, r.packed, r.wait = "bundling the commits…", true, waitPack
 		return m.doOn(r.from, core.SpinoffPack{Job: r.job, T: r.ref, Repos: r.froms, Commits: r.land.Part.Commits})
 	}
 	return m.spinoffLand()
@@ -212,6 +226,7 @@ func (m *Model) spinoffHeld() tea.Cmd {
 // spinoffLand has the target make the tab of the part being made there.
 func (m *Model) spinoffLand() tea.Cmd {
 	r := m.spinoffRun
+	r.wait = waitLand
 	r.busy = "making " + r.land.Name + " on " + machineLabel(r.to) + "…"
 	return m.doOn(r.to, r.land)
 }
@@ -220,12 +235,12 @@ func (m *Model) spinoffLand() tea.Cmd {
 // machine.
 func (m *Model) onSpinoffRun(ev core.Event) (cmd tea.Cmd) {
 	r := m.spinoffRun
-	if r == nil {
+	if r == nil || !m.moveTold(ev, r.from, r.to) {
 		return nil
 	}
 	switch ev := ev.(type) {
 	case core.SpinoffHeldMsg:
-		if ev.Job != r.job || r.held {
+		if ev.Job != r.job || r.wait != waitHeld {
 			return nil
 		}
 		if ev.Err != "" {
@@ -233,17 +248,18 @@ func (m *Model) onSpinoffRun(ev core.Event) (cmd tea.Cmd) {
 		}
 		return m.spinoffHeld()
 	case core.SpinoffPackedMsg:
-		if ev.Job != r.job {
+		if ev.Job != r.job || r.wait != waitPack {
 			return nil
 		}
 		if ev.Err != "" {
 			return m.spinoffRunFail(ev.Err)
 		}
+		r.wait = waitChunk
 		r.size, r.land.Size, r.land.Sum = ev.Size, ev.Size, ev.Sum
 		r.busy = "carrying the commits over to " + machineLabel(r.to) + "…"
 		return m.doOn(r.from, core.MoveChunk{Job: r.job, Off: 0})
 	case core.MoveChunkMsg:
-		if ev.Job != r.job || ev.Off != r.sent {
+		if ev.Job != r.job || r.wait != waitChunk || ev.Off != r.sent {
 			return nil
 		}
 		if ev.Err != "" {
@@ -252,10 +268,10 @@ func (m *Model) onSpinoffRun(ev core.Event) (cmd tea.Cmd) {
 		if len(ev.Data) == 0 && r.sent < r.size {
 			return m.spinoffRunFail("the pack ended early")
 		}
-		r.put = true
+		r.put, r.wait = true, waitPut
 		return m.doOn(r.to, core.MovePut{Job: r.job, Off: ev.Off, Data: ev.Data})
 	case core.MovePutMsg:
-		if ev.Job != r.job || ev.Off != r.sent {
+		if ev.Job != r.job || r.wait != waitPut || ev.Off != r.sent {
 			return nil
 		}
 		if ev.Err != "" {
@@ -263,11 +279,12 @@ func (m *Model) onSpinoffRun(ev core.Event) (cmd tea.Cmd) {
 		}
 		r.sent = min(r.size, ev.Off+move.Chunk)
 		if r.sent < r.size {
+			r.wait = waitChunk
 			return m.doOn(r.from, core.MoveChunk{Job: r.job, Off: r.sent})
 		}
 		return m.spinoffLand()
 	case core.SpinoffLandedMsg:
-		if ev.Job != r.job {
+		if ev.Job != r.job || r.wait != waitLand {
 			return nil
 		}
 		if ev.Err != "" {

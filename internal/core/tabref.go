@@ -83,6 +83,17 @@ func renameRefs(v reflect.Value, from, to string) {
 	rename(v, from, to, map[uintptr]bool{})
 }
 
+// anyCore is rename's from for every core.
+const anyCore = "\x00any"
+
+// adoptRefs has every TabRef and PaneRef within v, as a core in another
+// process sent it, name core to, the client's name for it. The core knows
+// only its own tabs and names them with "": one that names another core is
+// not let speak of that one's tabs.
+func adoptRefs(v reflect.Value, to string) {
+	rename(v, anyCore, to, map[uintptr]bool{})
+}
+
 func rename(v reflect.Value, from, to string, seen map[uintptr]bool) {
 	if !holdsRefs(v.Type()) {
 		return
@@ -105,12 +116,12 @@ func rename(v reflect.Value, from, to string, seen map[uintptr]bool) {
 	case reflect.Struct:
 		switch v.Type() {
 		case tabRefType:
-			if r := v.Addr().Interface().(*TabRef); r.Core == from && r.Tab != "" {
+			if r := v.Addr().Interface().(*TabRef); (r.Core == from || from == anyCore) && r.Tab != "" {
 				r.Core = to
 			}
 			return
 		case paneRefType:
-			if r := v.Addr().Interface().(*PaneRef); r.Core == from && r.Pane != "" {
+			if r := v.Addr().Interface().(*PaneRef); (r.Core == from || from == anyCore) && r.Pane != "" {
 				r.Core = to
 			}
 			return

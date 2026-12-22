@@ -79,7 +79,7 @@ func (w *wizard) setPRs(m *Model, got core.RepoPRs, asked map[string]bool) {
 // onWizardPRs takes a repository's pull requests, in core's PRAll, for
 // the dialog that asked.
 func (m *Model) onWizardPRs(msg core.RepoPRsMsg) {
-	if w, ok := m.dialog.(*wizard); ok && w.id == msg.Job && w.pulls.repo == msg.Repo {
+	if w, ok := m.dialog.(*wizard); ok && answers(msg.Job, w.id) && w.pulls.repo == msg.Repo {
 		w.setPRs(m, m.dialogOn().Core.PRAll.Repos[msg.Repo], m.dialogOn().Core.PRAll.Asked)
 		if msg.AskedErr != "" && w.pulls.err == "" {
 			w.pulls.err = msg.AskedErr

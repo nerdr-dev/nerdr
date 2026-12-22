@@ -69,9 +69,11 @@ type moveRun struct {
 	// started is set once the source was asked to stop the agent, put
 	// once the target has had a chunk: what has to be undone.
 	started, put bool
-	id           string
-	landed       core.TabRef
-	err          string
+	// putting is set while the target has a chunk it has not answered for.
+	putting bool
+	id      string
+	landed  core.TabRef
+	err     string
 }
 
 // openMove offers the machines the tab in front can be moved to.
@@ -190,15 +192,27 @@ func (m *Model) moveStops(t *core.Tab) []string {
 	return out
 }
 
+// moveTold is whether the machine telling is the one of a move's, or of a
+// part made elsewhere, that ev is to come from: both are told the job's
+// name, so the name alone does not say who answers. The source tells what
+// goes, the target what it has and got.
+func (m *Model) moveTold(ev core.Event, from, to *fleet.Machine) bool {
+	switch ev.(type) {
+	case core.MoveCheckMsg, core.MovePutMsg, core.MoveLandedMsg, core.SpinoffLandedMsg:
+		return m.tellingOn() == to
+	}
+	return m.tellingOn() == from
+}
+
 // onMove takes what a core told of the move going on.
 func (m *Model) onMove(ev core.Event) tea.Cmd {
 	r := m.moving
-	if r == nil {
+	if r == nil || !m.moveTold(ev, r.from, r.to) {
 		return nil
 	}
 	switch ev := ev.(type) {
 	case core.MoveCheckMsg:
-		if ev.Job != r.job {
+		if ev.Job != r.job || r.stage != moveChecking && r.stage != moveCloning {
 			return nil
 		}
 		if why := checkErr(ev, r.repos); why != "" {
@@ -220,7 +234,9 @@ func (m *Model) onMove(ev core.Event) tea.Cmd {
 		}
 		r.look, r.stage = ev, moveAsking
 	case core.MovePackedMsg:
-		if ev.Job != r.job {
+		// The source knows the job from before the user is asked: a pack
+		// not asked for must not have the move go on without a yes.
+		if ev.Job != r.job || r.stage != movePacking {
 			return nil
 		}
 		if ev.Err != "" {
@@ -229,7 +245,7 @@ func (m *Model) onMove(ev core.Event) tea.Cmd {
 		r.size, r.sum, r.heads, r.stage = ev.Size, ev.Sum, ev.Heads, moveSending
 		return m.doOn(r.from, core.MoveChunk{Job: r.job, Off: 0})
 	case core.MoveChunkMsg:
-		if ev.Job != r.job || r.stage != moveSending || ev.Off != r.sent {
+		if ev.Job != r.job || r.stage != moveSending || r.putting || ev.Off != r.sent {
 			return nil
 		}
 		if ev.Err != "" {
@@ -238,16 +254,16 @@ func (m *Model) onMove(ev core.Event) tea.Cmd {
 		if len(ev.Data) == 0 && r.sent < r.size {
 			return m.moveFail("the pack ended early")
 		}
-		r.put = true
+		r.put, r.putting = true, true
 		return m.doOn(r.to, core.MovePut{Job: r.job, Off: ev.Off, Data: ev.Data})
 	case core.MovePutMsg:
-		if ev.Job != r.job || r.stage != moveSending || ev.Off != r.sent {
+		if ev.Job != r.job || r.stage != moveSending || !r.putting || ev.Off != r.sent {
 			return nil
 		}
 		if ev.Err != "" {
 			return m.moveFail(ev.Err)
 		}
-		r.sent = min(r.size, ev.Off+move.Chunk)
+		r.sent, r.putting = min(r.size, ev.Off+move.Chunk), false
 		if r.sent < r.size {
 			return m.doOn(r.from, core.MoveChunk{Job: r.job, Off: r.sent})
 		}

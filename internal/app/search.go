@@ -61,8 +61,7 @@ func (d *searchDialog) reopen(m *Model) tea.Cmd {
 
 // nextJob names the next read or search of d's.
 func (d *searchDialog) nextJob(m *Model) string {
-	m.searchJobs++
-	d.job = "search-" + strconv.Itoa(m.searchJobs)
+	d.job = newJob("search")
 	return d.job
 }
 
@@ -75,13 +74,13 @@ func (m *Model) onSearchAnswer(ev core.Event) tea.Cmd {
 	}
 	switch ev := ev.(type) {
 	case core.ConversationsReadMsg:
-		if ev.Job != d.job {
+		if !answers(ev.Job, d.job) {
 			return nil
 		}
 		d.reading, d.n = false, ev.N
 		return d.find(m)
 	case core.SearchHitsMsg:
-		if ev.Job != d.job {
+		if !answers(ev.Job, d.job) {
 			return nil
 		}
 		d.hits, d.gone = ev.Hits, ev.Gone

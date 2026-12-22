@@ -1,10 +1,10 @@
 package reviewsource
 
 import (
+	"crypto/rand"
 	"errors"
 	"fmt"
 	"io/fs"
-	"strconv"
 	"sync"
 	"time"
 
@@ -168,7 +168,6 @@ type Asker struct {
 	prefix string // of its jobs' names, which are the Asker's own
 
 	mu   sync.Mutex
-	next int
 	jobs map[string]chan Answer
 }
 
@@ -212,8 +211,9 @@ func (k *Asker) FailAll(why string) {
 func (k *Asker) ask(q Query) Answer {
 	ch := make(chan Answer, 1)
 	k.mu.Lock()
-	k.next++
-	job := k.prefix + "-" + strconv.Itoa(k.next)
+	// Random, not counted: only the machine asked is told the name, and
+	// another one could answer a job whose name it could work out.
+	job := k.prefix + "-" + rand.Text()
 	k.jobs[job] = ch
 	k.mu.Unlock()
 	drop := func() {

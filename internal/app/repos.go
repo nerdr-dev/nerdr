@@ -186,7 +186,7 @@ func (d *repoDialog) check(m *Model) tea.Cmd {
 // onRepoChecked takes what git said, and asks whether to go ahead.
 func (m *Model) onRepoChecked(msg core.RepoCheckedMsg) {
 	d, ok := m.dialog.(*repoDialog)
-	if !ok || d.job != msg.Job {
+	if !ok || !answers(msg.Job, d.job) {
 		return
 	}
 	d.busy, d.job = "", ""

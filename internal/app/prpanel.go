@@ -361,6 +361,7 @@ func (m *Model) openPRInPanel(e core.PREntry) tea.Cmd {
 // prAsk is a message for the agent of the tab on a PR's branch, being
 // made: core fetches the PR afresh, and reads the build log.
 type prAsk struct {
+	job  string // of the FetchPR asked of core
 	t    *core.Tab
 	what string // what the message asks, for the bar
 	fix  bool
@@ -391,7 +392,8 @@ func (m *Model) askAboutPR(fix bool) tea.Cmd {
 		m.toast("no tab works on " + e.Branch() + ": enter opens one")
 		return nil
 	}
-	key := core.PrKey(e.Repo.Path, e.PR.Number)
+	// Two machines can have the same repository at the same path.
+	key := m.tabOn().Name + "\x00" + core.PrKey(e.Repo.Path, e.PR.Number)
 	if _, ok := m.prAsking[key]; ok {
 		return nil
 	}
@@ -409,17 +411,24 @@ func (m *Model) askAboutPR(fix bool) tea.Cmd {
 		what = "fix " + e.PR.Ref() + "'s build"
 		m.toast("reading the build log of " + e.PR.Ref() + "…")
 	}
-	m.prAsking[key] = prAsk{t: t, what: what, fix: fix}
-	return m.do(core.FetchPR{Job: key, Dir: dir, Number: e.PR.Number, Logs: fix, Limit: review.LogLimit})
+	job := newJob("pr")
+	m.prAsking[key] = prAsk{job: job, t: t, what: what, fix: fix}
+	return m.do(core.FetchPR{Job: job, Dir: dir, Number: e.PR.Number, Logs: fix, Limit: review.LogLimit})
 }
 
-// onPRFetched makes the message of the PR asked for by its key.
+// onPRFetched makes the message of the PR asked for by its job.
 func (m *Model) onPRFetched(msg core.PRFetchedMsg) {
-	a, ok := m.prAsking[msg.Job]
+	var a prAsk
+	key, ok := "", false
+	for k, ask := range m.prAsking {
+		if answers(msg.Job, ask.job) {
+			key, a, ok = k, ask, true
+		}
+	}
 	if !ok {
 		return
 	}
-	out := prAskMsg{t: a.t, key: msg.Job, what: a.what}
+	out := prAskMsg{t: a.t, key: key, what: a.what}
 	switch {
 	case msg.Err != "":
 		out.err = errors.New(msg.Err)
