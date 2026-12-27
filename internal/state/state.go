@@ -116,8 +116,13 @@ type Tab struct {
 	ReviewDone *ReviewDone `json:"review_done,omitempty"`
 	// AskedRounds is how many rounds of reviews the agent asked for have
 	// gone by in a row, each ending in findings, with no other prompt
-	// taken since; see core's startReview, onReady and NotePrompt.
+	// taken since, or the rounds of another review that went to its last;
+	// see core's startReview, onReady, AfterTurn and NotePrompt.
 	AskedRounds int `json:"asked_rounds,omitempty"`
+	// RemarksLeft is set once a review has approved with remarks, until
+	// another prompt is taken: what the agent changes for them is not
+	// reviewed by itself.
+	RemarksLeft bool `json:"remarks_left,omitempty"`
 	// Keys are the NERDR_TAB values the tab's programs have run with, its
 	// agents', reviewers' and terminals', each by its tabprocs.Mark: what
 	// tells the programs they left running, after a restart too. The value

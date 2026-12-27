@@ -10,6 +10,7 @@ import (
 	"github.com/nerdr-dev/nerdr/internal/config"
 	"github.com/nerdr-dev/nerdr/internal/core"
 	"github.com/nerdr-dev/nerdr/internal/hooks"
+	"github.com/nerdr-dev/nerdr/internal/state"
 )
 
 // TestReviewWaitsForReady: with when = "ready" a turn that changed the
@@ -131,6 +132,102 @@ func TestReadyAsReviewed(t *testing.T) {
 	}
 }
 
+// TestLastRoundsFindings: the last round's findings go where send_findings
+// says, from a reviewer in a sandbox to the user; and what the agent fixes
+// then starts no other review by itself, turn after turn, until it is given
+// something else to do.
+func TestLastRoundsFindings(t *testing.T) {
+	for _, x := range []struct {
+		name, send string
+		sandboxed  bool
+		auto       bool
+	}{
+		{"auto", config.FindingsAuto, false, true},
+		{"ask", config.FindingsAsk, false, false},
+		{"from a sandbox", config.FindingsAuto, true, false},
+	} {
+		t.Run(x.name, func(t *testing.T) {
+			m := testModel(t)
+			c := &m.home().Core
+			c.Cfg.Review = config.Review{Auto: true, When: config.WhenTurn, Agent: "codex", Rounds: 2, SendFindings: x.send}
+			tb := runningTab(t, m)
+			tb.Messages = []state.Message{{Text: "queued task"}}
+			r := &core.Tab{AgentState: core.Agent{Tab: state.Tab{ID: "r", Agent: "codex"}, InSandbox: x.sandboxed}, ReviewOf: tb}
+			tb.Review = &core.ReviewRun{Seats: []*core.Seat{{R: r}}, Round: 2, Rounds: 2, Tree: "t1"}
+			c.OnReview(hooks.Report{Pane: r.HookKey(), Review: &codereview.Result{Verdict: codereview.Changes, Summary: "a bug",
+				Findings: []codereview.Finding{{File: "a.go", Severity: codereview.High, Text: "fix it"}}}})
+			if tb.Review != nil || len(tb.Messages) != 2 {
+				t.Fatalf("review %v, messages %+v", tb.Review != nil, tb.Messages)
+			}
+			at := 1
+			if x.auto {
+				at = 0 // ahead of what waited for the review
+			}
+			fix := tb.Messages[at]
+			if !codereview.IsFixPrompt(fix.Text) || fix.Auto != x.auto || (tb.ReviewDone == nil) != x.auto {
+				t.Fatalf("findings %+v, asked about %v", fix, tb.ReviewDone != nil)
+			}
+
+			// Sent, and fixed in one turn after another.
+			tb.Messages = nil
+			c.SetLast(tb, fix.Text)
+			for range 3 {
+				if c.AfterTurn(tb) != nil || tb.ReviewLook {
+					t.Fatal("the fixes for the last round started another review")
+				}
+			}
+			reply := make(chan hooks.Answer, 1)
+			c.OnReady(hooks.Report{Method: hooks.RequestReview, Pane: tb.HookKey(), Reply: reply})
+			if a := <-reply; !strings.Contains(a.Err, "Do not ask again") {
+				t.Fatalf("the agent asked for another round: %+v", a)
+			}
+			c.SetLast(tb, "now something else")
+			if c.AfterTurn(tb) == nil {
+				t.Fatal("other work should be reviewed again")
+			}
+		})
+	}
+}
+
+// TestRemarksStartNoReview: what the agent changes for the remarks of an
+// approval is not reviewed by itself, for new remarks without end; asked
+// for by the agent, such reviews count as rounds.
+func TestRemarksStartNoReview(t *testing.T) {
+	m := testModel(t)
+	c := &m.home().Core
+	c.Cfg.Review = config.Review{Auto: true, When: config.WhenTurn, Agent: "codex", Rounds: 2, SendFindings: config.FindingsAuto}
+	tb := runningTab(t, m)
+	approve := func(round int, asked bool) {
+		t.Helper()
+		r := &core.Tab{AgentState: core.Agent{Tab: state.Tab{ID: "r", Agent: "codex"}}, ReviewOf: tb}
+		tb.Review = &core.ReviewRun{Seats: []*core.Seat{{R: r}}, Round: round, Rounds: 2, Asked: asked, Tree: "t1"}
+		c.OnReview(hooks.Report{Pane: r.HookKey(), Review: &codereview.Result{Verdict: codereview.Approve, Summary: "fine",
+			Findings: []codereview.Finding{{File: "a.go", Severity: codereview.Low, Text: "a remark"}}}})
+		if tb.Review != nil || len(tb.Messages) != 1 || !tb.Messages[0].Auto {
+			t.Fatalf("the remarks should go to the agent: %+v", tb.Messages)
+		}
+		fix := tb.Messages[0].Text
+		tb.Messages = nil
+		c.SetLast(tb, fix)
+		if c.AfterTurn(tb) != nil || tb.ReviewLook {
+			t.Fatal("the changes for the remarks started another review")
+		}
+	}
+	approve(1, false)
+	c.SetLast(tb, "now something else")
+	if c.AfterTurn(tb) == nil {
+		t.Fatal("other work should be reviewed")
+	}
+	tb.ReviewLook = false
+	approve(1, true)
+	approve(2, true)
+	reply := make(chan hooks.Answer, 1)
+	c.OnReady(hooks.Report{Method: hooks.RequestReview, Pane: tb.HookKey(), Reply: reply})
+	if a := <-reply; !strings.Contains(a.Err, "Do not ask again") {
+		t.Fatalf("asked for past the rounds: %+v", a)
+	}
+}
+
 // TestReadyWithDevServer: an agent whose turn is over with a command left
 // running, such as a dev server that never ends (StBackground), has the
 // review it asked for at once; one that starts by itself still waits.
@@ -249,8 +346,8 @@ func TestClaudeIsToldToSayReady(t *testing.T) {
 
 // TestAskedReviewsCountAsRounds: the reviews an agent asks for in a row,
 // each ending in findings, count as the rounds of one review: the last
-// round's findings wait for the user, and the agent asking again is told
-// to stop, until the user types to it.
+// round's findings go to the agent as the others do, and the agent asking
+// again is told to stop, until the user types to it.
 func TestAskedReviewsCountAsRounds(t *testing.T) {
 	m := testModel(t)
 	// cat stands in for codex, which CI does not have.
@@ -305,9 +402,9 @@ func TestAskedReviewsCountAsRounds(t *testing.T) {
 
 	finish(start(2, "t2"), "t2")
 	msg = tb.Messages[0]
-	if msg.Auto || tb.ReviewDone == nil || !strings.Contains(msg.Text, "round 2 of 2") ||
+	if !msg.Auto || tb.ReviewDone != nil || !strings.Contains(msg.Text, "round 2 of 2") ||
 		strings.Contains(msg.Text, "request-review") || !strings.Contains(msg.Text, "last round") {
-		t.Fatalf("the last round's findings should wait for the user: auto %v, done %v\n%s", msg.Auto, tb.ReviewDone != nil, msg.Text)
+		t.Fatalf("the last round's findings should go to the agent, with no way to ask again: auto %v, done %v\n%s", msg.Auto, tb.ReviewDone != nil, msg.Text)
 	}
 	tb.Messages, tb.ReviewDone = nil, nil
 

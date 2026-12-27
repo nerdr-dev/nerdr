@@ -196,7 +196,10 @@ func (m *Core) AfterTurn(t *Tab) Cmd {
 		return nil // more is coming: the review waits for the end of it
 	}
 	// A tester's tests are reviewed when asked for, not by themselves.
-	if t.ReviewAsk == nil && (t.Tester || !m.Cfg.Review.Auto || m.WaitsForReady(t)) {
+	// Nor are the fixes for a review's last round, or for the remarks of
+	// one that approved: reviewed anew from round
+	// one, and fixed again, it would never end.
+	if t.ReviewAsk == nil && (t.Tester || !m.Cfg.Review.Auto || m.WaitsForReady(t) || m.roundsSpent(t) || t.RemarksLeft) {
 		return nil
 	}
 	t.ReviewLook = true
@@ -262,7 +265,8 @@ func (m *Core) onReady(rep hooks.Report, listed bool) Cmd {
 		reply(hooks.Answer{Text: "A review of your work goes on: it looks again once your turn ends."})
 		return nil
 	}
-	if n := t.AskedRoundsNow(); n >= m.AskedRoundsLimit() {
+	if m.roundsSpent(t) {
+		n := t.AskedRoundsNow()
 		// Reviewed as many rounds in a row as one review goes: the user
 		// decides whether it is looked at again.
 		m.Toast(t.Name + ": not reviewed again by itself after " + Plural(n, "round") + " in a row · +review starts another")
@@ -490,6 +494,10 @@ func (m *Core) EndRound(t *Tab) Cmd {
 		if len(changes) > 0 {
 			remarks = state.Message{Text: fixPrompt(),
 				Auto: auto, Sandboxed: sandboxed, By: state.ByReview}
+			// Changed for the remarks, the work is not reviewed anew, for
+			// new remarks each time; asked for, it counts as a round.
+			t.countAsked(run)
+			t.RemarksLeft = !run.Other
 			t.Messages = append([]state.Message{remarks}, t.Messages...)
 		} else if run.Asked {
 			// The agent that asked waits to hear: told the approval, in
@@ -517,17 +525,23 @@ func (m *Core) EndRound(t *Tab) Cmd {
 			t.ReviewDone = &state.ReviewDone{Brief: brief, Msg: fix, Says: says}
 		}
 	case run.Round >= run.Rounds:
-		// The user decides what is left: the findings wait in F3. Where
-		// they are is not in the brief, which outlives them there. So too
-		// for an agent that asked for round after round of reviews.
-		if run.Asked {
-			t.countAsked(run)
+		// The findings go where those of the rounds before went. The
+		// rounds are counted whoever started the review, so that what
+		// the agent fixes now is not reviewed again by itself: that is
+		// for the user to decide (see roundsSpent). Where the findings
+		// are is not in the brief, which outlives them there.
+		t.countAsked(run)
+		fix := state.Message{Text: fixPrompt(), Auto: auto, Sandboxed: sandboxed, By: state.ByReview}
+		if auto {
+			t.Messages = append([]state.Message{fix}, t.Messages...)
+		} else {
+			t.Messages = append(t.Messages, fix)
 		}
-		fix := state.Message{Text: fixPrompt(), Sandboxed: sandboxed, By: state.ByReview}
-		t.Messages = append(t.Messages, fix)
 		brief += " after " + Plural(run.Round, "round")
 		m.EndReview(t, brief, true)
-		t.ReviewDone = &state.ReviewDone{Brief: brief, Msg: fix, Says: says}
+		if !auto {
+			t.ReviewDone = &state.ReviewDone{Brief: brief, Msg: fix, Says: says}
+		}
 	default:
 		// The ones that approved have had their say.
 		for _, s := range run.Seats {
@@ -1065,8 +1079,13 @@ func (m *Core) AskedRoundsLimit() int { return max(m.Cfg.Review.Rounds, 1) }
 
 // AskedRoundsNow is how many rounds of reviews agent t asked for have
 // gone by in a row, each ending in findings, with no other prompt taken
-// since.
+// since; or those of a review it did not ask for that went to its last
+// round.
 func (t *Tab) AskedRoundsNow() int { return t.AskedRounds }
+
+// roundsSpent reports whether t's work has been reviewed as many rounds in
+// a row as nerdr has it reviewed before the user decides.
+func (m *Core) roundsSpent(t *Tab) bool { return t.AskedRoundsNow() >= m.AskedRoundsLimit() }
 
 // NotePrompt notes prompt msg as taken by agent t. One that is more
 // work, from the user or another agent, counts the reviews t asks for
@@ -1080,16 +1099,16 @@ func (t *Tab) NotePrompt(msg string) {
 	if _, _, _, note := tester.NoteOf(msg); note {
 		return
 	}
-	t.AskedRounds = 0
+	t.AskedRounds, t.RemarksLeft = 0, false
 	if t.Review != nil {
 		t.Review.Other = true
 	}
 }
 
-// countAsked counts the round of run, a review t's agent asked for, as
-// the last of those in a row; or none, when the agent took another
-// prompt since it started: its findings are for work it has since been
-// given more of.
+// countAsked counts the round of run, a review t's agent asked for or one
+// that is over, as the last of those in a row; or none, when the agent
+// took another prompt since it started: its findings are for work it has
+// since been given more of.
 func (t *Tab) countAsked(run *ReviewRun) {
 	t.AskedRounds = 0
 	if !run.Other {
@@ -1114,6 +1133,7 @@ func (m *Core) startReview(t *Tab, by []Reviewer, base, tree, focus string, aske
 	} else {
 		t.AskedRounds = 0 // the user's own review starts afresh
 	}
+	t.RemarksLeft = false
 	t.Review = &ReviewRun{Round: round, Rounds: max(rounds, round), Base: base, Tree: tree, Focus: focus, Asked: asked,
 		Id: time.Now().Format(time.RFC3339Nano)}
 	var cmd Cmd

@@ -46,10 +46,10 @@ no changes to review, you and the agent are told so and no review starts.
 
 After fixing the findings, the agent can ask for another look. The
 reviews it asks for in a row count as the rounds of one review, up to the
-`rounds` limit: the last round's findings wait for you in F3, and the
-agent is told to stop asking and say what is left. Any other prompt the
-agent takes, yours or one from F3, or a review you start yourself, counts
-afresh.
+`rounds` limit: the last round's findings go to the agent like the others,
+and the agent is told to stop asking and say what is left. Any other prompt
+the agent takes, yours or one from F3, or a review you start yourself,
+counts afresh.
 
 ### Automatic reviews
 
@@ -81,7 +81,11 @@ asking.
 
 After the agent has addressed them, the reviewer checks again, in its own
 conversation. This goes on until it approves, or the `rounds` limit is
-reached (2 by default); remaining findings then wait for you in F3.
+reached (2 by default). The last round's findings are handled like the
+others: nerdr asks you, or sends them with `send_findings = "auto"`. What
+the agent changes after that, or for the remarks of an approval, is not reviewed again by itself: start another
+review if you want one. Findings from a reviewer in a sandbox always wait
+for you when the agent is outside one.
 
 ![The findings sent to Claude, beside Codex's summary of its review](../../../assets/review-sent.png)
 
