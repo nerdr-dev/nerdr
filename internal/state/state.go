@@ -123,6 +123,10 @@ type Tab struct {
 	// another prompt is taken: what the agent changes for them is not
 	// reviewed by itself.
 	RemarksLeft bool `json:"remarks_left,omitempty"`
+	// Draft is the id in the holder of the agent's program while a text
+	// nerdr put in to it without enter may still be in its input box; see
+	// core's draft.
+	Draft string `json:"draft,omitempty"`
 	// Keys are the NERDR_TAB values the tab's programs have run with, its
 	// agents', reviewers' and terminals', each by its tabprocs.Mark: what
 	// tells the programs they left running, after a restart too. The value

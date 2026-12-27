@@ -128,7 +128,9 @@ type Agent struct {
 	// agent is seen working on it (or SentAt is long past), so the next
 	// one is not sent into the same idle moment.
 	AwaitWork bool
-	SentAt    time.Time
+	// SentGen is the generation of the program it was typed in to.
+	SentGen uint64
+	SentAt  time.Time
 	// EnterAt is when enter was pressed after it; QueuePaused is set when
 	// the agent did not take the message up, until the user has looked.
 	EnterAt     time.Time

@@ -163,6 +163,8 @@ func (q DropMessage) Do(m *Core) Cmd {
 type TypedInMsg struct {
 	A     TabRef
 	Enter bool
+	// Token is the TypeIn's that asked for it, if it had one.
+	Token string `json:",omitempty"`
 }
 
 // PutIn types a waiting message in to its agent, without enter, and takes
@@ -188,29 +190,66 @@ type TypeIn struct {
 	A     TabRef
 	Text  string
 	Enter bool
+	// Token, when set, is in the TypedInMsg that says it was typed in, so
+	// the client knows it from one of another request, answered late.
+	Token string `json:",omitempty"`
 }
 
 func (q TypeIn) Do(m *Core) Cmd {
 	a := m.ByRef(q.A)
-	if a == nil || !m.TypeIn(a, q.Text) {
+	if a == nil {
 		return nil
 	}
-	a.PromptedInto = a.Pane
-	return m.Tell(TypedInMsg{A: q.A, Enter: q.Enter})
+	var before uint64
+	if a.Pane != nil {
+		before = a.Pane.Inputs()
+	}
+	if !m.TypeIn(a, q.Text) {
+		return nil
+	}
+	if q.Enter {
+		a.PromptedInto, a.PromptedToken, a.PromptedAt = a.Pane, q.Token, before+1
+	}
+	return m.Tell(TypedInMsg{A: q.A, Enter: q.Enter, Token: q.Token})
 }
 
 // PromptEnter presses enter after a prompt typed into agent A by TypeIn,
 // when the program it was typed into still runs there: restarted or
 // switched, the program there now never had it.
-type PromptEnter struct{ A TabRef }
+//
+// Token is the TypeIn's: with something typed in after it, that is what
+// enter would send, perhaps put in for the user to change first. The same
+// goes for anything typed since: the user may have sent the prompt, or
+// cleared it, and be writing something else.
+type PromptEnter struct {
+	A     TabRef
+	Token string `json:",omitempty"`
+}
 
 func (q PromptEnter) Do(m *Core) Cmd {
 	a := m.ByRef(q.A)
-	if a == nil || a.Pane == nil || a.Pane != a.PromptedInto {
+	if a == nil || a.Pane == nil || a.Pane != a.PromptedInto || q.Token != a.PromptedToken {
 		return nil
 	}
-	if p := m.Program(ProgramRef{Pane: m.PaneRef(a.PaneOf())}); p != nil {
-		p.Input([]byte("\r")) // followed, as typed, when core follows it
+	a.PromptedInto = nil // pressed once
+	if a.Light == StBlocked {
+		// Enter would answer what it has come to ask.
+		m.Toast(a.Name + ": the prompt is put in but not sent, as the agent asks something: answer it first")
+		return nil
+	}
+	if a.Light == StStarting {
+		// It may drop the enter, or have a question up not seen yet.
+		m.Toast(a.Name + ": the prompt is put in but not sent, as the agent is still starting: enter sends it")
+		return nil
+	}
+	if !a.Pane.InputIf(a.PromptedAt, []byte("\r")) {
+		if d := a.PutInto; d != nil && !d.Over() {
+			m.Toast(a.Name + ": the prompt is put in but not sent, as you typed meanwhile: enter sends it")
+		}
+		return nil
+	}
+	if a.Typed != nil {
+		a.Typed.Feed([]byte("\r")) // for the panel, as in Core.TypeIn
 	}
 	return nil
 }

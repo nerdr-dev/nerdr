@@ -96,7 +96,14 @@ func (p *Pane) SendMouse(ev MouseEvent) bool {
 		return false
 	}
 	if r := mouseReport(ev, lvl, sgr); r != nil {
+		p.inMu.Lock()
+		if p.follower != nil && IsClick(ev) {
+			// It may move the cursor in what is typed; said as SGR, the
+			// one encoding that is an escape sequence throughout.
+			p.follower(mouseReport(ev, lvl, true))
+		}
 		p.Write(r)
+		p.inMu.Unlock()
 	}
 	return true
 }

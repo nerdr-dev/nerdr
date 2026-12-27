@@ -28,7 +28,8 @@ func (m *Core) InactiveToast(msg state.Message) {
 }
 
 // typeIn types text into t's agent as a paste, without enter, unless it
-// is not running or is asking something, which it says.
+// is not running, is asking something or is being sent a message from its
+// queue, which it says.
 func (m *Core) TypeIn(t *Tab, text string) bool {
 	if t.Pane == nil || t.Light == StExited {
 		m.Toast(t.Name + ": the agent is not running")
@@ -39,9 +40,15 @@ func (m *Core) TypeIn(t *Tab, text string) bool {
 		m.Toast(t.Name + ": the agent is asking something — answer it first")
 		return false
 	}
+	if t.EnterToCome() {
+		m.Toast(t.Name + ": a task from its queue is being sent — try again in a moment")
+		return false
+	}
 	t.NoteSaid(text)
+	t.PromptedInto = nil // an enter still to come was for the text before
 	b := Paste(text)
-	t.Pane.Input(b)
+	t.putDraft(b)
+	m.keepDraft(t)
 	if t.Typed != nil {
 		t.Typed.Feed(b) // for the panel, once it is sent
 	}
