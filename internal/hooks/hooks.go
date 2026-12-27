@@ -141,6 +141,9 @@ type Report struct {
 	// asking tab's).
 	Branch string
 	Repo   string
+	// When is when the task of a Schedule report is to run, as
+	// schedule.Parse reads it.
+	When string
 	// Repos are the repositories a Repos report asks to have added to the
 	// tab, by name; NoAsk, that the user said not to be asked about it.
 	Repos []string
@@ -224,6 +227,10 @@ const (
 	// Repos is nerdr's own: `nerdr repo add` asks to have repositories
 	// added to the agent's tab, each a worktree on the tab's branch.
 	Repos = "nerdr.repo"
+	// Schedule is nerdr's own: `nerdr schedule` lists the tasks nerdr
+	// starts by itself at set times, adds one, or changes one: see the
+	// Schedule* below.
+	Schedule = "nerdr.schedule"
 	// Status is nerdr's own: `nerdr status` sets the line saying where
 	// the tab's work stands, shown above the agent and in nerdr tabs, or
 	// clears it, or asks what it says.
@@ -251,6 +258,17 @@ const (
 	// PluginStop asks nerdr to stop the agent's run Run, or its runs of the
 	// plugin called Name; it answers what it stopped.
 	PluginStop = "stop"
+)
+
+// What a Schedule report asks. All but the first two are for the schedule
+// whose ID is Name.
+const (
+	ScheduleList   = "list"   // every schedule, as JSON
+	ScheduleAdd    = "add"    // a new one, called Name, of task Text at When in Repos
+	ScheduleRemove = "remove" // take it away
+	SchedulePause  = "pause"  // keep it from running
+	ScheduleResume = "resume" // let it run again
+	ScheduleRun    = "run"    // run it now too
 )
 
 // RunOutput is nerdr's answer to a PluginRead: what the run printed from
@@ -340,6 +358,7 @@ type params struct {
 	Part             string             `json:"part"`
 	Repo             string             `json:"repo"`
 	Repos            []string           `json:"repos"`
+	When             string             `json:"when"`
 	NoAsk            bool               `json:"no_ask"`
 	Limits           *usage.Report      `json:"limits"`
 	Run              string             `json:"run"`
@@ -802,6 +821,7 @@ func init() {
 		Close:              handleClose,
 		NewTab:             handleNewTab,
 		Repos:              handleRepos,
+		Schedule:           handleSchedule,
 		Status:             handleStatus,
 		Plugin:             handlePlugin,
 		Usage:              handleUsage,
@@ -1039,24 +1059,70 @@ func handleNewTab(c *client, id string, p params) []byte {
 // MaxRepos is the most repositories one Repos report asks for.
 const MaxRepos = 8
 
-// handleRepos takes the names of the repositories to add: names as nerdr
-// lists them, never paths.
-func handleRepos(c *client, id string, p params) []byte {
-	if len(p.Repos) == 0 || len(p.Repos) > MaxRepos {
-		return invalid(id, fmt.Sprintf("repos is one to %d repositories, by name", MaxRepos))
+// repoNames are names, each once, or why they are not the names of one to
+// MaxRepos repositories as nerdr lists them: never paths.
+func repoNames(names []string) (out []string, why string) {
+	if len(names) == 0 || len(names) > MaxRepos {
+		return nil, fmt.Sprintf("repos is one to %d repositories, by name", MaxRepos)
 	}
-	names := make([]string, 0, len(p.Repos))
-	for _, r := range p.Repos {
+	for _, r := range names {
 		name := clean.Line(r)
 		if name == "" || name != r || len(name) > 200 || strings.ContainsAny(name, `/\`) || name == "." || name == ".." {
-			return invalid(id, "a repository is named as nerdr repo list names it, not by its path")
+			return nil, "a repository is named as nerdr repo list names it, not by its path"
 		}
-		if slices.Contains(names, name) {
-			continue
+		if !slices.Contains(out, name) {
+			out = append(out, name)
 		}
-		names = append(names, name)
+	}
+	return out, ""
+}
+
+// handleRepos takes the names of the repositories to add.
+func handleRepos(c *client, id string, p params) []byte {
+	names, why := repoNames(p.Repos)
+	if why != "" {
+		return invalid(id, why)
 	}
 	return c.answered(id, Report{Method: Repos, Pane: p.PaneID, Repos: names, NoAsk: p.NoAsk})
+}
+
+func handleSchedule(c *client, id string, p params) []byte {
+	r := Report{Method: Schedule, Pane: p.PaneID, What: p.What, Name: clean.Line(p.Name)}
+	if len(r.Name) > 200 {
+		return invalid(id, "the name is too long")
+	}
+	switch p.What {
+	case ScheduleList:
+	case ScheduleRemove, SchedulePause, ScheduleResume, ScheduleRun:
+		if r.Name == "" {
+			return invalid(id, "name is the schedule's id")
+		}
+	case ScheduleAdd:
+		r.Text, r.When = strings.TrimSpace(clean.Text(p.Text)), clean.Line(p.When)
+		r.Kind, r.Model = clean.Line(p.Kind), clean.Line(p.Model)
+		switch {
+		case r.Text == "":
+			return invalid(id, "the task is empty")
+		case len(r.Text) > MaxText:
+			return invalid(id, "the task is too long")
+		case r.When == "" || len(r.When) > 200:
+			return invalid(id, "when is the days and the time to run at")
+		case len(r.Kind) > 40:
+			return invalid(id, "kind is not an agent")
+		case badModel(r.Model) != "":
+			return invalid(id, badModel(r.Model))
+		}
+		if len(p.Repos) > 0 {
+			names, why := repoNames(p.Repos)
+			if why != "" {
+				return invalid(id, why)
+			}
+			r.Repos = names
+		}
+	default:
+		return invalid(id, "what is add, list, pause, remove, resume or run")
+	}
+	return c.answered(id, r)
 }
 
 func handleStatus(c *client, id string, p params) []byte {

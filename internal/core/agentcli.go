@@ -243,7 +243,9 @@ func (m *Core) TabsJSON(yours *Tab) []TabJSON {
 
 // TabMadeMsg is the result of making the tab an agent asked for.
 type TabMadeMsg struct {
-	From     *Tab
+	From *Tab
+	// Run is the run of a schedule it is for, "" for none.
+	Run      string
 	Branch   string
 	Kind     agents.Kind
 	Model    string
@@ -515,6 +517,9 @@ func (m *Core) TabMade(msg TabMadeMsg) Cmd {
 			m.AddMessageFrom(msg.From, text, true, msg.Confined)
 		}
 	}
+	if msg.Run != "" && m.scheduleMade(msg) {
+		return nil
+	}
 	if msg.Err != nil {
 		m.Toast("tab " + msg.Branch + ": " + msg.Err.Error())
 		tell("nerdr could not make the tab you asked for: " + msg.Err.Error())
@@ -674,6 +679,12 @@ func (m *Core) OnNewTab(r hooks.Report) Cmd {
 // it went. from is the agent that asked for it, told of it then, or nil
 // for the user.
 func (m *Core) MakeTab(from *Tab, branch string, k agents.Kind, model, task string, confined bool, repos []workspace.Repo) Cmd {
+	return m.makeTab(TabMadeMsg{From: from, Branch: branch, Kind: k, Model: model, Task: task, Confined: confined}, repos)
+}
+
+// makeTab is MakeTab of the tab ask says, which TabMadeMsg gives back.
+func (m *Core) makeTab(ask TabMadeMsg, repos []workspace.Repo) Cmd {
+	branch, confined := ask.Branch, ask.Confined
 	var paths []string
 	for _, rp := range repos {
 		paths = append(paths, rp.Path)
@@ -682,9 +693,8 @@ func (m *Core) MakeTab(from *Tab, branch string, k agents.Kind, model, task stri
 	return m.AskSetup(paths, func() Cmd {
 		ports, release := m.HoldPorts(workspace.PlanDir(wtRoot, branch, repos))
 		return func() Event {
-			var res TabMadeMsg
+			res := ask
 			defer func() { release(res.Err == nil) }()
-			res = TabMadeMsg{From: from, Branch: branch, Kind: k, Model: model, Task: task, Confined: confined}
 			plan, err := workspace.MakePlan(wtRoot, branch, repos)
 			// An unpinned base is one the asking agent could have moved.
 			plan.Sandboxed = confined

@@ -19,7 +19,11 @@ func (m *Model) do(r core.Request) tea.Cmd { return m.doOn(m.forOf(r), r) }
 // only once r is done, such as review comments taken away once the
 // message with them is queued.
 func (m *Model) doChecked(r core.Request) (tea.Cmd, bool) {
-	mc := m.forOf(r)
+	return m.doCheckedOn(m.forOf(r), r)
+}
+
+// doCheckedOn is doChecked, by the core of mc.
+func (m *Model) doCheckedOn(mc *fleet.Machine, r core.Request) (tea.Cmd, bool) {
 	switch {
 	case mc.Conn == nil && mc.Core.Copy:
 		m.toast(m.goneToast(mc))

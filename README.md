@@ -36,6 +36,9 @@ question.*
 - **Your agents, as they are.** Claude Code, Codex, Copilot, opencode,
   Gemini, Antigravity and Grok Build (formerly Cursor, whose CLI nerdr
   still runs), with their own settings, in a sandbox if you like. [Agents →](https://nerdr.app/configure/agents/)
+- **Tasks on a schedule.** Have an agent update the dependencies every
+  Wednesday at 10:00, each time in a tab of its own (`ctrl+q z`).
+  [Scheduled tasks →](https://nerdr.app/use/schedules/)
 - **Your own scripts as plugins.** Custom scripts (like rebuilding Docker or
   seeding a database) that agents can run with parameters, or that you can
   run directly in a pane (`ctrl+q t p`). [Plugins →](https://nerdr.app/configure/plugins/)

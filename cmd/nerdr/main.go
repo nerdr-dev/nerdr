@@ -74,6 +74,7 @@ For the agents in its tabs (each takes -h):
   nerdr tabs         list every tab: branches, PRs, CI and agents
   nerdr status TEXT  say where the tab's work stands, above the agent
   nerdr tab new …    make a tab on a new branch with a task
+  nerdr schedule …   list the tasks nerdr starts at set times, add or change one
   nerdr repo …       list the repositories there are, and add some to the tab
   nerdr search WORDS find past conversations with WORDS
   nerdr usage        the Claude and Codex plans' rate limits used
@@ -99,7 +100,7 @@ var usages = map[string]string{
 	"close": closeUsage, "tabs": tabsUsage, "status": statusUsage,
 	"tab": tabUsage, "search": searchUsage, "usage": usageUsage,
 	"plugin": pluginUsage, "plugins": pluginUsage, "ports": portsUsage,
-	"repo": repoUsage,
+	"repo": repoUsage, "schedule": scheduleUsage,
 }
 
 func main() {
@@ -182,6 +183,8 @@ func main() {
 			os.Exit(runUsage(os.Args[2:]))
 		case "ports":
 			os.Exit(runPorts(os.Args[2:]))
+		case "schedule":
+			os.Exit(runSchedule(os.Args[2:]))
 		case "repo":
 			os.Exit(runRepo(os.Args[2:]))
 		case "plugin", "plugins":

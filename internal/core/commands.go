@@ -63,6 +63,7 @@ func CommandGroups() []CommandGroup {
 			{Key: "o", Label: "Open in editor", Run: "o", Desc: "the worktree in your editor: VS Code, unless worktree_editor says otherwise"},
 			{Key: "u", Label: "Usage and rate limits", Run: "u", Desc: "how much of your Claude and Codex plans' limits is used, when they reset, and how full each agent's context is"},
 			{Key: "/", Label: "Search conversations", Run: "/", Desc: "find what was said in the agents' conversations in these repositories and worktrees, and go to its tab or carry it on"},
+			{Key: "z", Label: "Scheduled tasks", Run: "z", Desc: "tasks nerdr starts by itself at set times, such as updating the dependencies every Wednesday at 10:00, each time in a new tab: add, change, pause, run now, delete"},
 			{Key: "b", Label: "Scroll back", Run: "b", Rare: true, Desc: "scroll back through what the agent wrote, with the arrows and PgUp/PgDn; q leaves"},
 		}},
 		{"Settings and help", []CommandEntry{

@@ -63,11 +63,11 @@ type InfoMsg struct {
 }
 
 // InfoTick is the background work due now: the branches, the pull requests,
-// the issues, and agents to put to sleep or wake. The loop runs it every
+// the issues, the tasks scheduled, and agents to put to sleep or wake. The loop runs it every
 // InfoTickN, with a client or without.
 func (m *Core) InfoTick(now time.Time) Cmd {
 	m.noteDenied()
-	return Batch(m.RefreshInfo(), m.TickPRs(now), m.TickIssues(now), m.SleepIdle(now), m.lookForGh(), m.tickScan(now), m.lookForAgents(now), m.lookAtSkills(now), m.lookAtConfig(), m.noticeRefusedGit(), m.lookAtTokens(now))
+	return Batch(m.RefreshInfo(), m.TickPRs(now), m.TickIssues(now), m.SleepIdle(now), m.lookForGh(), m.tickScan(now), m.lookForAgents(now), m.lookAtSkills(now), m.lookAtConfig(), m.noticeRefusedGit(), m.lookAtTokens(now), m.TickSchedules(now))
 }
 
 // GhMsg is whether a CLI nerdr asks a service with, gh or glab, is

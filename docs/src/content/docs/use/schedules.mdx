@@ -1,0 +1,85 @@
+---
+title: Scheduled tasks
+description: Have nerdr start a task by itself at a set time, such as updating the dependencies every Wednesday at 10:00.
+head:
+  - tag: title
+    content: "Scheduled tasks: agents that start at a set time"
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+A scheduled task starts by itself: *update the dependencies in `api`
+every Wednesday at 10:00*. Each time it is due, nerdr makes a new
+[tab](../tabs/) on a branch of its own from the latest `main`, and gives
+its agent the task. You review the result as any other tab's.
+
+## Making one
+
+Press `ctrl+q z`, then `n`, and fill in:
+
+| Field | What it takes |
+|---|---|
+| The task | What the agent is to do, in full. It starts with no other context, so say what to do at the end too, such as opening a pull request |
+| `when` | Days and a time, or a date for a task to run once; see below |
+| `repos` | The repositories, by name, a comma between; the tab gets a worktree in each |
+| `agent` | The agent to start; as it is, the one a new tab has (`new_tab_agent`). When that one is no longer found, the task does not run, rather than start another in its place |
+| `name` | What the list and the branch call it; empty for the start of the task |
+
+Or ask an agent: *"Schedule a task to update the dependencies every
+Wednesday at 10:00."* It uses
+[`nerdr schedule`](../../reference/agent-commands/#every-tab). An agent
+in a sandbox cannot schedule tasks.
+
+### When it runs
+
+| `when` | Runs |
+|---|---|
+| `wed 10:00` | Every Wednesday at 10:00 |
+| `mon,thu 08:30` | Every Monday and Thursday |
+| `mon-fri 09:00` or `weekdays 09:00` | Monday to Friday |
+| `weekends 12:00` | Saturday and Sunday |
+| `daily 07:00` | Every day |
+| `2027-01-15 14:00` | Once, on that date; then it goes from the list |
+
+The time is by the 24-hour clock of the machine nerdr's agents run on. With
+[several machines](../remote/#several-machines-in-one-nerdr), each has
+its own scheduled tasks; `ctrl+o` in the list goes to the next.
+
+## The list
+
+`ctrl+q z` shows each task, when it runs next, when it last did, and why
+it did not if something went wrong.
+
+| Key | Action |
+|---|---|
+| `n` | New task |
+| `enter` | Change it |
+| `space` | Pause it, or let it go on |
+| `r` | Run it now; its times stay as they are |
+| `x` | Delete it; the tabs it made stay |
+
+## What to know
+
+- **nerdr must be running.** Closing nerdr (`ctrl+q q`, then `enter`)
+  leaves it running, and the tasks with it. Quitting it, or turning the
+  machine off, does not. A task that came due while nerdr was not running or
+  the machine was asleep runs up to 12 hours late, once if it came due several
+  times; later than that, it is skipped until its next time. If nerdr stops
+  while a run's tab is being made, the list says so; `r` runs it again. nerdr does not wake a machine that sleeps.
+- **Every run is a new tab** with a worktree and branch of its own, named
+  for the task and the time, with a few characters of its own at the end:
+  `update-dependencies-20261230-1000-3fa2`. Close them as you are done with
+  them. With `max_tabs` reached, a task does not run.
+- **The agent may ask.** It starts with the permissions it always has, and
+  waits for you when it needs a yes. It is then in the waiting list, as
+  any agent.
+- **The setup is asked about at once.** For a repository with a
+  [`.nerdr.toml`](../tabs/#getting-a-new-worktree-ready-nerdrtoml) you have
+  not allowed, nerdr asks as you save the task. Should the file change later,
+  the next run waits for your answer.
+
+<Aside>
+A scheduled task works with nobody watching. In a repository where others
+write what the agent reads, such as issues, prefer an agent
+[in a sandbox](../../configure/agents/#agents-in-a-sandbox-sandboxed).
+</Aside>

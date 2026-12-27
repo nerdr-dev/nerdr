@@ -1,6 +1,6 @@
 ---
 name: nerdr-tools
-description: Use nerdr from inside a nerdr tab (NERDR=1). Keep the status line above your pane current when your work changes phase — a cause found, a fix made, tests running, waiting on something (nerdr status). See how the other tabs and agents are doing — branches, pull requests, CI ("which tabs have failing CI?"). Find the ports the tab has to itself for its servers ("which port should the dev server use?", nerdr ports). Start, restart or close a dev server, watcher or long run in a terminal pane the user sees ("start the dev server", "restart the server", "close the terminal", "run the tests in a terminal"). Find what was said or decided in an earlier conversation ("what did we decide about the cache last week?"). Check the Claude and Codex plans' rate limits before starting more agents or long work ("how much quota is left?"). Get another repository into the tab when the work needs one that is not in it ("add the api repo to this tab", nerdr repo add). Make new tabs only when the user says not to be asked about each ("make the tabs, don't ask me"); any other request for new tabs, branches or worktrees is for nerdr-spinoff.
+description: Use nerdr from inside a nerdr tab (NERDR=1). Keep the status line above your pane current when your work changes phase — a cause found, a fix made, tests running, waiting on something (nerdr status). See how the other tabs and agents are doing — branches, pull requests, CI ("which tabs have failing CI?"). Find the ports the tab has to itself for its servers ("which port should the dev server use?", nerdr ports). Start, restart or close a dev server, watcher or long run in a terminal pane the user sees ("start the dev server", "restart the server", "close the terminal", "run the tests in a terminal"). Find what was said or decided in an earlier conversation ("what did we decide about the cache last week?"). Check the Claude and Codex plans' rate limits before starting more agents or long work ("how much quota is left?"). Get another repository into the tab when the work needs one that is not in it ("add the api repo to this tab", nerdr repo add). Schedule tasks nerdr starts by itself at set times ("update the dependencies in api every Wednesday at 10:00", nerdr schedule). Make new tabs only when the user says not to be asked about each ("make the tabs, don't ask me"); any other request for new tabs, branches or worktrees is for nerdr-spinoff.
 ---
 
 <!-- nerdr: installed and kept up to date by nerdr. Remove this line to keep your own edits. -->
@@ -15,7 +15,7 @@ run another nerdr.
 
 With `NERDR_SANDBOXED=1` you run in a sandbox: `nerdr terminal` is refused
 (run the command in your own shell, or ask the user), `nerdr tab new` takes
-only sandboxed agents, `nerdr tabs` shows only your own tab, and
+only sandboxed agents, `nerdr schedule` is refused, `nerdr tabs` shows only your own tab, and
 `nerdr repo list` only its repositories.
 
 ## Where your work stands: `nerdr status`
@@ -83,6 +83,27 @@ TASK
 
 The new agent has none of your conversation and cannot message you: write
 the task in full, and follow the tab with `nerdr tabs`.
+
+## A task at a set time: `nerdr schedule`
+
+```sh
+"${NERDR_BIN:-nerdr}" schedule add --when "wed 10:00" --repo api --name "Update dependencies" - <<'TASK'
+…
+TASK
+"${NERDR_BIN:-nerdr}" schedule list         # as JSON, each with its id
+"${NERDR_BIN:-nerdr}" schedule remove ID    # or pause, resume, run
+```
+
+When the user wants something done every week, every morning or at a later
+time, and only then. At each time nerdr makes a new tab from main, its
+agent given the task. `--when` takes days and a time ("mon,thu 08:30",
+"weekdays 09:00", "daily 07:00"), or one date ("2027-01-15 14:00") to run
+once. Prefer it to your own tools' schedules or cron in a nerdr tab: the
+user sees and changes it in nerdr (`ctrl+q z`).
+
+The agent has none of your conversation, and the user may not be there:
+write the task in full, with what to do at the end, such as opening a pull
+request. Tell the user when it runs next, as nerdr answers.
 
 ## Another repository in the tab: `nerdr repo add`
 

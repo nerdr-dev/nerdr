@@ -54,6 +54,7 @@ you ask in plain words. They work only inside a tab, apart from
 | `nerdr tabs` | Every tab as JSON: branches, ahead/behind, changes, PR, CI, status, agents |
 | `nerdr status TEXT` | Set the line on where the tab's work stands, above the agent; without TEXT, print it; `--clear` clears it |
 | `nerdr tab new --branch B TASK` | A tab on a new branch from main, its agent given the task (`--repo`, `--kind`, `--model`) |
+| `nerdr schedule` / `schedule add --when "wed 10:00" TASK` | List the [scheduled tasks](../../use/schedules/) as JSON, or add one (`--repo`, `--name`, `--kind`, `--model`); `schedule remove`, `pause`, `resume` and `run` take its id. Refused in a sandbox |
 | `nerdr repo list` / `repo add NAME…` | The tab's repositories and those that can be added, as JSON; or ask to have some [added to the tab](../../use/tabs/#when-an-agent-asks-for-a-repository), which you say yes or no to (`--no-ask`) |
 | `nerdr search WORDS` / `search --show ID` | Past claude and codex conversations in these folders |
 | `nerdr ports` | The first and last of the [ports the tab has to itself](../../use/tabs/#ports-of-the-tabs-own), a space between; asks nerdr through its socket, so it works in a sandbox that keeps `NERDR_PORT` from the agent |

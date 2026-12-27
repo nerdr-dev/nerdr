@@ -7,6 +7,7 @@ import (
 	"github.com/nerdr-dev/nerdr/internal/agents"
 	"github.com/nerdr-dev/nerdr/internal/config"
 	"github.com/nerdr-dev/nerdr/internal/denied"
+	"github.com/nerdr-dev/nerdr/internal/schedule"
 	"github.com/nerdr-dev/nerdr/internal/spawn"
 	"github.com/nerdr-dev/nerdr/internal/usage"
 )
@@ -115,6 +116,12 @@ type Core struct {
 	// IssueWatch is the watching of the issues assigned to you; see
 	// issuewatch.go.
 	IssueWatch IssueWatch
+	// Schedules are the tasks started by themselves at set times; see
+	// schedules.go.
+	Schedules []schedule.Schedule
+	// ScheduleRuns are the runs of them whose tabs are being made, each
+	// with its place under max_tabs.
+	ScheduleRuns []schedule.Run
 	// Awake keeps the machine awake while keep_awake asks, made the first
 	// time it is wanted; KeptAwake is set while it is asked to; AwakeErr is
 	// why it could not, as last told; and LastBusy when an agent last
