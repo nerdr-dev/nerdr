@@ -1,6 +1,7 @@
 package app
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -88,6 +89,26 @@ func (m *Model) onContextFile(ev core.ContextFileMsg) {
 	s.fileAsked, s.fileJob = "", ""
 }
 
+// bytesPerToken is a rule of thumb for English text: the agents' own
+// counts differ, and text in other languages takes more tokens.
+const bytesPerToken = 4
+
+// contextSizes is how many of rows are texts, and the size of those of
+// each group, with "" for all of them. An MCP server has no size: what its
+// tools take is not known here.
+func contextSizes(rows []core.ContextRow) (texts int, sizes map[string]int64) {
+	sizes = map[string]int64{}
+	for _, r := range rows {
+		if r.Group == agents.ContextMCP {
+			continue
+		}
+		texts++
+		sizes[r.Group] += r.Size
+		sizes[""] += r.Size
+	}
+	return texts, sizes
+}
+
 // contextList is the list of what t's agent reads, and the text of the row
 // picked.
 func (m *Model) contextList(t *core.Tab, rows []core.ContextRow, textW int) (head, text []string, picked int) {
@@ -103,10 +124,19 @@ func (m *Model) contextList(t *core.Tab, rows []core.ContextRow, textW int) (hea
 	home, _ := os.UserHomeDir()
 	group := ""
 	bold := lipgloss.NewStyle().Bold(true)
+	files, sizes := contextSizes(rows)
+	if files > 0 {
+		head = append(head, dim(fmt.Sprintf(" %s in all, roughly %s tokens · without MCP servers and skills",
+			core.FileSize(sizes[""]), shortCount(sizes[""]/bytesPerToken))))
+	}
 	for i, r := range rows {
 		if r.Group != group {
 			group = r.Group
-			head = append(head, " "+bold.Render(group))
+			title := " " + bold.Render(group)
+			if group != agents.ContextMCP {
+				title += dim("  " + core.FileSize(sizes[group]))
+			}
+			head = append(head, title)
 		}
 		label := core.ContextName(r, home)
 		if r.Group != agents.ContextMCP {

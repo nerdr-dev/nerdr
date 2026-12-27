@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/charmbracelet/x/ansi"
+	"github.com/nerdr-dev/nerdr/internal/agents"
 	"github.com/nerdr-dev/nerdr/internal/config"
 	"github.com/nerdr-dev/nerdr/internal/core"
 	"github.com/nerdr-dev/nerdr/skills"
@@ -154,6 +155,18 @@ func TestSkillsContextList(t *testing.T) {
 		if !strings.Contains(body, want) {
 			t.Fatalf("lacks %q:\n%s", want, body)
 		}
+	}
+	// The 15 bytes of CLAUDE.md are summed up; the server has no size.
+	rows := m.contextItems(cur)
+	var size int64
+	for _, r := range rows {
+		size += r.Size
+	}
+	if _, sizes := contextSizes(rows); size == 0 || sizes[""] != size || sizes[agents.ContextInstructions] != 15 {
+		t.Fatalf("sizes %v, want %d in all", sizes, size)
+	}
+	if want := core.FileSize(size) + " in all, roughly " + shortCount(size/bytesPerToken) + " tokens"; !strings.Contains(body, want) || !strings.Contains(body, "Instructions  15 B") {
+		t.Fatalf("lacks the sums, %q:\n%s", want, body)
 	}
 	m.skillsKey(keyMsg("j"))
 	body = draw()
