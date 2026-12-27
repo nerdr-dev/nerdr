@@ -276,26 +276,20 @@ func (m *Core) DeliverQueue(t *Tab, now time.Time) Cmd {
 	return enter
 }
 
-// enqueue adds a message to tabs' lists, to be typed in by itself.
-func (m *Core) Enqueue(tabs []*Tab, msg string) {
-	for _, t := range tabs {
-		m.AddMessage(t, msg, true)
-	}
-}
-
-// addMessage adds a message to the end of t's list.
-func (m *Core) AddMessage(t *Tab, msg string, auto bool) {
-	m.AddMessageFrom(t, msg, auto, false)
+// AddMessage adds a message by by (see state.Message.By) to the end of t's
+// list.
+func (m *Core) AddMessage(t *Tab, by, msg string, auto bool) {
+	m.AddMessageFrom(t, by, msg, auto, false)
 }
 
 // addMessageFrom is addMessage, the message marked as an agent in a
 // sandbox's when sandboxed is set.
-func (m *Core) AddMessageFrom(t *Tab, msg string, auto, sandboxed bool) {
+func (m *Core) AddMessageFrom(t *Tab, by, msg string, auto, sandboxed bool) {
 	msg = strings.TrimSpace(msg)
 	if msg == "" {
 		return
 	}
-	t.Messages = append(t.Messages, state.Message{Text: msg, Auto: auto, Sandboxed: sandboxed})
+	t.Messages = append(t.Messages, state.Message{Text: msg, Auto: auto, Sandboxed: sandboxed, By: by})
 	m.SaveSession()
 }
 
@@ -306,4 +300,21 @@ func (t *Tab) FindMessage(msg state.Message) int { return IndexOf(t.Messages, ms
 // IndexOf is the index of the first message in list equal to msg, or -1.
 func IndexOf(list []state.Message, msg state.Message) int {
 	return slices.Index(list, msg)
+}
+
+// isAsSeen reports whether msg is the message a client saw as seen: one of
+// a version before By and Why were kept sends it back without them.
+func isAsSeen(msg, seen state.Message) bool {
+	if seen.By == "" && seen.Why == "" {
+		msg.By, msg.Why = "", ""
+	}
+	return msg == seen
+}
+
+// indexAsSeen is IndexOf for a message as a client saw it.
+func indexAsSeen(list []state.Message, seen state.Message) int {
+	if i := IndexOf(list, seen); i >= 0 {
+		return i
+	}
+	return slices.IndexFunc(list, func(msg state.Message) bool { return isAsSeen(msg, seen) })
 }

@@ -120,12 +120,12 @@ func (m *Core) runAnswered(r *runAsk, answer string) Cmd {
 	name := clean.Line(r.p.Name)
 	if !yes {
 		r.dir.Close()
-		m.AddMessageFrom(r.from, fmt.Sprintf("The user said no to your run of the plugin %s. Do not run it again unless they ask you to.", name), true, r.confined)
+		m.AddMessageFrom(r.from, "plugin "+name, fmt.Sprintf("The user said no to your run of the plugin %s. Do not run it again unless they ask you to.", name), true, r.confined)
 		return nil
 	}
 	r.until = time.Now().Add(RunGrantFor)
 	m.runGrants = append(m.runGrants, r)
-	m.AddMessageFrom(r.from, fmt.Sprintf("The user has now said yes to your run of the plugin %s. "+
+	m.AddMessageFrom(r.from, "plugin "+name, fmt.Sprintf("The user has now said yes to your run of the plugin %s. "+
 		"Run it again with the same parameters, in the same folder: they are not asked again.", name), true, r.confined)
 	return nil
 }

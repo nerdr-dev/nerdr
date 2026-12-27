@@ -285,8 +285,9 @@ func (m *Model) footRight() string {
 		label, tip := " ✉ tasks ", "The tab's tasks for its agents (F3) · click: show them"
 		st := footStyle("244")
 		if n > 0 {
+			from := fromAgents(t)
 			label = " ✉ " + core.Plural(n, "task") + " "
-			tip = core.Plural(n, "task") + " waiting to be sent (F3) · click: show them"
+			tip = core.Plural(n, "task") + " waiting to be sent" + from + " (F3) · click: show them"
 			st = footStyle("81")
 			if t.QueuePaused {
 				label = " ✉ " + core.Plural(n, "task") + " ⏸ "
@@ -302,9 +303,7 @@ func (m *Model) footRight() string {
 
 // openSavedPrompts shows F3's saved prompts, with the keyboard.
 func (m *Model) openSavedPrompts() tea.Cmd {
-	cmd := m.openMessages()
-	m.showSaved(true)
-	return cmd
+	return m.openF3(f3Saved)
 }
 
 // footTokens is the tokens the tab's agents have used, and what is left

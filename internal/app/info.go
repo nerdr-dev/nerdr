@@ -90,6 +90,7 @@ func (m *Model) details(t *core.Tab, bg color.Color, active bool) string {
 		if len(t.ExtraAgents()) > 0 {
 			tip = core.Plural(n, "task") + " waiting to be sent to the tab's agents"
 		}
+		tip += fromAgents(t)
 		if gone := len(t.Inactive); gone > 0 {
 			tip += " · " + strconv.Itoa(gone) + " for a closed agent"
 		}

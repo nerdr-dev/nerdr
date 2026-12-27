@@ -8,6 +8,7 @@ import (
 
 	"github.com/nerdr-dev/nerdr/internal/clean"
 	"github.com/nerdr-dev/nerdr/internal/hooks"
+	"github.com/nerdr-dev/nerdr/internal/state"
 	"github.com/nerdr-dev/nerdr/internal/workspace"
 )
 
@@ -229,7 +230,7 @@ func (m *Core) dropRepoAsk(a *repoAsk) {
 
 // tellRepoAsk tells the agent that asked for a how it went.
 func (m *Core) tellRepoAsk(a *repoAsk, text string) {
-	m.AddMessageFrom(a.from, text, true, a.confined)
+	m.AddMessageFrom(a.from, state.ByNerdr, text, true, a.confined)
 }
 
 // onRepoAddPlanned asks the user about a change git has been asked about,

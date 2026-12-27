@@ -12,6 +12,7 @@ import (
 	"github.com/nerdr-dev/nerdr/internal/agents"
 	"github.com/nerdr-dev/nerdr/internal/move"
 	"github.com/nerdr-dev/nerdr/internal/spinoff"
+	"github.com/nerdr-dev/nerdr/internal/state"
 	"github.com/nerdr-dev/nerdr/internal/statedir"
 	"github.com/nerdr-dev/nerdr/internal/workspace"
 )
@@ -446,7 +447,7 @@ func (m *Core) onSpinoffLanded(ev spinoffLanded) Cmd {
 		})
 	}
 	nt, cmd := m.addTab(AddTab{ID: NewTabID(), Name: res.Plan.Branch, Dir: res.Plan.Dir, Group: q.Group, Wts: res.Wts,
-		Kind: q.Kind, Task: spinoff.Prompt(q.Part, q.Parent, o), Goal: q.Part.Summary,
+		Kind: q.Kind, Task: spinoff.Prompt(q.Part, q.Parent, o), By: state.BySpinoff, Goal: q.Part.Summary,
 		Sandboxed: q.Part.Sandboxed, ImportedSandboxed: q.Part.Sandboxed && o.Reused})
 	o.Tab = nt.ID
 	note := "made " + res.Plan.Branch

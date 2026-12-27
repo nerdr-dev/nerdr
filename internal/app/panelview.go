@@ -67,7 +67,7 @@ func (m *Model) panelBody(w, h int) []string {
 	var title string
 	var body []string
 	switch {
-	case m.review.Messages() && m.saved.on:
+	case m.review.Messages() && m.f3 == f3Saved:
 		title, body = "saved prompts", m.savedBody(iw, ih)
 	case m.review.Messages():
 		title, body = "tasks", []string{"", "  No tab open."}

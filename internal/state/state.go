@@ -11,7 +11,9 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -217,7 +219,66 @@ type Message struct {
 	// AutoHead is the pull request's head commit it was written for: once
 	// that head no longer fails, or conflicts, it is taken back.
 	AutoHead string `json:"auto_head,omitempty"`
+	// By is who wrote it: ByUser, or the sender as F3 names it, one of the
+	// other By constants or such as "agent 2 (codex)". "" on one kept by a
+	// nerdr before it was noted; see Sender.
+	By string `json:"by,omitempty"`
+	// Why is why one not the user's own waits for them, when that is not
+	// seen from the rest of it; it means nothing while Auto is set.
+	Why string `json:"why,omitempty"`
 }
+
+// Who a message is by, in Message.By.
+const (
+	ByUser    = "user"
+	ByReview  = "code review"
+	ByNerdr   = "nerdr"
+	BySpinoff = "spin-off"
+	ByHandoff = "handoff"
+	ByAPI     = "the API"
+)
+
+// Sender is who wrote the message, as By says it; for one from before By
+// was kept, as well as the rest of it tells.
+func (msg Message) Sender() string {
+	switch {
+	case msg.By != "":
+		return msg.By
+	case codereview.IsFixPrompt(msg.Text):
+		return ByReview
+	case msg.From != 0:
+		return "agent " + strconv.Itoa(msg.From)
+	case msg.Part != "":
+		return BySpinoff
+	case msg.Origin != "", strings.HasPrefix(msg.Text, "nerdr: "):
+		return ByNerdr
+	}
+	if p := oldPlugin.FindStringSubmatch(msg.Text); p != nil {
+		return "plugin " + p[1] + p[2]
+	}
+	switch {
+	case strings.Contains(msg.Text, "\n\n---\nThis tab was split off from the tab "):
+		return BySpinoff
+	case oldNote.MatchString(msg.Text):
+		return ByNerdr
+	case msg.Sandboxed, strings.HasPrefix(msg.Text, "Task from agent "), strings.HasPrefix(msg.Text, "Message from agent "):
+		return "an agent"
+	}
+	return ByUser
+}
+
+// What nerdr wrote for an agent with no "nerdr: " before it, while By was
+// not kept: of a plugin, by its name, and of the rest.
+var (
+	oldPlugin = regexp.MustCompile(`^(?:The plugin (.+?), which you started \(run [^)\n]*\), (?:printed:|no longer watches: )` +
+		`|The user (?:said no|has now said yes) to your run of the plugin (.+?)\. (?:Do not run it again|Run it again))`)
+	oldNote = regexp.MustCompile(`^(?:Agent \d+ \([^)\n]*\), which you started in this nerdr tab, ` +
+		`|nerdr could not (?:add .+ to this tab: |make the tab you asked for: |start the tab you asked for: )` +
+		`|The user said no to adding .+ to this tab\. Do not ask for it again)`)
+)
+
+// Mine reports whether the user wrote the message.
+func (msg Message) Mine() bool { return msg.Sender() == ByUser }
 
 // ReviewDone is a review that has ended a round with its findings in the
 // tab's messages, for the user to send, or approved with none: Msg is then

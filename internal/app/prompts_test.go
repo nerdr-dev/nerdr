@@ -86,7 +86,11 @@ func TestSavedPromptWritten(t *testing.T) {
 
 	m.handleKey(keyMsg("f3"))
 	m.handleKey(keyMsg("right"))
-	if !m.saved.on {
+	if m.f3 != f3Agents {
+		t.Fatal("→ in F3 shows the messages from agents first")
+	}
+	m.handleKey(keyMsg("right"))
+	if m.f3 != f3Saved {
 		t.Fatal("→ in F3 shows the saved prompts")
 	}
 	if view := ansi.Strip(m.View().Content); !strings.Contains(view, "saved prompts") || !strings.Contains(view, "run the tests") {
@@ -108,15 +112,15 @@ func TestSavedPromptWritten(t *testing.T) {
 		t.Fatalf("d deletes it: %+v", ps)
 	}
 	m.handleKey(keyMsg("left"))
-	if m.saved.on {
+	if m.f3 == f3Saved {
 		t.Fatal("← goes back to the tasks")
 	}
 	m.handleKey(keyMsg("tab"))
-	if !m.saved.on {
+	if m.f3 != f3Saved {
 		t.Fatal("tab in F3 shows the saved prompts")
 	}
 	m.handleKey(tea.KeyPressMsg{Code: tea.KeyTab, Mod: tea.ModShift})
-	if m.saved.on {
+	if m.f3 == f3Saved {
 		t.Fatal("shift+tab goes back to the tasks")
 	}
 }
@@ -131,7 +135,7 @@ func TestSavedPromptFileKept(t *testing.T) {
 		t.Fatal(err)
 	}
 	m.handleKey(keyMsg("f3"))
-	m.handleKey(keyMsg("right"))
+	m.handleKey(keyMsg("left"))
 
 	// The second "push" is changed, not the first.
 	m.handleKey(keyMsg("down"))

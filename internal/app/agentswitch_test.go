@@ -8,6 +8,7 @@ import (
 	"github.com/nerdr-dev/nerdr/internal/agents"
 	"github.com/nerdr-dev/nerdr/internal/core"
 	"github.com/nerdr-dev/nerdr/internal/hooks"
+	"github.com/nerdr-dev/nerdr/internal/state"
 	"github.com/nerdr-dev/nerdr/internal/term"
 
 	tea "charm.land/bubbletea/v2"
@@ -74,7 +75,7 @@ func TestSwitchWaitsForTheHandoff(t *testing.T) {
 	m := testModel(t)
 	tb := runningTab(t, m)
 	tb.Messages = nil
-	m.home().Core.AddMessage(tb, "later work", true)
+	m.home().Core.AddMessage(tb, state.ByUser, "later work", true)
 
 	m.home().Core.AskHandoff(tb, agents.OpenCode)
 	if tb.Handoff == nil || tb.Agent != agents.Claude {

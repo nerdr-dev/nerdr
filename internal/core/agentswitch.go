@@ -15,7 +15,7 @@ func (m *Core) AskHandoff(t *Tab, k agents.Kind) {
 	if !m.Live(t) || k == t.Agent || t.Handoff != nil || t.Moving != nil {
 		return
 	}
-	w := &HandoffWait{To: k, Asked: state.Message{Text: handoff.Request(t.Agent, k), Auto: true}, AskedAt: time.Now()}
+	w := &HandoffWait{To: k, Asked: state.Message{Text: handoff.Request(t.Agent, k), Auto: true, By: state.ByNerdr}, AskedAt: time.Now()}
 	// Ahead of whatever else waits for the agent: those are for the work,
 	// and go to the new agent.
 	t.Messages = append([]state.Message{w.Asked}, t.Messages...)

@@ -3,6 +3,7 @@ package app
 import (
 	"strconv"
 
+	"github.com/nerdr-dev/nerdr/internal/clean"
 	"github.com/nerdr-dev/nerdr/internal/core"
 	"github.com/nerdr-dev/nerdr/internal/state"
 
@@ -18,6 +19,13 @@ import (
 // as it is. A message ticked to go by itself is typed in the next time the
 // agent is idle, in order, as the queue always was.
 //
+// They are in two views, for what waits is the user's to decide in one and
+// usually goes by itself in the other: the tasks the user wrote, and what
+// agents, reviews and nerdr itself wrote (state.Message.By), each with who
+// sent it and, when it waits for the user, why. The saved prompts are the
+// third view (prompts.go). The views are only how it is shown: each agent
+// has one queue, sent in its order whoever wrote what is in it.
+//
 // Each agent of the tab keeps its own messages, and F3 lists them all,
 // agent by agent. Those of an agent whose pane was closed stay, inactive,
 // until they are given to another agent (e) or deleted.
@@ -25,9 +33,71 @@ import (
 // panelMessages reports whether the review panel shows the messages.
 func (m *Model) panelMessages() bool { return m.panelShown() && m.review.Messages() }
 
+// f3View is one of F3's views.
+type f3View int
+
+const (
+	f3Mine   f3View = iota // the tasks the user wrote
+	f3Agents               // the messages by anyone else
+	f3Saved                // the saved prompts
+	f3Count
+)
+
+// viewOf is the view msg is in.
+func viewOf(msg state.Message) f3View {
+	if msg.Mine() {
+		return f3Mine
+	}
+	return f3Agents
+}
+
+// f3Refs are the tasks of tab o that F3's view v lists.
+func f3Refs(o *core.Tab, v f3View) []core.TaskRef {
+	if o == nil || v == f3Saved {
+		return nil
+	}
+	return o.TaskRefsOf(v == f3Mine)
+}
+
+// showF3 has F3 show view v, with nothing in it picked when it is another
+// than the one shown.
+func (m *Model) showF3(v f3View) {
+	if v == m.f3 {
+		return
+	}
+	if v == f3Saved {
+		m.loadPrompts()
+	}
+	m.f3, m.msgCursor = v, core.NoMessage
+}
+
+// showF3Waiting leaves a view of tasks with none in it for the other, when
+// that has some: what waits is then seen by whoever opens F3 for it.
+func (m *Model) showF3Waiting() {
+	a := m.CurAgent()
+	if a == nil || m.f3 == f3Saved || len(f3Refs(a.Owner(), m.f3)) > 0 {
+		return
+	}
+	if other := f3Mine + f3Agents - m.f3; len(f3Refs(a.Owner(), other)) > 0 {
+		m.showF3(other)
+	}
+}
+
 // openMessages shows the messages in the review panel, with the keyboard.
 func (m *Model) openMessages() tea.Cmd {
-	m.saved.on = false
+	v := m.f3
+	if v == f3Saved {
+		v = f3Mine
+	}
+	cmd := m.openF3(v)
+	m.showF3Waiting()
+	return cmd
+}
+
+// openF3 shows F3's view v, with the keyboard.
+func (m *Model) openF3(v f3View) tea.Cmd {
+	m.showF3(v)
+	m.f3Picked = true
 	cmd := m.reviewKey(tea.KeyPressMsg{Code: tea.KeyF3})
 	m.setFocus(core.FocusReview)
 	return tea.Batch(cmd, m.resize())
@@ -44,12 +114,14 @@ func (m *Model) messagesKey(msg tea.KeyPressMsg) tea.Cmd {
 	case "esc", "q":
 		m.setFocus(core.FocusAgent)
 		return m.resize()
-	case "tab", "right", "l", "shift+tab", "left", "h":
-		// Two views: the next and the one before are the same.
-		m.showSaved(!m.saved.on)
+	case "tab", "right", "l":
+		m.showF3((m.f3 + 1) % f3Count)
+		return nil
+	case "shift+tab", "left", "h":
+		m.showF3((m.f3 + f3Count - 1) % f3Count)
 		return nil
 	}
-	if m.saved.on {
+	if m.f3 == f3Saved {
 		return m.savedKey(msg)
 	}
 	switch k {
@@ -60,7 +132,7 @@ func (m *Model) messagesKey(msg tea.KeyPressMsg) tea.Cmd {
 		return nil
 	}
 	o := t.Owner()
-	refs := o.TaskRefs()
+	refs := f3Refs(o, m.f3)
 	m.msgCursor = min(max(m.msgCursor, core.NoMessage), len(refs)-1)
 	i := m.msgCursor
 	has := i >= 0 && i < len(refs)
@@ -85,12 +157,12 @@ func (m *Model) messagesKey(msg tea.KeyPressMsg) tea.Cmd {
 		// Within the agent's own list: which agent it is for is e's.
 		if has && i > 0 && refs[i-1].A == r.A {
 			m.msgCursor--
-			return m.do(core.MoveMessage{M: m.machineOf(o).Core.MsgRefOf(o, r), By: -1})
+			return m.moveMessage(o, r, refs[i-1])
 		}
 	case "J", "shift+down":
 		if has && i+1 < len(refs) && refs[i+1].A == r.A {
 			m.msgCursor++
-			return m.do(core.MoveMessage{M: m.machineOf(o).Core.MsgRefOf(o, r), By: 1})
+			return m.moveMessage(o, r, refs[i+1])
 		}
 	case "space", "x":
 		switch {
@@ -125,6 +197,14 @@ func (m *Model) messagesKey(msg tea.KeyPressMsg) tea.Cmd {
 	return nil
 }
 
+// moveMessage has task r of tab o change places with over, the one beside
+// it in the view, of the same agent. Those between them, in the other
+// view, stay where they are in the agent's queue.
+func (m *Model) moveMessage(o *core.Tab, r, over core.TaskRef) tea.Cmd {
+	msg := (*over.List(o))[over.I]
+	return m.do(core.MoveMessage{M: m.machineOf(o).Core.MsgRefOf(o, r), By: over.I - r.I, Over: &msg})
+}
+
 // putIn types message i into t's agent, as a paste and without enter, and
 // gives the agent the keyboard: to change it, or send it as it is.
 func (m *Model) putIn(t *core.Tab, i int) tea.Cmd {
@@ -150,14 +230,55 @@ func (m *Model) editMessage(o *core.Tab, r core.TaskRef) tea.Cmd {
 	return cmd
 }
 
-// messagesBody draws the tasks of tab o, w×h, for the panel's frame: under
-// the label of the agent each is for when the tab has several.
+// queueHeld is why agent a's queue, with messages in it to be sent by
+// themselves, is not sent even when a is idle; "" when it is.
+func queueHeld(a *core.Tab) string {
+	switch {
+	case a == nil || a.AutoCount() == 0:
+		return ""
+	case a.QueuePaused:
+		return "paused: the agent did not take the last one up — look at its pane"
+	case a.ReviewHolds():
+		return "sent once the code review is done"
+	}
+	return ""
+}
+
+// aboutMessage are the rows over message msg, task r of tab o, which the
+// user did not write: who sent it, and why it waits when it does.
+func (m *Model) aboutMessage(o *core.Tab, r core.TaskRef, msg state.Message, w int) []string {
+	from := "from " + clean.Line(msg.Sender())
+	if msg.Origin != "" {
+		from = "by nerdr, to " + msg.Origin + " · it may quote what others wrote"
+	}
+	rows := []string{dim(ansi.Truncate(from, w, "…"))}
+	if r.A == nil || msg.Auto {
+		return rows
+	}
+	waits := "waits for you"
+	if why := m.machineOf(o).Core.WaitsWhy(r.A, msg); why != "" {
+		waits += ": " + clean.Line(why)
+	}
+	for _, row := range wrapRows(waits, w, 2) {
+		rows = append(rows, warn(row))
+	}
+	return rows
+}
+
+// messagesBody draws the tasks of tab o in the view shown, w×h, for the
+// panel's frame: under the label of the agent each is for when the tab has
+// several.
 func (m *Model) messagesBody(o *core.Tab, w, h int) []string {
 	textW := max(w-8, 10) // cursor, box and margins
 	sel := lipgloss.NewStyle().Foreground(accent).Bold(true)
-	lines := []string{m.f3Views(), ""}
-	refs := o.TaskRefs()
-	if len(refs) == 0 {
+	lines := []string{m.f3Views(o), ""}
+	refs := f3Refs(o, m.f3)
+	switch {
+	case len(refs) == 0 && m.f3 == f3Agents:
+		lines = append(lines, "", " "+dim("Nothing from agents."), "",
+			" "+dim("Messages from other agents, a review's findings and what nerdr"),
+			" "+dim("itself tells the agent come here. Most are sent by themselves."))
+	case len(refs) == 0:
 		lines = append(lines, "", " "+dim("No tasks yet."), "",
 			" "+dim("Line up tasks for the agent while it works."),
 			" "+dim("Send them yourself, or let nerdr send them when the agent is idle."))
@@ -198,11 +319,28 @@ func (m *Model) messagesBody(o *core.Tab, w, h int) []string {
 				lines = append(lines, " "+light(r.A.Light)+" "+lipgloss.NewStyle().Bold(true).Render(m.machineOf(o).Core.AgentLabel(o, r.A)))
 			}
 		}
+		if n == 0 || refs[n-1].A != r.A {
+			if why := queueHeld(r.A); why != "" {
+				for _, row := range wrapRows(why, textW, 2) {
+					lines = append(lines, "      "+warn(row))
+				}
+			}
+		}
+		var about []string
+		if m.f3 == f3Agents {
+			about = m.aboutMessage(o, r, msg, textW)
+			if n > 0 && refs[n-1].A == r.A {
+				lines = append(lines, "") // who sent it is over it, not under the last
+			}
+		}
 		rows := wrapRows(msg.Text, textW, core.MessageRows)
 		if n == m.msgCursor {
 			cursorAt = len(lines)
-			rows = wrapLines(msg.Text, textW, room)
-			cursorRows = len(rows)
+			rows = wrapLines(msg.Text, textW, max(room-len(about), 1))
+			cursorRows = len(about) + len(rows)
+		}
+		for _, row := range about {
+			lines = append(lines, "      "+row)
 		}
 		on := n == m.msgCursor && m.focus == core.FocusReview
 		mark := "  "
@@ -215,12 +353,6 @@ func (m *Model) messagesBody(o *core.Tab, w, h int) []string {
 		})
 		if r.A == nil {
 			box = dim("→" + strconv.Itoa(msg.Gone) + " ")
-		}
-		if msg.Origin != "" {
-			lines = append(lines, "      "+dim("by nerdr, to "+msg.Origin+" · it may quote what others wrote"))
-			if n == m.msgCursor {
-				cursorRows++
-			}
 		}
 		for j, row := range rows {
 			switch {

@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/nerdr-dev/nerdr/internal/state"
 	"github.com/nerdr-dev/nerdr/internal/term"
 	"github.com/nerdr-dev/nerdr/internal/workspace"
 )
@@ -288,7 +289,7 @@ func (m *Core) OnReposChanged(msg ReposChangedMsg) Cmd {
 	m.InstallProjectSkills(t)
 	for _, a := range append([]*Tab{t}, t.ExtraAgents()...) {
 		if note := msg.Note(t, a); note != "" {
-			m.AddMessage(a, note, true)
+			m.AddMessage(a, state.ByNerdr, note, true)
 		}
 	}
 	m.SaveSession()

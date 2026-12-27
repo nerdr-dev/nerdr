@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/nerdr-dev/nerdr/internal/agents"
+	"github.com/nerdr-dev/nerdr/internal/state"
 	"github.com/nerdr-dev/nerdr/internal/term"
 	"github.com/nerdr-dev/nerdr/internal/workspace"
 )
@@ -260,7 +261,8 @@ func (m *Core) APISend(id, text string) error {
 	if err != nil {
 		return err
 	}
-	m.AddMessage(a, text, true)
+	// A program's words, not the user's typing: F3 lists it so.
+	m.AddMessage(a, state.ByAPI, text, true)
 	return nil
 }
 

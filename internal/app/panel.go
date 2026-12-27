@@ -306,13 +306,34 @@ func (m *Model) reviewLine(t *core.Tab) string {
 	return line
 }
 
+// fromAgents says how many of tab t's tasks the user did not write, after
+// a count of them all; "" when that is none.
+func fromAgents(t *core.Tab) string {
+	if n := len(t.TaskRefsOf(false)); n > 0 {
+		return ", " + strconv.Itoa(n) + " from agents"
+	}
+	return ""
+}
+
 // messagesLine is the panel's line about t's messages, "" when there are
 // none.
 func (m *Model) messagesLine(t *core.Tab) string {
-	n, auto := len(t.Messages), t.AutoCount()
+	auto, kept, theirs := t.AutoCount(), 0, 0
+	for _, msg := range t.Messages {
+		switch {
+		case msg.Auto:
+		case msg.Mine():
+			kept++
+		default:
+			theirs++
+		}
+	}
 	var parts []string
-	if kept := n - auto; kept > 0 {
+	if kept > 0 {
 		parts = append(parts, core.Plural(kept, "task")+" waiting for you to put in")
+	}
+	if theirs > 0 {
+		parts = append(parts, core.Plural(theirs, "message")+" from agents waiting for you")
 	}
 	if auto > 0 {
 		parts = append(parts, core.Plural(auto, "task")+" sent by itself when the agent is idle")

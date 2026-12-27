@@ -12,6 +12,7 @@ import (
 
 	"github.com/nerdr-dev/nerdr/internal/agents"
 	"github.com/nerdr-dev/nerdr/internal/hooks"
+	"github.com/nerdr-dev/nerdr/internal/state"
 	"github.com/nerdr-dev/nerdr/internal/workspace"
 )
 
@@ -514,7 +515,7 @@ func (m *Core) TabMade(msg TabMadeMsg) Cmd {
 	// From is nil for a tab the user asked for by the API: no agent is told.
 	tell := func(text string) {
 		if msg.From != nil && (m.Live(msg.From) || m.Live(msg.From.Owner())) {
-			m.AddMessageFrom(msg.From, text, true, msg.Confined)
+			m.AddMessageFrom(msg.From, state.ByNerdr, text, true, msg.Confined)
 		}
 	}
 	if msg.Run != "" && m.scheduleMade(msg) {
@@ -535,7 +536,14 @@ func (m *Core) TabMade(msg TabMadeMsg) Cmd {
 	if msg.From != nil && m.Live(msg.From.Owner()) {
 		group = msg.From.Owner().Group
 	}
-	t, cmd := m.AddTabWith(msg.Plan.Branch, msg.Plan.Dir, group, msg.Wts, msg.Kind, msg.Model, msg.Task, msg.Confined)
+	by := state.ByAPI
+	switch {
+	case msg.From != nil:
+		by = senderOf(msg.From, nil)
+	case msg.Run != "": // a scheduled task, which is the user's own
+		by = state.ByUser
+	}
+	t, cmd := m.AddTabWith(msg.Plan.Branch, msg.Plan.Dir, group, msg.Wts, msg.Kind, msg.Model, msg.Task, by, msg.Confined)
 	linked := msg.From != nil && m.Live(msg.From.Owner())
 	if linked {
 		m.LinkTabs(msg.From.Owner(), t)

@@ -172,7 +172,7 @@ func (m *Core) onTesterLook(ev testerLook) Cmd {
 		coders = append(coders, strconv.Itoa(a.Num)+":"+string(a.Agent))
 	}
 	task := tester.Task(strconv.Itoa(num)+":"+string(k), strings.Join(coders, ", "), o.Goal, ev.Base, spec.Focus)
-	a, cmd := m.NewAgentWith(o, k, spec.Model, task, spec.By != nil, spec.Confined || m.TesterConfined(o), nil)
+	a, cmd := m.NewAgentWith(o, k, spec.Model, task, state.ByNerdr, spec.By != nil, spec.Confined || m.TesterConfined(o), nil)
 	if a == nil {
 		m.testerAnswer(o, spec, hooks.Answer{Err: "the tab is gone"})
 		return nil
@@ -273,7 +273,7 @@ func (m *Core) tellCoders(o, ts *Tab, start bool, how string, skip *Tab) {
 		// The agent that asked is answered instead: what it has waiting of
 		// the other kind is taken back all the same.
 		if !taken && c != skip {
-			m.AddMessage(c, text, true)
+			m.AddMessage(c, state.ByNerdr, text, true)
 		}
 	}
 	m.SaveSession()
@@ -301,7 +301,7 @@ func TesterLeftBehind(o, ts *Tab, msgs []state.Message) []state.Message {
 	}
 	msgs, taken := takeOpposite(msgs, ts.Num, string(ts.Agent), false)
 	if !taken {
-		msgs = append(msgs, state.Message{Text: tester.CoderStop(ts.Num, string(ts.Agent), "stayed behind as the tab moved to another machine"), Auto: true})
+		msgs = append(msgs, state.Message{Text: tester.CoderStop(ts.Num, string(ts.Agent), "stayed behind as the tab moved to another machine"), Auto: true, By: state.ByNerdr})
 	}
 	return msgs
 }
@@ -494,7 +494,7 @@ func (m *Core) onTesterTree(ev testerTree) Cmd {
 		}
 		// Marked by where the files come from: a tester outside a sandbox,
 		// as it is or is started again, has it only once the user says.
-		m.AddMessageFrom(ts, tester.Changed(ev.Files), true, m.TesterConfined(o))
+		m.AddMessageFrom(ts, state.ByNerdr, tester.Changed(ev.Files), true, m.TesterConfined(o))
 		Debugf("tester %s: told of %d changed files", m.AgentName(ts), len(ev.Files))
 		m.Tell(PanesMsg{})
 	}

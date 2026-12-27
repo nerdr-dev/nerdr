@@ -10,13 +10,24 @@ Had an idea while the agent is busy? Don't interrupt it. Press
 `ctrl+q m`, write the task, and it waits in F3 until you, or nerdr, give
 it to the agent.
 
-![Three tasks waiting in F3 for the agent](../../../assets/tasks.png)
+![F3 on my tasks: three tasks for the agent, one ticked to be sent by itself, and two messages in the from agents view](../../../assets/tasks.png)
+
+F3 has three views; `→` and `←` step through them, or click one:
+
+- **my tasks**: what you wrote. You choose whether each is sent by itself.
+- **from agents**: what other agents, code reviews and nerdr itself have for
+  the agent. Most of it is sent by itself; see
+  [From agents](#from-agents).
+- **saved prompts**: prompts you [use again and again](#saved-prompts).
+
+The first two show how many messages they hold. If the one F3 would open is
+empty and the other is not, F3 opens the other.
 
 ## Queuing a task
 
 `ctrl+q m` queues a task for the agent whose pane has the keyboard, and
 `ctrl+q M` for several tabs at once. nerdr opens F3 to show it among the
-tab's tasks. The status panel above the agent (`tasks:`) and the `✉n`
+tasks in *my tasks*. The status panel above the agent (`tasks:`) and the `✉n`
 badge on the tab show how many are waiting.
 
 ## Tabs with several agents
@@ -44,6 +55,10 @@ another agent, `d` deletes it.
   and it is sent at the agent's next idle prompt. Ticked tasks are sent in
   order.
 
+Each agent has one queue, whatever view its messages are in: they are sent
+in the order they were queued, but a review's findings and a handoff
+usually go first.
+
 nerdr never types a task in while the agent is asking a question, nor
 while a code review is going on. If the agent shows no response within
 five seconds, nerdr pauses the rest of the queue (`✉n⏸`) until you visit
@@ -58,10 +73,47 @@ the tab, so the order is kept.
 | `e` | Edit, and change who it is for |
 | `y` | Copy |
 | `d` | Delete |
-| `J` / `K` | Move down / up, among the same agent's tasks |
+| `J` / `K` | Move down / up, among the same agent's tasks in the view |
 
 The selected task is shown in full, the others in two rows. Tasks survive
 restarts.
+
+## From agents
+
+Each message here says who sent it: `from agent 2 (codex)`, `from code
+review`, `from plugin …`, `by nerdr`. The keys are the same as for your own
+tasks, and a message you edit stays here.
+
+![F3 on from agents: a review's findings that wait for the user, with why, and a message from another agent that is sent by itself](../../../assets/tasks-from-agents.png)
+
+A message that is not ticked waits for you, and says why:
+
+| Reason | What it means |
+|---|---|
+| `send_findings = "ask"` | [Findings](../../use/code-review/) wait for you unless `send_findings` is `"auto"` |
+| the review has ended | Findings of a review's last round, or of one that was stopped |
+| `[auto] … = "ask"`, or another reason from `[auto]` | nerdr's [message about a pull request](../github/) is for you to read first |
+| it comes from a sandbox | An agent in a sandbox wrote it, and the one it is for runs outside one. nerdr never sends it without your say |
+
+`space` lets nerdr send it when the agent is idle, and `enter` puts it in the
+agent's prompt. The count on *from agents* is orange while something there
+waits for you. If the queue is paused, or waits for a code review to
+finish, F3 says so above the agent's first message.
+
+What ends up here:
+
+- Messages and tasks from other agents, and the prompt of a part
+  [split off](../../use/agents-together/#splitting-work-into-new-tabs) into a tab of its own.
+- Findings from a [code review](../../use/code-review/).
+- What nerdr tells the agent: about repositories added to the tab, its
+  tester, a handoff, or a pull request ([`[auto]`](../github/)).
+- What a [plugin](../plugins/) the agent watches printed.
+- Messages sent through the [API](../../api/overview/).
+
+What you ask for yourself in a panel, such as a request from *My PRs* in
+[F2](../github/) or your comments in F1, is in *my tasks*, and so is a [scheduled
+task](../../use/schedules/). Messages queued
+before nerdr kept who wrote them are sorted by what they say.
 
 ## Saved prompts
 
@@ -76,8 +128,8 @@ prompt for you to change or send (`✎`). Each prompt has its own setting;
 `tab` turns it on and off while you write one. `ctrl+n` saves a new
 prompt, `ctrl+e` changes the one selected.
 
-`→` in F3 shows the same list beside the tab's tasks, and `←` goes
-back (`tab` and `shift+tab` work too):
+F3's last view shows the same list (`tab` and `shift+tab` step through the
+views too):
 
 | Key | Action |
 |---|---|
@@ -97,12 +149,3 @@ The prompts are the same in every repository. They are kept in
 text = "commit, push and open a pull request"
 enter = true
 ```
-
-## What else ends up here
-
-- Findings from a [code review](../../use/code-review/) you chose to keep
-  for later.
-- Requests from *My PRs* in [F2](../github/): review comments and CI
-  fixes for another tab.
-- A message from a sandboxed agent to an agent outside a sandbox, which
-  waits for you rather than being typed in.

@@ -50,6 +50,9 @@ func (rd *reviewDoneDialog) key(m *Model, msg tea.KeyPressMsg) tea.Cmd {
 		}
 	case "2", "esc", "q", "ctrl+c":
 		m.dialog = nil
+		if rd.asks() {
+			m.showF3(f3Agents) // where they are, once F3 is opened
+		}
 	}
 	return nil
 }

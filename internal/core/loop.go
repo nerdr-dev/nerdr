@@ -513,7 +513,7 @@ func (m *Core) Handle(ev Event) (Cmd, bool) {
 		}
 		if ev.Handoff != "" {
 			// First, ahead of what was waiting for the agent before.
-			ev.T.Messages = append([]state.Message{{Text: ev.Handoff, Auto: true, Sandboxed: ev.Sandboxed}}, ev.T.Messages...)
+			ev.T.Messages = append([]state.Message{{Text: ev.Handoff, Auto: true, Sandboxed: ev.Sandboxed, By: state.ByHandoff}}, ev.T.Messages...)
 			m.SaveSession()
 		}
 		if !m.launchStillCurrent(ev.T, ev.SpecKey) {

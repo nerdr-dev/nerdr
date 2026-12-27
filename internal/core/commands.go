@@ -41,7 +41,7 @@ func CommandGroups() []CommandGroup {
 		}},
 		{"Agent and tasks", []CommandEntry{
 			{Key: "a", Label: "Agent", Run: "a"},
-			{Key: "e", Label: "Tasks (F3)", Run: "e", Desc: "the tasks waiting for the agent: yours, and the review's findings"},
+			{Key: "e", Label: "Tasks (F3)", Run: "e", Desc: "the tasks waiting for the agent: your own, and those from other agents, reviews and nerdr"},
 			{Key: "k", Label: "Skills (F4)", Run: "k", Desc: "the agents' skills, nerdr's and others: which the agent has, how much they are used, and switch nerdr's on or off"},
 			{Key: "m", Label: "Task for agent", Run: "m", Desc: "what the agent should do next: sent by itself when the agent is idle, or kept in F3 until then"},
 			{Key: "M", Label: "Task to several tabs", Run: "M", Desc: "one task for the agents of the tabs you tick"},
