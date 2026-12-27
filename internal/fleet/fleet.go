@@ -10,6 +10,7 @@ import (
 	"reflect"
 	"slices"
 	"sync/atomic"
+	"time"
 
 	"github.com/nerdr-dev/nerdr/internal/attach"
 	"github.com/nerdr-dev/nerdr/internal/core"
@@ -42,6 +43,9 @@ type Machine struct {
 	Away   bool
 	// Err is why the last try to connect again failed, while Away.
 	Err string
+	// LoginWait is how long the next try waits, the last having been
+	// refused the login; 0 when it was not. See attach.LoginWait.
+	LoginWait time.Duration
 	// Tries counts the tries to connect again: one under way gives up,
 	// and lets go of what it connected, once it is no longer the last.
 	// Read by the tries' goroutines.

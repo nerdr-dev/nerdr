@@ -1,8 +1,10 @@
 package app
 
 import (
+	"errors"
 	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -368,11 +370,18 @@ func (m *Model) coreGone(mc *fleet.Machine, why string) tea.Cmd {
 
 // redialCore tries to connect to core again, for coreGoneWait. A core on
 // another machine is tried again after that, for as long as the TUI runs:
-// a network that is down is no reason to end, and the agents work on.
+// a network that is down is no reason to end, and the agents work on. One
+// that refuses the login is not tried until mc.LoginWait has passed.
 func (m *Model) redialCore(mc *fleet.Machine) tea.Cmd {
-	redial, name := mc.Redial, mc.Name
+	redial, name, login := mc.Redial, mc.Name, mc.LoginWait
 	try := mc.Tries.Add(1)
 	return func() tea.Msg {
+		for until := time.Now().Add(login); time.Now().Before(until); {
+			if mc.Tries.Load() != try {
+				return nil
+			}
+			time.Sleep(min(time.Until(until), time.Second))
+		}
 		wait := 100 * time.Millisecond
 		deadline := time.Now().Add(coreGoneWait)
 		for {
@@ -388,7 +397,8 @@ func (m *Model) redialCore(mc *fleet.Machine) tea.Cmd {
 				return fleet.Told{Machine: name, Msg: coreBackMsg{conn, try}}
 			}
 			core.Debugf("core: connecting again: %v", err)
-			if time.Now().After(deadline) {
+			var refused *attach.LoginError
+			if time.Now().After(deadline) || errors.As(err, &refused) {
 				return fleet.Told{Machine: name, Msg: coreEndedMsg{err, try}}
 			}
 			time.Sleep(wait)
@@ -420,9 +430,23 @@ func (m *Model) onCoreEnded(mc *fleet.Machine, msg coreEndedMsg) tea.Cmd {
 			"nerdr's core has ended and did not come back ("+msg.err.Error()+"): start nerdr again")
 	}
 	mc.Err = msg.err.Error()
+	var refused *attach.LoginError
+	if errors.As(msg.err, &refused) {
+		mc.LoginWait = attach.LoginWait(mc.LoginWait)
+	} else {
+		mc.LoginWait = 0
+	}
 	m.fleet.Bump()
-	m.toast(mc.Host + ": " + msg.err.Error() + " — trying again")
+	m.toast(mc.Host + ": " + msg.err.Error() + tryingAgain(mc))
 	return m.redialCore(mc)
+}
+
+// tryingAgain says when mc, not back, is tried again.
+func tryingAgain(mc *fleet.Machine) string {
+	if mc.LoginWait > 0 {
+		return " — trying again in " + strconv.Itoa(int(mc.LoginWait.Minutes())) + " minutes"
+	}
+	return " — trying again"
 }
 
 // coreBackMsg is a connection to core again, once it was gone.
@@ -448,7 +472,7 @@ func (m *Model) coreBack(mc *fleet.Machine, conn *attach.Conn, try int64) tea.Cm
 	// A core started again may be of another version: one updated.
 	mc.Screens, mc.Version = mc.Conn.Screens, conn.Version()
 	m.drawnPanes = nil
-	mc.Away, mc.Err = false, ""
+	mc.Away, mc.Err, mc.LoginWait = false, "", 0
 	m.syncInput()
 	mc.Said, m.keysTo = core.ClientState{}, keysTarget{}
 	cmd := m.doOn(mc, core.ClientSays{State: m.clientState(mc)})

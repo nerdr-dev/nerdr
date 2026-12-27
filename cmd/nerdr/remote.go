@@ -191,7 +191,7 @@ func remoteFailed(host, said string, err error) error {
 		strings.Contains(said, "Unknown command: nerdr"):
 		return fmt.Errorf("no nerdr on %s, or not on the PATH of a login shell there: install nerdr on %s", host, host)
 	case last != "":
-		return fmt.Errorf("%s: %s", host, last)
+		return attach.NeedsLogin(said, fmt.Errorf("%s: %s", host, last))
 	}
 	return fmt.Errorf("%s: %w", host, err)
 }

@@ -135,7 +135,9 @@ a connection drops, never ask: a server that needs a password then shows
 A server whose connection is down is grey: its tabs are dimmed, its badge
 has a `✕`, and a tab there shows why in place of its agent. Unless you
 disconnected it, nerdr keeps trying to connect again. Press `r` on one
-of its tabs to connect, or log in, now. The other machines work as before, and nerdr ends only when no
+of its tabs to connect, or log in, now. A server that refuses the login is
+tried less often, after 2, 5 and then every 10 minutes, so that it does not
+ban you for failing to log in. The other machines work as before, and nerdr ends only when no
 machine is left. **Quit** (`q`) stops the agents on every machine that
 is connected, servers too, and the dialog names them all, even when the
 only one is a server. With agents both on this machine and on servers,

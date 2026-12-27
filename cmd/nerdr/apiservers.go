@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/nerdr-dev/nerdr/internal/api"
+	"github.com/nerdr-dev/nerdr/internal/attach"
 	"github.com/nerdr-dev/nerdr/internal/config"
 	"github.com/nerdr-dev/nerdr/internal/core"
 	"github.com/nerdr-dev/nerdr/internal/state"
@@ -154,6 +155,9 @@ type aggregator struct {
 	// retryFirst is how long to wait before connecting to a server again,
 	// twice as long each time it fails, up to retryMax.
 	retryFirst, retryMax time.Duration
+	// loginWait is how long to wait instead when the server refused the
+	// login; see attach.LoginWait.
+	loginWait func(last time.Duration) time.Duration
 	// offEvery is how often whether the user disconnected from a server
 	// in the TUI, or connected to it again, is looked at.
 	offEvery time.Duration
@@ -225,7 +229,7 @@ func runAPIServers(folder string) int {
 
 func newAggregator(version string, out, log io.Writer) *aggregator {
 	return &aggregator{version: version, out: out, log: log, outErr: make(chan struct{}),
-		retryFirst: time.Second, retryMax: time.Minute, offEvery: 10 * time.Second,
+		retryFirst: time.Second, retryMax: time.Minute, loginWait: attach.LoginWait, offEvery: 10 * time.Second,
 		subs: map[string]bool{}, done: make(chan struct{})}
 }
 
@@ -431,9 +435,11 @@ func (a *aggregator) setDown(m *machine, why string) {
 }
 
 // keep keeps server m connected, connecting again after it is lost,
-// waiting longer each time it fails, until the aggregator stops.
+// waiting longer each time it fails, and longer still when it refuses the
+// login, until the aggregator stops.
 func (a *aggregator) keep(m *machine) {
 	wait := a.retryFirst
+	var login time.Duration // the last wait for a login, 0 for none
 	sleep := func(d time.Duration) bool {
 		select {
 		case <-a.done:
@@ -445,6 +451,7 @@ func (a *aggregator) keep(m *machine) {
 	for !a.stopped() {
 		name := m.server.Name
 		if a.off != nil && a.off(name) {
+			login = 0
 			a.setDown(m, offWhy)
 			if !sleep(a.offEvery) {
 				return
@@ -467,12 +474,26 @@ func (a *aggregator) keep(m *machine) {
 		if err != nil {
 			fmt.Fprintf(a.log, "nerdr api: %s: %v\n", name, err)
 			a.setDown(m, err.Error())
+			var refused *attach.LoginError
+			if errors.As(err, &refused) {
+				login = a.loginWait(login)
+				// Disconnected from in the TUI meanwhile, as is known once
+				// that has closed, it is so here too.
+				for until := time.Now().Add(login); time.Now().Before(until) && (a.off == nil || !a.off(name)); {
+					if !sleep(min(a.offEvery, time.Until(until))) {
+						return
+					}
+				}
+				continue
+			}
+			login = 0
 			if !sleep(wait) {
 				return
 			}
 			wait = min(wait*2, a.retryMax)
 			continue
 		}
+		login = 0
 		since := time.Now()
 		a.connected(m, tr, w)
 		if a.stopped() {
@@ -982,8 +1003,9 @@ func apiRemoteFailed(host, said string, err error) error {
 	case strings.Contains(said, "nerdr: not found") || strings.Contains(said, "nerdr: command not found") ||
 		strings.Contains(said, "Unknown command: nerdr"):
 		return fmt.Errorf("no nerdr on %s, or not on the PATH of a login shell there: install nerdr on %s", host, host)
-	case strings.Contains(said, "Permission denied") || strings.Contains(said, "Host key verification failed"):
-		return fmt.Errorf("%s (ssh asks nothing here: the server needs a key that logs in by itself, and a known host key)", last)
+	case strings.Contains(said, "Permission denied") || strings.Contains(said, "Host key verification failed") ||
+		strings.Contains(said, "Too many authentication failures"):
+		return attach.NeedsLogin(said, fmt.Errorf("%s (ssh asks nothing here: the server needs a key that logs in by itself, and a known host key)", last))
 	case last != "":
 		return errors.New(last)
 	case err == nil || err == io.EOF:
