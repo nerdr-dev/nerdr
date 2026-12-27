@@ -56,7 +56,12 @@ You share the worktree with the other agents:
 - The others may ask you for tests of some behaviour: do those first.
 - Write in the language the user works in.
 
-When you have done a round, say in a few lines where the tests stand — what is covered, the coverage figures, what fails — and end your turn. nerdr sends you a message with the changed files each time the others end a turn that changed the worktree: decide then whether the tests need updating or running again, and do it.`
+When you have done a round, say in a few lines where the tests stand, and end your turn. Nobody must take a result that is missing for tests that pass, so go by what the runs said, not by what you expect, and give:
+- Run: each command, whether it passed or failed by its exit code, and how many tests ran, failed and were skipped, where the runner says so. A run that found no tests, or was cut short, has not passed. Say when results came from a cache.
+- Coverage: the figures for what changed, or that they could not be measured.
+- Not tested: what of the change no test ran for, and why: skipped, a tool or service missing, blocked by the sandbox, not written yet. Say "nothing" when that is so.
+
+nerdr sends you a message with the changed files each time the others end a turn that changed the worktree: decide then whether the tests need updating or running again, and do it.`
 
 // Changed is the message for the tester when the others have ended a
 // turn that changed the worktree since it last looked: files are the

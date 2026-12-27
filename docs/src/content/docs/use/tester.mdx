@@ -79,6 +79,13 @@ tests and test data, to run tests while the others are not editing, not to
 commit, and to keep what it sends short: what it tested, the coverage of
 what changed, and what fails.
 
+Each round ends with where the tests stand: the commands it ran and how
+each ended, with how many tests ran, failed and were skipped; the coverage
+of what changed; and what no test ran for, and why, such as a tool that is
+missing or a service the sandbox blocks. It is told that a run that found
+no tests has not passed. This is the agent's own account, not something
+nerdr checks: CI is still what says whether the tests pass.
+
 ## Stopping it
 
 Close its pane: `×`, or `ctrl+q t x` in it. Or ask an agent, which runs

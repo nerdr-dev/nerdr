@@ -64,7 +64,7 @@ agent = "codex"
 	h.keys("\r")
 	h.waitFor("2:codex · tester", 10*time.Second)
 	h.waitGone("Take over the testing of", 5*time.Second)
-	h.waitFor(`Write\ in\ the\ language`, 10*time.Second) // its task
+	h.waitFor(`got: -\ Not\ tested:`, 10*time.Second) // its task, the end of it
 	h.waitFor(`is\ now\ this`, 15*time.Second)
 
 	// The agent changes the worktree: once its turn is over and the wait
