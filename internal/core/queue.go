@@ -123,10 +123,24 @@ func (a *Agent) AtPrompt() bool {
 func (a *Agent) TypeMessage(msg string, now time.Time) Cmd {
 	a.Pane.Input(Paste(msg))
 	a.AwaitWork, a.SentAt, a.EnterAt = true, now, time.Time{}
+	a.SentGen = a.Gen
 	a.EnterAgain, a.Unsent = 0, false
 	a.Begun = false // on this one
 	a.SentCommand = strings.HasPrefix(msg, "/") || strings.HasPrefix(msg, "!")
 	return After(EnterAfter, SendEnter{ID: a.ID, Gen: a.Gen})
+}
+
+// EnterToCome reports whether enter is still to be pressed after a message
+// from the queue, or may be pressed again (see checkSubmitted): anything
+// typed in to the agent now would be sent with it.
+func (a *Agent) EnterToCome() bool {
+	if !a.SentAt.IsZero() && a.EnterAt.IsZero() {
+		// The first is on its way whether or not the agent has been seen
+		// working since; to another program, PressEnter drops it.
+		return a.SentGen == a.Gen
+	}
+	return a.AwaitWork && hooks.ReportsPrompt(a.Hook.Source) && !a.SentCommand &&
+		a.EnterAgain < EnterAgainMax && !a.Hook.WorkingAt.After(a.EnterAt)
 }
 
 // PressEnter presses enter after a message typed in to the program with
@@ -252,10 +266,12 @@ func Checkbox(on bool) string {
 // deliverQueue types the tab's next auto message in if the agent is ready
 // for it.
 func (m *Core) DeliverQueue(t *Tab, now time.Time) Cmd {
+	t.noteDraft(now)
+	m.keepDraft(t)
 	if t.Pane != nil && !t.InSandbox {
 		m.HoldSandboxed(t)
 	}
-	if !t.ReadyForMessage(t.ReviewHolds()) {
+	if !t.ReadyForMessage(t.ReviewHolds()) || m.draftHolds(t) {
 		return nil
 	}
 	i := t.NextAuto()

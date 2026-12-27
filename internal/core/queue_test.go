@@ -68,6 +68,36 @@ func TestPressEnterIsForTheProgramItWasTypedInTo(t *testing.T) {
 	}
 }
 
+// TestEnterToCome: from a message typed in until its last enter.
+func TestEnterToCome(t *testing.T) {
+	a := silent(t)
+	now := time.Now()
+	check := func(when string, want bool) {
+		t.Helper()
+		if a.EnterToCome() != want {
+			t.Errorf("%s: %v", when, !want)
+		}
+	}
+	check("nothing sent", false)
+	a.TypeMessage("a task", now)
+	check("typed in", true)
+	a.Gen++
+	check("another program since", false)
+	a.Gen--
+	a.AwaitWork = false // seen working, by Classify, before the enter
+	check("taken for at work, enter still to come", true)
+	a.AwaitWork = true
+	a.PressEnter(a.Gen, now)
+	check("sent, with no hook", false)
+	a.Hook = HookAuthority{Source: hooks.ClaudeSource, State: detect.Idle, At: now.Add(-time.Minute)}
+	check("sent, the hook has not said so", true)
+	a.Hook.WorkingAt = now.Add(time.Second)
+	check("taken up", false)
+	a.Hook.WorkingAt = time.Time{}
+	a.EnterAgain = EnterAgainMax
+	check("no more enters", false)
+}
+
 // TestStalledMessageStopsTheQueue: an agent that has drawn nothing long
 // after enter has not taken the message; that is said once, and the rest
 // waits for the user.

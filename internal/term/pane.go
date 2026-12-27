@@ -44,6 +44,10 @@ type Pane struct {
 	// draft follows what of it is not yet sent; see Draft.
 	draftMu sync.Mutex
 	draft   draft
+	// inMu keeps what is typed in the order it is counted, followed and
+	// written; it guards follower, told what is typed: see InputFollowed.
+	inMu     sync.Mutex
+	follower func(b []byte)
 	// base is the position in the program's output the pane started
 	// reading at, and answered how far the queries in it were answered
 	// before; see Attach.
@@ -342,10 +346,49 @@ func (p *Pane) dropWrites() {
 // when the program wants SS3, and a paste arrives bracketed whether or not
 // the program turned bracketed paste on.
 func (p *Pane) Input(b []byte) {
+	p.inMu.Lock()
+	defer p.inMu.Unlock()
+	p.input(b)
+}
+
+// InputIf is Input, unless something has been typed since Inputs was n;
+// it reports whether b was typed.
+func (p *Pane) InputIf(n uint64, b []byte) bool {
+	p.inMu.Lock()
+	defer p.inMu.Unlock()
+	if p.inputs.Load() != n {
+		return false
+	}
+	p.input(b)
+	return true
+}
+
+// InputFollowed is Input, with f told of b and of all that is typed after
+// it, and of clicks, by whomever, in the order it reaches the program; it
+// takes the place of the f before. f is not to type into the pane.
+func (p *Pane) InputFollowed(f func(b []byte), b []byte) {
+	p.inMu.Lock()
+	defer p.inMu.Unlock()
+	p.follower = f
+	p.input(b)
+}
+
+// Follow is InputFollowed with nothing typed yet.
+func (p *Pane) Follow(f func(b []byte)) {
+	p.inMu.Lock()
+	defer p.inMu.Unlock()
+	p.follower = f
+}
+
+// input is Input, with inMu held.
+func (p *Pane) input(b []byte) {
 	p.inputs.Add(1)
 	p.draftMu.Lock()
 	p.draft.feed(b, time.Now())
 	p.draftMu.Unlock()
+	if p.follower != nil {
+		p.follower(b)
+	}
 	p.mu.Lock()
 	app, bp := p.appCursor, p.bracketedPaste
 	p.mu.Unlock()

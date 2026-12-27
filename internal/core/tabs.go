@@ -817,9 +817,16 @@ type Tab struct {
 	RecapWaiting bool       `json:"-"`
 	RecapDue     time.Time  `json:"-"`
 	Typed        *TypedLine `json:"-"`
-	// PromptedInto is the program a prompt was last typed into by TypeIn,
-	// for the enter after it; see PromptEnter.
-	PromptedInto *term.Pane `json:"-"`
+	// PromptedInto is the program a prompt to be sent was typed into by TypeIn,
+	// for the enter after it, and PromptedToken that TypeIn's Token; nil
+	// once anything else is typed in as a paste. See PromptEnter.
+	PromptedInto  *term.Pane `json:"-"`
+	PromptedToken string     `json:"-"`
+	// PromptedAt is the pane's Inputs with that prompt the last of them.
+	PromptedAt uint64 `json:"-"`
+	// PutInto is what TypeIn put in to the agent, until it is sent or
+	// cleared; see draftHolds.
+	PutInto *draft `json:"-"`
 	// LastAt is when Last was set from what was typed, so the agent's log,
 	// read a moment later, cannot put back the prompt before it.
 	LastAt time.Time

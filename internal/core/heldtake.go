@@ -92,6 +92,7 @@ func (m *Core) takeUpAgent(t *Tab) bool {
 	t.Raw = detect.Unknown
 	t.Worked, t.Tasked, t.TakenUp = false, false, true
 	t.Err = ""
+	t.followDraft()
 	t.Changed = time.Now()
 	Debugf("took up %s from the holder: pid %d", m.AgentName(t), p.Pid)
 	m.Tell(StartedMsg{A: m.Ref(t)})
