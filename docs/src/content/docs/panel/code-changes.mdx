@@ -32,6 +32,7 @@ Marks in the list:
 
 - `◆` a file changed since your last visit, including new edits to a
   file that was already changed. `●` marks a live edit, briefly.
+- `⚙` a file that [sets up the agents](#changes-to-the-agents-setup).
 - `✎` a file with notes from the agent.
 - `⚑` a file with findings from a [code review](../../use/code-review/).
 - `»2` a file with your own [comments](#commenting-on-lines), and how
@@ -44,6 +45,24 @@ one, press `[` / `]`, or `↑` from the first file and then `←` / `→`.
 The list is above the diff while the agent is beside the panel. When the
 panel has the screen to itself and is at least 130 columns wide, the list
 goes beside the diff.
+
+### Changes to the agents' setup
+
+`⚙` marks the files that decide what an agent in the repository is told,
+may do or runs: instructions such as `CLAUDE.md` and `AGENTS.md`, what is
+in the agents' own folders (`.claude`, `.codex`, `.agents`, `.cursor` and
+the like: settings, permissions, hooks, skills, commands, subagents),
+`.mcp.json`, Copilot's files in `.github`, the lists of files kept from an agent
+(`.cursorignore`, `.geminiignore`), and `.nerdr.toml`. The title of
+the list counts them, those a filter hides too, and the title of the diff
+says what the file sets up. They are listed also in folders the list
+otherwise leaves out, such as `build/`.
+
+Read these before you merge, or start an agent on the branch, above all in
+a pull request from someone else: a hook there runs on your machine. Press
+`b` for what the whole branch changes. nerdr goes by the files' names. It
+does not judge what is in them, and does not know a script that a hook
+runs from another folder.
 
 ## The diff
 
