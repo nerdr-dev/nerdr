@@ -108,6 +108,8 @@ func (m *Model) Tell(ev core.Event) core.Cmd {
 		m.onCommitFiles(ev)
 	case core.ReposScannedMsg:
 		return toCore(m.rescanned())
+	case core.ScheduleSavedMsg:
+		m.onScheduleSaved(ev)
 	case core.RepoMadeMsg:
 		return toCore(m.repoMade(ev))
 	case core.RepoCheckedMsg:

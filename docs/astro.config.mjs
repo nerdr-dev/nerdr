@@ -57,6 +57,7 @@ export default defineConfig({
 						'use/agents-together',
 						'use/code-review',
 						'use/tester',
+						'use/schedules',
 						'use/progress',
 						'use/remote',
 					],

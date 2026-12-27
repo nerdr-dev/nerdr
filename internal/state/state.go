@@ -19,6 +19,7 @@ import (
 	"github.com/nerdr-dev/nerdr/internal/agents"
 	"github.com/nerdr-dev/nerdr/internal/codereview"
 	"github.com/nerdr-dev/nerdr/internal/denied"
+	"github.com/nerdr-dev/nerdr/internal/schedule"
 	"github.com/nerdr-dev/nerdr/internal/spinoff"
 	"github.com/nerdr-dev/nerdr/internal/statedir"
 	"github.com/nerdr-dev/nerdr/internal/workspace"
@@ -261,6 +262,10 @@ type Session struct {
 	PRs *PRWatch `json:"prs,omitempty"`
 	// Issues is the same for the issues assigned to you.
 	Issues *IssueWatch `json:"issues,omitempty"`
+	// Schedules are the tasks nerdr starts by itself at set times.
+	Schedules []schedule.Schedule `json:"schedules,omitempty"`
+	// ScheduleRuns are the runs of them whose tabs were being made.
+	ScheduleRuns []schedule.Run `json:"schedule_runs,omitempty"`
 	// GroupNames is the group name given to each folder of worktrees in
 	// several repositories, by folder: a tab opened on it again goes in
 	// the same group.

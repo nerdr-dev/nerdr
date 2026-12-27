@@ -277,7 +277,7 @@ func prefixCommand(k string) bool {
 	switch k {
 	case "c", "C", "x", "tab", "o", "<", ",", ">", ".",
 		"b", "pgup", "s", "q", "?", ":", "t",
-		"m", "M", "w", "n", "f", "space", "r", "h", "p", "u", "/", "j", "k", "e", "d", "i", "v":
+		"m", "M", "w", "n", "f", "space", "r", "h", "p", "u", "/", "j", "k", "e", "d", "i", "v", "z":
 		return true
 	}
 	return core.IsGroup(k)
@@ -542,6 +542,8 @@ func (m *Model) run(id string, msg tea.KeyPressMsg) tea.Cmd {
 		return nil
 	case "j":
 		return m.openUnseen()
+	case "z":
+		return m.openSchedules()
 	case "i":
 		// Send the prefix key itself to the agent (or the shell).
 		if p := m.keyPane(); p != nil {

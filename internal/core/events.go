@@ -33,7 +33,7 @@ func init() {
 		WorktreesMadeMsg{}, RepoPRsMsg{}, CheckoutMsg{}, ForkFetchedMsg{},
 		PRFetchedMsg{}, ReviewReadMsg{}, WatchingMsg{}, WorktreeChangedMsg{},
 		ContextMsg{}, ContextFileMsg{}, ConfigSavedMsg{}, ConfigTextMsg{}, SavedLayoutMsg{}, PluginFactsMsg{}, PluginAllowedMsg{},
-		ConversationsReadMsg{}, SearchHitsMsg{}, PromptsMsg{}, UsageMsg{}, CallsMsg{}, MessagesQueuedMsg{},
+		ConversationsReadMsg{}, SearchHitsMsg{}, PromptsMsg{}, UsageMsg{}, CallsMsg{}, MessagesQueuedMsg{}, ScheduleSavedMsg{},
 
 		ChangedMsg{}, RedrawMsg{}, FrameMsg{}, InfoTickMsg{}, WirePanic{},
 	)

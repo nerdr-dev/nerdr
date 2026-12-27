@@ -44,6 +44,13 @@ func (SavedLayout) Do(m *Core) Cmd {
 
 // SaveSession saves the tabs, with how the client lays them out.
 func (m *Core) SaveSession() {
+	if err := m.saveSession(); err != nil {
+		m.Toast("could not save session: " + err.Error())
+	}
+}
+
+// saveSession is SaveSession for what must not go on unless it is saved.
+func (m *Core) saveSession() error {
 	var l Layout
 	if m.Client != nil {
 		l = m.Client.Layout()
@@ -62,14 +69,13 @@ func (m *Core) SaveSession() {
 		s.Tabs = append(s.Tabs, st)
 	}
 	s.Issues = m.SavedIssueWatch()
+	s.Schedules, s.ScheduleRuns = m.Schedules, m.ScheduleRuns
 	s.GroupNames = m.GroupNames
 	s.SandboxHistoryVersion = 1
 	s.SandboxedDirs = m.SandboxedDirs
 	s.SandboxedRepos = m.SandboxedRepos
 	s.SandboxSources = m.SandboxSources
-	if err := state.Save(s); err != nil {
-		m.Toast("could not save session: " + err.Error())
-	}
+	return state.Save(s)
 }
 
 // Restore takes up session sess, as read when nerdr starts: its tabs,
@@ -117,6 +123,7 @@ func (m *Core) Restore(sess state.Session, now time.Time) {
 	}
 	m.LoadPRWatch(sess.PRs)
 	m.LoadIssueWatch(sess.Issues)
+	m.loadSchedules(sess.Schedules, sess.ScheduleRuns, now)
 	m.GroupNames = sess.GroupNames
 	if m.GroupNames == nil {
 		m.GroupNames = map[string]string{}
