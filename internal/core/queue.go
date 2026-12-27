@@ -42,6 +42,13 @@ const (
 	UnsentAfter = 8 * time.Second
 )
 
+// DraftWait is how long after the last key typed into the agent text in
+// its prompt not yet sent holds the queue up: a message typed in would be
+// sent with it. After that it is taken as left there: the guess can be
+// wrong (see term.Pane.Draft), and must not hold the queue up for good.
+// Tests make it short.
+var DraftWait = time.Minute
+
 // SendEnter is the moment to press enter after a message typed in to agent ID,
 // while it runs the program with generation Gen.
 type SendEnter struct {
@@ -86,6 +93,9 @@ func (a *Agent) ReadyForMessage(holds bool) bool {
 		return false
 	}
 	if a.AwaitWork || a.QueuePaused || holds {
+		return false
+	}
+	if draft, at := a.Pane.Draft(); draft && time.Since(at) < DraftWait {
 		return false
 	}
 	exited, _, _ := a.Pane.Exited()

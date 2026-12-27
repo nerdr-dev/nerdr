@@ -60,7 +60,9 @@ in the order they were queued, but a review's findings and a handoff
 usually go first.
 
 nerdr never types a task in while the agent is asking a question, nor
-while a code review is going on. If the agent shows no response within
+while a code review is going on. While text you typed is in the agent's
+prompt and not sent, tasks wait until you send or clear it, for at most a
+minute after your last key. If the agent shows no response within
 five seconds, nerdr pauses the rest of the queue (`✉n⏸`) until you visit
 the tab, so the order is kept.
 
