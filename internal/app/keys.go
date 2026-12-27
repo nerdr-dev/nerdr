@@ -277,7 +277,7 @@ func prefixCommand(k string) bool {
 	switch k {
 	case "c", "C", "x", "tab", "o", "<", ",", ">", ".",
 		"b", "pgup", "s", "q", "?", ":", "t",
-		"m", "M", "w", "n", "f", "space", "r", "h", "p", "u", "/", "j", "k", "e", "d", "i", "v", "z":
+		"m", "M", "w", "n", "f", "space", "r", "h", "p", "y", "u", "/", "j", "k", "e", "d", "i", "v", "z":
 		return true
 	}
 	return core.IsGroup(k)
@@ -548,7 +548,7 @@ func (m *Model) run(id string, msg tea.KeyPressMsg) tea.Cmd {
 		// Send the prefix key itself to the agent (or the shell).
 		if p := m.keyPane(); p != nil {
 			if b, err := m.cfg().PrefixByte(); err == nil {
-				p.Write([]byte{b})
+				p.Input([]byte{b}) // typed, as any key: it may move the cursor
 			}
 		}
 		return nil
@@ -607,6 +607,8 @@ func (m *Model) run(id string, msg tea.KeyPressMsg) tea.Cmd {
 		return m.openMessage(true)
 	case "p":
 		return m.openPromptPicker()
+	case "y":
+		return m.openBrief()
 	case "g g":
 		return m.showBranchPR()
 	case "g p":

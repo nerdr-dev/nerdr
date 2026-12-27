@@ -46,6 +46,7 @@ func CommandGroups() []CommandGroup {
 			{Key: "m", Label: "Task for agent", Run: "m", Desc: "what the agent should do next: sent by itself when the agent is idle, or kept in F3 until then"},
 			{Key: "M", Label: "Task to several tabs", Run: "M", Desc: "one task for the agents of the tabs you tick"},
 			{Key: "p", Label: "Saved prompts", Run: "p", Desc: "pick a prompt you keep for typing into agents again and again, such as \"commit, push and open a pull request\"; sent with enter, or put in"},
+			{Key: "y", Label: "Prompt by questions", Run: "y", Desc: "write a prompt by answering questions: the goal, a plan first or not, how thorough, how to verify it, how many reviews; those not answered add nothing"},
 		}},
 		{"Git/GitHub", []CommandEntry{
 			{Key: "g", Label: "Git/GitHub", Run: "g"},

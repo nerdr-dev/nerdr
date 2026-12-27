@@ -86,7 +86,7 @@ var hintOrder = []string{
 	"left", "right", "down", "up",
 	"w", "m", "e", "a", "t", "g",
 	"tab", "f", "1",
-	"r", "p", "M", "k", "h", "l", "o", "/", "u", "?", "s",
+	"r", "p", "y", "M", "k", "h", "l", "o", "/", "u", "?", "s",
 }
 
 // hintEntries are the keys the hint lists now: the prefix's, or those of

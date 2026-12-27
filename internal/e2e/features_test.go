@@ -155,4 +155,18 @@ func TestFeatures(t *testing.T) {
 	h.waitFor("got: bcast", 10*time.Second)
 	h.keys(prefix + "n\r")
 	h.waitFor("got: bcast", 10*time.Second)
+
+	// A prompt by questions: a choice shows what it adds, and with it
+	// taken away the goal is sent as it is written.
+	h.keys(prefix + "y")
+	h.waitFor("Prompt by questions", 2*time.Second)
+	h.keys("briefly")
+	h.keys("\t")
+	h.keys("\x1b[C")
+	h.waitFor("Adds: Go ahead", 2*time.Second)
+	h.keys("\x7f")
+	h.waitGone("Adds: Go ahead", 2*time.Second)
+	h.keys("\r")
+	h.waitGone("Prompt by questions", 2*time.Second)
+	h.waitFor("got: briefly", 10*time.Second)
 }

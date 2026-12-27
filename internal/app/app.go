@@ -203,6 +203,15 @@ type Model struct {
 	f3Picked bool
 	// saved is F3's saved prompts; see prompts.go.
 	saved savedView
+	// briefDraft is the prompt by questions not sent yet, whether its
+	// dialog is open or was closed, by whatever closed it.
+	briefDraft *briefForm
+	// briefTries are the prompts by questions core has been asked to type
+	// in and has not answered for, by the token of each; see briefTyped.
+	briefTries map[string]briefTry
+	// typedInto is the agent core last said it typed into without saying
+	// for which request.
+	typedInto *core.Tab
 	// skills is the F4 screen's; see skillspanel.go.
 	skills skillsView
 	// plugins is the plugins screen's state, and the plugins' screens started.
@@ -895,8 +904,12 @@ func (m *Model) updateOn(mc *fleet.Machine, msg tea.Msg) tea.Cmd {
 	case spinoffHoldLateMsg:
 		return m.spinoffHoldLate(msg.job)
 
+	case briefLateMsg:
+		delete(m.briefTries, msg.token)
+		return nil
+
 	case promptEnterMsg:
-		m.promptEnter(msg.t)
+		m.promptEnter(msg.t, msg.token)
 		return nil
 
 	case quitReadyMsg:

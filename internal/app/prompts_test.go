@@ -4,8 +4,12 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/nerdr-dev/nerdr/internal/core"
+	"github.com/nerdr-dev/nerdr/internal/detect"
 	"github.com/nerdr-dev/nerdr/internal/prompts"
+	"github.com/nerdr-dev/nerdr/internal/state"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
@@ -53,7 +57,7 @@ func TestSavedPromptPicked(t *testing.T) {
 		t.Fatalf("enter uses the one found: %q", tb.Said)
 	}
 	before = tb.Pane.Inputs()
-	m.Update(promptEnterMsg{t: tb})
+	m.Update(promptEnterMsg{t: tb, token: tb.PromptedToken})
 	if tb.Pane.Inputs() != before+1 || cmd == nil {
 		t.Fatal("enter is pressed after a prompt that says so")
 	}
@@ -187,7 +191,7 @@ func TestSavedPromptEnterToItsAgent(t *testing.T) {
 	if cmd == nil {
 		t.Fatal("enter is to follow")
 	}
-	msg := promptEnterMsg{t: tb}
+	msg := promptEnterMsg{t: tb, token: tb.PromptedToken}
 	m.handleKey(keyMsg("f3")) // the keyboard to the panel
 	before := tb.Pane.Inputs()
 	m.Update(msg)
@@ -195,6 +199,8 @@ func TestSavedPromptEnterToItsAgent(t *testing.T) {
 		t.Fatal("enter goes to the agent it was typed into")
 	}
 
+	m.usePrompt(tb, prompts.Prompt{Text: "push", Enter: true})
+	msg.token = tb.PromptedToken
 	old := tb.Pane
 	runningTab(t, m) // restarted: another program in the tab
 	if tb.Pane == old {
@@ -204,5 +210,36 @@ func TestSavedPromptEnterToItsAgent(t *testing.T) {
 	m.Update(msg)
 	if tb.Pane.Inputs() != before {
 		t.Fatal("no enter for a program that never had the prompt")
+	}
+}
+
+// TestPrefixSentToTheAgentIsTyped: the prefix itself, sent with i, is a key
+// like any other: ctrl+a goes to the start of the line, where backspace
+// erases nothing, so a text put in is still there for the queue to wait
+// for, and a late enter is not pressed.
+func TestPrefixSentToTheAgentIsTyped(t *testing.T) {
+	m := testModel(t)
+	tb := runningTab(t, m)
+	tb.Raw = detect.Idle
+	c := &m.home().Core
+	c.Cfg.Prefix = "ctrl+a"
+	m.focus = core.FocusAgent
+	m.do(core.TypeIn{A: m.fleet.Ref(tb), Text: "abc", Enter: true, Token: "a"})
+	m.runCommand("i")
+	before := tb.Pane.Inputs()
+	m.do(core.PromptEnter{A: m.fleet.Ref(tb), Token: "a"})
+	if tb.Pane.Inputs() != before {
+		t.Fatal("enter pressed, though the user had typed the prefix")
+	}
+	c.Program(core.ProgramRef{Pane: c.PaneRef(tb.PaneOf())}).Input([]byte("\x7f\x7f\x7f"))
+	defer func(d time.Duration) { core.DraftWait = d }(core.DraftWait)
+	core.DraftWait = 0 // for what the keys alone say is there
+	tb.Messages = []state.Message{{Text: "next", Auto: true}}
+	time.Sleep(core.QueueQuiet + 100*time.Millisecond)
+	if !tb.ReadyForMessage(false) {
+		t.Fatal("not ready but for the draft: the test shows nothing")
+	}
+	if c.DeliverQueue(tb, time.Now()) != nil {
+		t.Fatal("typed in after the draft")
 	}
 }

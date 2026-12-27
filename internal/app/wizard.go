@@ -45,6 +45,8 @@ type wizard struct {
 	// task is the first thing the agent is asked to do, optional; it is
 	// queued for the new tab.
 	task textarea.Model
+	// brief asks questions to write task by; see brief.go.
+	brief briefIn
 	// field is the one being typed into: fieldBranch, fieldGroup or
 	// fieldTask.
 	field int
@@ -377,6 +379,9 @@ func (w *wizard) machineLines(m *Model, sel lipgloss.Style) []string {
 func (w *wizard) rows() int { return len(w.repos) + len(w.existing) }
 
 func (w *wizard) key(m *Model, msg tea.KeyPressMsg) tea.Cmd {
+	if w.brief.open {
+		return w.brief.form.key(m, msg)
+	}
 	k := msg.String()
 	if w.step == stepCreating {
 		// Fetching and the repository's setup can take minutes; the other
@@ -514,6 +519,9 @@ func (w *wizard) key(m *Model, msg tea.KeyPressMsg) tea.Cmd {
 				}
 			}
 			return w.focusField(fieldBranch)
+		case "ctrl+r":
+			w.focusField(fieldTask)
+			return w.brief.start(&w.task, nil)
 		case "enter":
 			name := strings.TrimSpace(w.branch.Value())
 			if n, ok := issueNumber(name); ok {
@@ -933,6 +941,9 @@ func (w *wizard) pickedRepos() []workspace.Repo {
 }
 
 func (w *wizard) view(m *Model, width, height int) string {
+	if w.brief.open {
+		return w.brief.form.view(m, width, height)
+	}
 	var lines []string
 	// The lists that scroll when the box is taller than the screen, the
 	// one to shorten first first.
@@ -1059,7 +1070,7 @@ func (w *wizard) view(m *Model, width, height int) string {
 				lines = append(lines, line)
 			}
 		}
-		lines = append(lines, "", "Task "+dim("(sent to the agent once it has started)")+":",
+		lines = append(lines, "", "Task "+dim("(sent to the agent once it has started; ")+m.keys("ctrl+r", "by questions")+dim(")")+":",
 			m.onClick(w.task.View(), func(m *Model) tea.Cmd { return w.focusField(fieldTask) }), "")
 		if w.busy != "" {
 			lines = append(lines, warn(w.busy))

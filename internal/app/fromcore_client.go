@@ -1,6 +1,8 @@
 package app
 
 import (
+	"strings"
+
 	tea "charm.land/bubbletea/v2"
 	"github.com/nerdr-dev/nerdr/internal/core"
 	"github.com/nerdr-dev/nerdr/internal/fleet"
@@ -144,7 +146,20 @@ func (m *Model) Tell(ev core.Event) core.Cmd {
 		}
 	case core.TypedInMsg:
 		if a := m.fleet.ByRef(ev.A); a != nil {
-			return toCore(m.typedIn(a, ev.Enter))
+			if ev.Token == "" {
+				m.typedInto = a
+			} else if try, ok := m.briefTries[ev.Token]; ok {
+				delete(m.briefTries, ev.Token)
+				return toCore(m.briefTyped(a, try, ev))
+			} else if !strings.HasPrefix(ev.Token, savedToken) {
+				// Given up on (briefTryFor): the user is at something else.
+				m.toast("the prompt you sent before has reached " + a.Owner().Name)
+				if !ev.Enter {
+					return nil
+				}
+				return toCore(enterAfter(a, ev.Token))
+			}
+			return toCore(m.typedIn(a, ev.Enter, ev.Token))
 		}
 	case core.StartedMsg:
 		// Back at the top of a fresh program, which has the keyboard if its

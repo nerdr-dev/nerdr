@@ -62,9 +62,11 @@ usually go first.
 nerdr never types a task in while the agent is asking a question, nor
 while a code review is going on. While text you typed is in the agent's
 prompt and not sent, tasks wait until you send or clear it, for at most a
-minute after your last key. If the agent shows no response within
-five seconds, nerdr pauses the rest of the queue (`✉n⏸`) until you visit
-the tab, so the order is kept.
+minute after your last key. A prompt nerdr put in for you to change has no
+such limit: tasks wait until you send it, or clear it with `ctrl+c`.
+
+If the agent shows no response within five seconds, nerdr pauses the rest of
+the queue (`✉n⏸`) until you visit the tab, so the order is kept.
 
 ## Editing
 
@@ -93,7 +95,7 @@ A message that is not ticked waits for you, and says why:
 | Reason | What it means |
 |---|---|
 | `send_findings = "ask"` | [Findings](../../use/code-review/) wait for you unless `send_findings` is `"auto"` |
-| the review has ended | Findings of a review's last round, or of one that was stopped |
+| the review has ended | Findings of a review that is over |
 | `[auto] … = "ask"`, or another reason from `[auto]` | nerdr's [message about a pull request](../github/) is for you to read first |
 | it comes from a sandbox | An agent in a sandbox wrote it, and the one it is for runs outside one. nerdr never sends it without your say |
 
@@ -151,3 +153,39 @@ The prompts are the same in every repository. They are kept in
 text = "commit, push and open a pull request"
 enter = true
 ```
+
+## Prompt by questions
+
+A good prompt says more than the goal: whether you want to see a plan
+first, what must not change, how to verify the work. `ctrl+q y` asks for
+these one row each, and puts your answers together into a prompt for the
+agent whose pane has the keyboard. Answer only what matters: a question
+left alone adds nothing, and the goal alone is sent as you wrote it.
+
+| Question | Answer |
+|---|---|
+| Goal | What should change, and for whom |
+| Approach | Do it · plan first and ask you · plan only · look into it without changing files |
+| Care | Quick · thorough · critical |
+| Done when | What you will see when it works |
+| Leave alone | What must not change, or is not part of this |
+| Verify by | Commands to run or steps to try |
+| Reviews | None · the agent's own look · 1 or 2 rounds · until approved · 2 agents at once |
+| Start from | Files, links, how to reproduce it, what was tried |
+| If unsure | Ask you · decide, and list what it assumed |
+| At the end | Leave it uncommitted · commit · open a pull request |
+
+`tab`, `↑` and `↓` move between the questions, and `←` / `→` choose. The
+line under them shows what a choice adds to the prompt, and `ctrl+l` shows
+the whole prompt. `enter` sends it; `ctrl+s` puts it in the agent's prompt
+for you to change first. `esc` keeps your answers until you open the
+questions again. After sending, they start empty.
+
+With *plan only* or *look into it*, the questions about changes (care,
+verifying, reviews and what to do at the end) are left out of the prompt.
+Reviews are [code reviews](../../use/code-review/), and never go more
+rounds than your `rounds` setting.
+
+The same questions help you write a task: press `ctrl+r` in the task
+dialog, or in the new-tab dialog for the tab's first task. What you have
+written becomes the goal.

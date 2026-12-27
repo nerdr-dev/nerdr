@@ -34,6 +34,8 @@ type savedView struct {
 // not into another program started in t since (see core.PromptEnter).
 type promptEnterMsg struct {
 	t *core.Tab
+	// token is that of the core.TypeIn it follows.
+	token string
 }
 
 // loadPrompts reads the saved prompts anew, as they may have been changed
@@ -88,28 +90,37 @@ func (m *Model) usePrompt(a *core.Tab, p prompts.Prompt) tea.Cmd {
 	if a == nil {
 		return nil
 	}
-	return m.do(core.TypeIn{A: m.fleet.Ref(a), Text: p.Text, Enter: p.Enter})
+	return m.do(core.TypeIn{A: m.fleet.Ref(a), Text: p.Text, Enter: p.Enter, Token: savedToken + m.newToken()})
 }
+
+// savedToken starts the token of a saved prompt's core.TypeIn, to tell it
+// from one of a prompt by questions.
+const savedToken = "saved:"
 
 // typedIn gives the keyboard to agent a, just typed in to at the TUI's
 // request (see core.TypedInMsg), and presses enter after it when enter
 // says to.
-func (m *Model) typedIn(a *core.Tab, enter bool) tea.Cmd {
+func (m *Model) typedIn(a *core.Tab, enter bool, token string) tea.Cmd {
 	cmd := tea.Batch(m.goToAgent(a), m.resize())
 	if !enter {
 		m.toast("put in: enter sends it")
 		return cmd
 	}
-	// As in the queue, the agent takes the paste in as text before enter.
-	return tea.Batch(cmd, tea.Tick(core.EnterAfter, func(time.Time) tea.Msg { return promptEnterMsg{t: a} }))
+	return tea.Batch(cmd, enterAfter(a, token))
+}
+
+// enterAfter presses enter after a prompt just typed into agent a: as in
+// the queue, once the agent has taken the paste in as text.
+func enterAfter(a *core.Tab, token string) tea.Cmd {
+	return tea.Tick(core.EnterAfter, func(time.Time) tea.Msg { return promptEnterMsg{t: a, token: token} })
 }
 
 // promptEnter presses enter after a saved prompt, if the agent it was
 // typed into still runs in t: restarted or switched, the program there
 // now never had it.
-func (m *Model) promptEnter(t *core.Tab) {
+func (m *Model) promptEnter(t *core.Tab, token string) {
 	if m.machineOf(t).Core.Live(t) {
-		m.do(core.PromptEnter{A: m.fleet.Ref(t)})
+		m.do(core.PromptEnter{A: m.fleet.Ref(t), Token: token})
 	}
 }
 
