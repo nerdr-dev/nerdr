@@ -1,12 +1,14 @@
 package main
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 
+	"github.com/nerdr-dev/nerdr/internal/attach"
 	"github.com/nerdr-dev/nerdr/internal/config"
 )
 
@@ -76,6 +78,10 @@ func TestRemoteFailedSaysWhatToDo(t *testing.T) {
 		if got := remoteFailed("box", said, nil).Error(); !strings.Contains(got, want) {
 			t.Errorf("%q: %q", said, got)
 		}
+	}
+	var login *attach.LoginError
+	if !errors.As(remoteFailed("box", "me@box: Permission denied (publickey).", nil), &login) {
+		t.Error("a login refused is not said to be one")
 	}
 	if got := versionMismatch("box", 0, "v0.1.0").Error(); !strings.HasSuffix(got, "update nerdr on box") {
 		t.Errorf("older there: %q", got)

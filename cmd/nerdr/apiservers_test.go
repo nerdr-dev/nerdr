@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -568,14 +569,77 @@ func TestCheckWelcome(t *testing.T) {
 
 func TestAPIRemoteFailed(t *testing.T) {
 	for said, want := range map[string]string{
-		"nerdr: no command \"api\"":                                "too old for its API",
-		"sh: 1: nerdr: not found":                                  "no nerdr on box",
-		"me@box: Permission denied (publickey).":                   "needs a key that logs in by itself",
-		"nerdr api: no nerdr runs for /w: start nerdr there first": "no nerdr runs for /w",
+		"nerdr: no command \"api\"":              "too old for its API",
+		"sh: 1: nerdr: not found":                "no nerdr on box",
+		"me@box: Permission denied (publickey).": "needs a key that logs in by itself",
+		"Received disconnect from 10.0.0.2 port 22:2: Too many authentication failures": "needs a key that logs in by itself",
+		"nerdr api: no nerdr runs for /w: start nerdr there first":                      "no nerdr runs for /w",
 	} {
 		if got := apiRemoteFailed("box", said, io.EOF).Error(); !strings.Contains(got, want) {
 			t.Errorf("%q: %q", said, got)
 		}
+	}
+}
+
+// TestServersWaitForALogin: a server that refuses the login is tried again
+// after the wait for that, longer each time, not the one for a connection
+// lost, whichever way it says so; one the user has disconnected from is no
+// longer waited for.
+func TestServersWaitForALogin(t *testing.T) {
+	a := newAggregator("vtest", io.Discard, io.Discard)
+	a.retryFirst, a.retryMax, a.offEvery = time.Millisecond, time.Millisecond, time.Millisecond
+	waits, dials := make(chan time.Duration, 100), make(chan bool, 100)
+	n, tries := 0, 0
+	a.loginWait = func(last time.Duration) time.Duration {
+		waits <- last
+		if n++; n < 3 {
+			return time.Duration(n) * time.Millisecond
+		}
+		return time.Hour
+	}
+	var off atomic.Bool
+	a.off = func(string) bool { return off.Load() }
+	a.dial = func(config.Server) (*transport, error) {
+		dials <- true
+		said := []string{"me@box: Permission denied (publickey).", "Host key verification failed.",
+			"Received disconnect from 10.0.0.2 port 22:2: Too many authentication failures"}[tries%3]
+		tries++
+		return nil, apiRemoteFailed("box", said, io.EOF)
+	}
+	ended := make(chan struct{})
+	go func() {
+		a.keep(&machine{server: config.Server{Name: "box"}, info: machineInfo{Machine: "box"}})
+		close(ended)
+	}()
+	next := func(want time.Duration) {
+		t.Helper()
+		select {
+		case last := <-waits:
+			if last != want {
+				t.Fatalf("the wait before was %v, want %v", last, want)
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatal("not tried again")
+		}
+		<-dials
+	}
+	next(0)
+	next(time.Millisecond)
+	next(2 * time.Millisecond)
+	select {
+	case <-dials:
+		t.Fatal("tried again before the wait was over")
+	case <-time.After(50 * time.Millisecond):
+	}
+	off.Store(true)
+	time.Sleep(50 * time.Millisecond)
+	off.Store(false)
+	next(0)
+	a.stop()
+	select {
+	case <-ended:
+	case <-time.After(5 * time.Second):
+		t.Fatal("still waiting once stopped")
 	}
 }
 

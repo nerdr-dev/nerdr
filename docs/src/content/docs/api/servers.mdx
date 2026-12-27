@@ -158,6 +158,10 @@ server needs a key that logs in by itself, from the machine
 server's host key. If not, the server is shown `down` with what SSH
 said. Log in once by hand, as `ssh SERVER` from that machine, to check.
 
+A server that refuses the login is tried again after 2, 5 and then every
+10 minutes, so that it does not ban you for failing to log in. To have it
+tried at once, start `nerdr api --servers` again.
+
 As with nerdr's window, SSH runs with `ForwardAgent=no` and
 `ForwardX11=no`, and `nerdr` must be on the `PATH` of a login shell on
 each server. A server is reached in one hop: its `nerdr api` is plain,

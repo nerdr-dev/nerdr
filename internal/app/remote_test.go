@@ -1,6 +1,7 @@
 package app
 
 import (
+	"errors"
 	"os"
 	"strings"
 	"testing"
@@ -290,5 +291,47 @@ func TestRemoteTUIIsLaidOutAsCoreSays(t *testing.T) {
 	m, _, _, _ := remoteTUI(t, "cat")
 	if m.sideWidth != 33 {
 		t.Fatalf("side width %d, want core's 33", m.sideWidth)
+	}
+}
+
+// TestRemoteTUIWaitsForALogin: a server that refuses the login is given up
+// at once rather than tried every other second, and then tried again after
+// a wait that grows; r tries it now.
+func TestRemoteTUIWaitsForALogin(t *testing.T) {
+	m, _, _, _ := remoteTUI(t, "sh", "-c", `echo ready; sleep 30`)
+	mc := m.home()
+	mc.Host = "box"
+	dials := 0
+	m.SetRedial(func() (*attach.Conn, error) {
+		dials++
+		return nil, &attach.LoginError{Err: errors.New("Permission denied (publickey).")}
+	})
+	_, cmd := m.Update(core.CoreGoneMsg{})
+	if cmd == nil {
+		t.Fatal("no command")
+	}
+	m.Update(cmd())
+	if dials != 1 || mc.LoginWait != 2*time.Minute || !strings.Contains(mc.Err, "Permission denied") {
+		t.Fatalf("%d tries, wait %v, err %q", dials, mc.LoginWait, mc.Err)
+	}
+	if got := strings.Join(m.greyLines(mc, 100, 12), "\n"); !strings.Contains(got, "trying again in 2 minutes") || !strings.Contains(got, "try again now") {
+		t.Fatalf("grey tab says %q", got)
+	}
+	// The next try refused too, as after the wait.
+	m.onCoreEnded(mc, coreEndedMsg{&attach.LoginError{Err: errors.New("no")}, mc.Tries.Load()})
+	if mc.LoginWait != 5*time.Minute {
+		t.Fatalf("then waits %v", mc.LoginWait)
+	}
+	// A network down is tried as ever.
+	m.onCoreEnded(mc, coreEndedMsg{errors.New("no route"), mc.Tries.Load()})
+	if mc.LoginWait != 0 {
+		t.Fatalf("waits %v for a network down", mc.LoginWait)
+	}
+	mc.LoginWait = 10 * time.Minute
+	if cmd = m.greyKey(mc, "r"); cmd == nil {
+		t.Fatal("r does nothing")
+	}
+	if cmd(); dials != 2 {
+		t.Fatalf("%d tries after r", dials)
 	}
 }

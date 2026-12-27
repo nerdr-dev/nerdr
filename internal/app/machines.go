@@ -91,6 +91,11 @@ func (m *Model) greyKey(mc *fleet.Machine, k string) tea.Cmd {
 			return m.login(s)
 		}
 		m.toast(m.goneToast(mc))
+		if mc.LoginWait > 0 {
+			// No use waiting: the user may have unlocked the key.
+			mc.LoginWait = 0
+			return m.redialCore(mc)
+		}
 		return nil
 	case mc.Gone == "":
 		m.toast(m.goneToast(mc))
@@ -113,7 +118,7 @@ func (m *Model) connectAgain(mc *fleet.Machine) tea.Cmd {
 		// Asked for by the user: ssh may ask for a password.
 		return m.login(s)
 	}
-	mc.Gone, mc.Away = "", true
+	mc.Gone, mc.Away, mc.LoginWait = "", true, 0
 	m.fleet.Bump()
 	m.toast(m.goneToast(mc))
 	return m.redialCore(mc)
@@ -161,11 +166,13 @@ func (m *Model) greyLines(mc *fleet.Machine, w, h int) []string {
 	default:
 		why := "connecting again…"
 		if mc.Err != "" {
-			why = mc.Err + " — trying again"
+			why = mc.Err + tryingAgain(mc)
 		}
 		lines = append(lines, "  "+dim(why))
 		if _, ok := m.server(mc); ok && mc.Err != "" {
 			lines = append(lines, "", "  "+m.keys("r", "log in"))
+		} else if mc.LoginWait > 0 {
+			lines = append(lines, "", "  "+m.keys("r", "try again now"))
 		}
 	}
 	return framed(fitLines(lines, w-2, h-2), w, h, name, m.focus == core.FocusAgent)
