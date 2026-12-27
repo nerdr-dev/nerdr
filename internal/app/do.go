@@ -44,6 +44,15 @@ func (m *Model) doCheckedOn(mc *fleet.Machine, r core.Request) (tea.Cmd, bool) {
 	return cmd, true
 }
 
+// cutOff reports whether mc is known not to be there to do anything:
+// doChecked asks it nothing then.
+func (m *Model) cutOff(mc *fleet.Machine) bool {
+	if mc.Conn == nil {
+		return mc.Core.Copy
+	}
+	return mc.Away || mc.Gone != ""
+}
+
 // forOf is the machine to do r: that of the tab or pane it names, else
 // that of the dialog open or the active tab (dialogOn).
 func (m *Model) forOf(r core.Request) *fleet.Machine {

@@ -116,7 +116,7 @@ func TestWalkingTabsKeepsThePrefix(t *testing.T) {
 	// Any other key ends the walk and goes to the agent.
 	m.handleKey(tea.KeyPressMsg{Code: 'q', Mod: tea.ModCtrl})
 	m.handleKey(tea.KeyPressMsg{Code: tea.KeyLeft})
-	m.handleKey(keyMsg("y"))
+	m.handleKey(keyMsg("Z"))
 	if m.prefix || m.nav || m.dialog != nil {
 		t.Fatalf("typing ends the walk: prefix %v, %T", m.prefix, m.dialog)
 	}

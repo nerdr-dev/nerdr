@@ -36,6 +36,8 @@ import (
 // several set, for any of the tabs.
 type messageDialog struct {
 	input textarea.Model
+	// brief asks questions to write input by; see brief.go.
+	brief briefIn
 	// broadcast lists every tab to pick from; picked is by tab.
 	broadcast bool
 	picked    map[core.TabRef]bool
@@ -176,6 +178,9 @@ func (d *messageDialog) targets(m *Model) []*core.Tab {
 }
 
 func (d *messageDialog) key(m *Model, msg tea.KeyPressMsg) tea.Cmd {
+	if d.brief.open {
+		return d.brief.form.key(m, msg)
+	}
 	k := msg.String()
 	switch k {
 	case "esc", "ctrl+c":
@@ -194,6 +199,9 @@ func (d *messageDialog) key(m *Model, msg tea.KeyPressMsg) tea.Cmd {
 			}
 			return d.input.Focus()
 		}
+	case "ctrl+r":
+		d.inList = false
+		return d.brief.start(&d.input, d.fit)
 	case "ctrl+t":
 		if len(d.choices()) > 1 {
 			d.pickNext()
@@ -260,8 +268,7 @@ func (d *messageDialog) key(m *Model, msg tea.KeyPressMsg) tea.Cmd {
 			req := core.AddMessages{To: to, Text: d.input.Value(), Auto: d.auto}
 			if d.sent != nil {
 				// Unique among the clients of a core, which may all be told.
-				m.lastQueued++
-				req.Token = strconv.FormatInt(queuedEpoch, 36) + "-" + strconv.Itoa(m.lastQueued)
+				req.Token = m.newToken()
 				if m.queuedSent == nil {
 					m.queuedSent = map[string]tea.Msg{}
 				}
@@ -320,6 +327,12 @@ func (d *messageDialog) key(m *Model, msg tea.KeyPressMsg) tea.Cmd {
 // queuedEpoch tells this client's tokens from another's.
 var queuedEpoch = time.Now().UnixNano()
 
+// newToken names a request in core's answer to it.
+func (m *Model) newToken() string {
+	m.lastQueued++
+	return strconv.FormatInt(queuedEpoch, 36) + "-" + strconv.Itoa(m.lastQueued)
+}
+
 // onQueued is core saying what a message with a token was queued for:
 // what was to follow once it was, if it was for every agent, is done.
 func (m *Model) onQueued(ev core.MessagesQueuedMsg) tea.Cmd {
@@ -350,6 +363,9 @@ func (d *messageDialog) fit(m *Model) {
 }
 
 func (d *messageDialog) view(m *Model, w, h int) string {
+	if d.brief.open {
+		return d.brief.form.view(m, w, h)
+	}
 	var lines []string
 	title := "Task"
 	if d.broadcast {
@@ -403,9 +419,9 @@ func (d *messageDialog) view(m *Model, w, h int) string {
 	}
 	lines = append(lines, "")
 	if d.broadcast {
-		lines = append(lines, m.keys("enter", "queue", "", core.NewLineHint, "tab", "text ⇄ tabs", " ", "pick", "a", "all", "esc", "cancel"))
+		lines = append(lines, m.keys("enter", "queue", "", core.NewLineHint, "ctrl+r", "by questions", "tab", "text ⇄ tabs", " ", "pick", "a", "all", "esc", "cancel"))
 	} else {
-		keys := []string{"enter", core.OnOff(d.editing != nil, "save", "add"), "", core.NewLineHint, "tab", "by itself on/off"}
+		keys := []string{"enter", core.OnOff(d.editing != nil, "save", "add"), "", core.NewLineHint, "ctrl+r", "by questions", "tab", "by itself on/off"}
 		if len(d.choices()) > 1 {
 			keys = append(keys, "ctrl+t", "to whom")
 		}

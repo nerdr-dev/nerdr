@@ -307,7 +307,7 @@ func (m *Model) dialogMouse(ev tea.MouseMsg) tea.Cmd {
 		return m.zoneFns[id](m, ev)
 	case press:
 		switch m.dialog.(type) {
-		case *wizard, *messageDialog, *renamer, *noteDialog, *commitDialog:
+		case *wizard, *messageDialog, *renamer, *noteDialog, *commitDialog, *briefForm:
 			// Holds something typed; esc it is.
 		case *reviewDoneDialog:
 			// Told of once: a stray click would lose it unread.

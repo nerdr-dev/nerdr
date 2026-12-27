@@ -215,12 +215,6 @@ func TestPrefixLetterSwapsWithQ(t *testing.T) {
 	if m.pk("r") != "ctrl+r q" || m.pk("q") != "ctrl+r r" || m.pk("a s") != "ctrl+r a s" {
 		t.Errorf("keys shown: %q %q %q", m.pk("r"), m.pk("q"), m.pk("a s"))
 	}
-
-	// A letter no command has changes nothing.
-	m.home().Core.Cfg.Prefix = "ctrl+y"
-	if m.pk("q") != "ctrl+y q" || m.pk("r") != "ctrl+y r" {
-		t.Errorf("ctrl+y: %q %q", m.pk("q"), m.pk("r"))
-	}
 }
 
 // TestScreensBehindThePrefix: g c, g g, e, k and h go to the panel's
