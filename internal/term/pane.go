@@ -41,6 +41,9 @@ type Pane struct {
 
 	// inputs counts what has been typed into it; see Inputs.
 	inputs atomic.Uint64
+	// draft follows what of it is not yet sent; see Draft.
+	draftMu sync.Mutex
+	draft   draft
 	// base is the position in the program's output the pane started
 	// reading at, and answered how far the queries in it were answered
 	// before; see Attach.
@@ -340,6 +343,9 @@ func (p *Pane) dropWrites() {
 // the program turned bracketed paste on.
 func (p *Pane) Input(b []byte) {
 	p.inputs.Add(1)
+	p.draftMu.Lock()
+	p.draft.feed(b, time.Now())
+	p.draftMu.Unlock()
 	p.mu.Lock()
 	app, bp := p.appCursor, p.bracketedPaste
 	p.mu.Unlock()

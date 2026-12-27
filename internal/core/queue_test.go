@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/nerdr-dev/nerdr/internal/agents"
 	"github.com/nerdr-dev/nerdr/internal/detect"
 	"github.com/nerdr-dev/nerdr/internal/hooks"
 	"github.com/nerdr-dev/nerdr/internal/spinoff"
@@ -276,5 +277,34 @@ func TestClassifyWaitingOnSpinoffIsBlocked(t *testing.T) {
 	a.Spinoff = &spinoff.Pending{Next: []spinoff.Part{{ID: "p1"}}}
 	if a.Classify(false, time.Now()); a.Light != StBlocked {
 		t.Fatalf("%s", a.Light.Label())
+	}
+}
+
+// TestDraftHoldsTheQueue: text in the agent's prompt not yet sent holds
+// the queue up, or the message typed in would be sent with it; sent, or
+// left there long enough, it does not. Claude's typing counts as well.
+func TestDraftHoldsTheQueue(t *testing.T) {
+	a := silent(t, state.Message{Text: "next", Auto: true})
+	a.Agent = agents.Claude
+	c := &Core{Tabs: []*Tab{{AgentState: *a}}}
+	tb := c.Tabs[0]
+	ref := ProgramRef{Pane: c.PaneRef(tb.OwnPane())}
+	typed := func(s string) {
+		Type{Ref: ref, B: []byte(s), User: true}.Do(c)
+		time.Sleep(QueueQuiet + 100*time.Millisecond)
+	}
+	typed("fix the par")
+	if tb.ReadyForMessage(false) {
+		t.Fatal("ready with a draft in the prompt")
+	}
+	typed("ser\r")
+	if !tb.ReadyForMessage(false) {
+		t.Fatal("not ready once it was sent")
+	}
+	typed("left there")
+	defer func(d time.Duration) { DraftWait = d }(DraftWait)
+	DraftWait = time.Millisecond
+	if !tb.ReadyForMessage(false) {
+		t.Fatal("a draft left alone holds the queue for good")
 	}
 }
