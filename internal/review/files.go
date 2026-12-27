@@ -6,6 +6,7 @@ package review
 import (
 	"strings"
 
+	"github.com/nerdr-dev/nerdr/internal/agents"
 	"github.com/nerdr-dev/nerdr/internal/git"
 	"github.com/nerdr-dev/nerdr/internal/order"
 	"github.com/nerdr-dev/nerdr/internal/walkthrough"
@@ -286,7 +287,13 @@ var ignoredSubstr = []string{
 	"node_modules/", ".next/", "dist/", "build/", "out/",
 }
 
+// ignoredPath is whether path is one of the files left out of the list, as
+// built or fetched. What sets up the agents never is, so a skill called
+// build cannot change unseen.
 func ignoredPath(path string) bool {
+	if agents.SetupPart(path) != "" {
+		return false
+	}
 	for _, s := range ignoredSubstr {
 		if strings.Contains(path, s) {
 			return true
@@ -295,11 +302,21 @@ func ignoredPath(path string) bool {
 	return false
 }
 
+// setupPart is what f sets up for the agents in the repository (see
+// agents.SetupPart): by the name it had, too, when it was moved, as that is
+// setup that is gone. What a copy was made from is still there.
+func setupPart(f git.FileStatus) string {
+	if what := agents.SetupPart(f.Path); what != "" || !strings.Contains(f.Code, "R") {
+		return what
+	}
+	return agents.SetupPart(f.OldPath)
+}
+
 func hideIgnoredFiles(files []git.FileStatus) []git.FileStatus {
 	// A new slice, not files[:0]: files is often m.files itself.
 	out := make([]git.FileStatus, 0, len(files))
 	for _, f := range files {
-		if !ignoredPath(f.Path) {
+		if !ignoredPath(f.Path) || setupPart(f) != "" {
 			out = append(out, f)
 		}
 	}

@@ -63,6 +63,18 @@ func (m Model) render() string {
 	if m.name != "" {
 		filesTitle = m.name + " · " + filesTitle
 	}
+	// First, as a narrow list cuts the title at its end. Of all the files,
+	// also those a filter or a folded folder leaves out: this is then all
+	// there is to say that they changed.
+	setup := 0
+	for _, f := range m.files {
+		if setupPart(f) != "" {
+			setup++
+		}
+	}
+	if setup > 0 {
+		filesTitle = fmt.Sprintf("%s %d agent setup · %s", setupMark, setup, filesTitle)
+	}
 	if m.refreshing {
 		filesTitle = m.spinner.View() + " " + filesTitle
 	}
@@ -80,6 +92,11 @@ func (m Model) render() string {
 				diffTitle += "  [old code]"
 			case diffModeNewFull:
 				diffTitle += "  [whole file, changes marked]"
+			}
+		}
+		if status, ok := m.currentFileStatus(); ok {
+			if what := setupPart(status); what != "" {
+				diffTitle += "  [" + setupMark + " agent setup: " + what + "]"
 			}
 		}
 		if tabs := m.sharedWith(p); len(tabs) > 0 {
@@ -554,6 +571,9 @@ func (m Model) emptyFiles() (lines []string, button int) {
 	}, 2
 }
 
+// setupMark marks a file that sets up the agents (see agents.SetupPart).
+const setupMark = "⚙"
+
 func (m Model) treeItems(width int) []string {
 	rows := m.flatRows()
 	// note is what stands behind a file's name in place of its folder:
@@ -579,6 +599,10 @@ func (m Model) treeItems(width int) []string {
 	withWhy := map[string]bool{}
 	for _, note := range m.whyIndex.All() {
 		withWhy[note.File] = true
+	}
+	setup := map[string]bool{}
+	for _, f := range m.files {
+		setup[f.Path] = setupPart(f) != ""
 	}
 	comments := m.commentCounts()
 	items := make([]string, len(rows))
@@ -610,6 +634,10 @@ func (m Model) treeItems(width int) []string {
 		name = printableLine(name)
 		if ignoredPath(n.path) {
 			name = dimStyle.Render(name)
+		}
+		if setup[n.path] {
+			// Right after the name, where a narrow pane does not cut it.
+			check = " " + warnStyle.Render(setupMark) + check
 		}
 		row := indent + "  " + statusColor(n.status).Render(statusMark(n.status)) + " " + name + check +
 			m.fileMarks(n.path, withWhy[n.path]) + commentsMark(comments[n.path])
