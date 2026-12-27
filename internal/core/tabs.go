@@ -49,7 +49,10 @@ var TabVars = []string{"NERDR", "NERDR_SOCKET", "NERDR_TAB", "NERDR_NO_SOCKET", 
 // TMUX or KITTY_WINDOW_ID talks past nerdr to it.
 var HostVars = []string{
 	"CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT", "CLAUDE_CODE_CHILD_SESSION", "CLAUDE_CODE_SESSION_ID",
-	"CLAUDE_CODE_MESSAGING_TOKEN", "CODEX_THREAD_ID", "OMPCODE",
+	"CLAUDE_CODE_MESSAGING_TOKEN", "CLAUDE_CODE_MESSAGING_SOCKET", "CLAUDE_CODE_CHILD_NOTES_DIR",
+	"CLAUDE_CODE_EXECPATH", "CLAUDE_CODE_SESSION_ATTENDED", "CLAUDE_CODE_STARTER_READS_FOLDER_SETTINGS",
+	"CLAUDE_CODE_PERSONS_COREDUMP_FILTER", "CLAUDE_PID", "CLAUDE_EFFORT", "AI_AGENT",
+	"CODEX_THREAD_ID", "OMPCODE",
 	"TERM_PROGRAM", "TERM_PROGRAM_VERSION", "TERM_SESSION_ID", "ITERM_SESSION_ID",
 	"LC_TERMINAL", "LC_TERMINAL_VERSION", "WEZTERM_PANE", "KITTY_WINDOW_ID", "WT_SESSION",
 	"TMUX", "TMUX_PANE", "STY", "ZELLIJ", "ZELLIJ_SESSION_NAME", "ZELLIJ_PANE_ID",
@@ -97,8 +100,14 @@ func GlobalEnvFrom(base []string) []string { return nerdrEnv(withoutTabVars(base
 // withoutTabVars is base without the variables a tab sets: herdr's are
 // set for the tab in hooks.go, none inherited.
 func withoutTabVars(base []string) []string {
+	byClaude := slices.Contains(base, "CLAUDECODE=1")
 	return slices.DeleteFunc(slices.Clone(base), func(kv string) bool {
 		name, _, _ := strings.Cut(kv, "=")
+		if byClaude && kv == "GIT_EDITOR=true" {
+			// Claude's, for git to open no editor in its commands: in a
+			// terminal of the user's, git commit is to open theirs.
+			return true
+		}
 		return strings.HasPrefix(name, "HERDR_") || slices.Contains(TabVars, name) || slices.Contains(HostVars, name)
 	})
 }
