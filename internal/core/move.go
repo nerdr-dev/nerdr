@@ -318,7 +318,7 @@ func (q MoveStart) Do(m *Core) Cmd {
 	m.movesOut[q.Job] = &moveOut{t: t, have: q.Have, dir: dir}
 	t.Moving = &MoveWait{Job: q.Job}
 	if q.Handoff && t.AgentRunning() && !t.QueuePaused {
-		w := &HandoffWait{Move: true, Asked: state.Message{Text: handoff.MoveRequest(t.Agent), Auto: true}, AskedAt: time.Now()}
+		w := &HandoffWait{Move: true, Asked: state.Message{Text: handoff.MoveRequest(t.Agent), Auto: true, By: state.ByNerdr}, AskedAt: time.Now()}
 		t.Messages = append([]state.Message{w.Asked}, t.Messages...)
 		t.Handoff = w
 		m.SaveSession()
@@ -1010,7 +1010,7 @@ func (m *Core) onMoveLanded(ev moveLanded) Cmd {
 		return m.Tell(MoveLandedMsg{Job: q.Job, Err: string(q.Kind) + " is no longer set to run in a sandbox there, and the tab's agent was in one"})
 	}
 	t, cmd := m.addTab(AddTab{ID: q.ID, Name: man.Name, Dir: ev.dir, Group: man.Group, Wts: ev.wts, Kind: q.Kind,
-		Task: ev.prompt, Goal: man.Goal, Sandboxed: man.Sandboxed, ImportedSandboxed: q.Sandboxed || man.Sandboxed})
+		Task: ev.prompt, By: state.ByHandoff, Goal: man.Goal, Sandboxed: man.Sandboxed, ImportedSandboxed: q.Sandboxed || man.Sandboxed})
 	t.Note = man.Note
 	for _, msg := range man.Messages {
 		msg.Text = clip(msg.Text, 64<<10)

@@ -1,8 +1,10 @@
 package core
 
 import (
+	"fmt"
 	"strconv"
 
+	"github.com/nerdr-dev/nerdr/internal/config"
 	"github.com/nerdr-dev/nerdr/internal/state"
 )
 
@@ -70,6 +72,46 @@ func (t *Tab) TaskRefs() []TaskRef {
 		out = append(out, TaskRef{I: i})
 	}
 	return out
+}
+
+// TaskRefsOf are those of tab t's tasks the user wrote, with mine, or else
+// those by anyone else, in the order TaskRefs has them.
+func (t *Tab) TaskRefsOf(mine bool) []TaskRef {
+	var out []TaskRef
+	for _, r := range t.TaskRefs() {
+		if (*r.List(t))[r.I].Mine() == mine {
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
+// WaitsWhy is why msg, not the user's own, waits in agent a's messages for
+// the user rather than being sent by itself; "" when it does not wait, or
+// nothing says why.
+func (m *Core) WaitsWhy(a *Tab, msg state.Message) string {
+	switch {
+	case a == nil || msg.Auto || msg.Mine():
+		return ""
+	case msg.Sandboxed && !a.InSandbox:
+		return "it comes from a sandbox, and " + string(a.Agent) + " runs outside one"
+	case msg.Why != "":
+		return msg.Why
+	case msg.Sender() == state.ByReview && m.Cfg.Review.SendFindings != config.FindingsAuto:
+		return `send_findings = "ask"`
+	case msg.Sender() == state.ByReview && a.Review == nil:
+		return "the review has ended"
+	}
+	return ""
+}
+
+// senderOf names agent a as the sender of a message to an agent of tab t.
+func senderOf(a, t *Tab) string { // t nil is one still to be made
+	by := fmt.Sprintf("agent %d (%s)", a.Num, a.Agent)
+	if o := a.Owner(); t == nil || o != t.Owner() {
+		by += " in " + o.Name
+	}
+	return by
 }
 
 // List is the list of tab o that r is in.

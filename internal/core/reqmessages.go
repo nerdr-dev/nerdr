@@ -52,8 +52,16 @@ func (r MsgRef) find(m *Core) (*Tab, *[]state.Message, int) {
 	}
 	i := r.I
 	if i < 0 || i >= len(*list) || (*list)[i] != r.Msg {
-		// Moved since the client saw it.
-		i = IndexOf(*list, r.Msg)
+		// Moved since the client saw it, or it knows less of it than core
+		// does: one that is just as it saw it goes before one that may be.
+		at := i
+		if i = IndexOf(*list, r.Msg); i < 0 {
+			if at >= 0 && at < len(*list) && isAsSeen((*list)[at], r.Msg) {
+				i = at
+			} else {
+				i = indexAsSeen(*list, r.Msg)
+			}
+		}
 	}
 	if i < 0 {
 		return a, nil, -1
@@ -61,10 +69,36 @@ func (r MsgRef) find(m *Core) (*Tab, *[]state.Message, int) {
 	return a, list, i
 }
 
-// MoveMessage moves a message up (By -1) or down (By 1) its list.
+// MoveMessage has a message change places with the one By further down its
+// list, or up it when By is negative. More than 1 is past messages the
+// client does not show beside it, which stay where they are. Over, when
+// set, is the message it is to change places with, found again on that side
+// if the list has changed since the client saw it; gone from there, nothing
+// is moved.
 type MoveMessage struct {
-	M  MsgRef
-	By int
+	M    MsgRef
+	By   int
+	Over *state.Message `json:",omitempty"`
+}
+
+// beside is the index of the message nearest i in list that is msg, below
+// it, or above it when by is negative; -1 when there is none. One just as
+// msg goes before one that may be (see isAsSeen).
+func beside(list []state.Message, i, by int, msg state.Message) int {
+	step := 1
+	if by < 0 {
+		step = -1
+	}
+	seen := -1
+	for j := i + step; j >= 0 && j < len(list); j += step {
+		if list[j] == msg {
+			return j
+		}
+		if seen < 0 && isAsSeen(list[j], msg) {
+			seen = j
+		}
+	}
+	return seen
 }
 
 func (q MoveMessage) Do(m *Core) Cmd {
@@ -73,6 +107,9 @@ func (q MoveMessage) Do(m *Core) Cmd {
 		return nil
 	}
 	j := i + q.By
+	if q.Over != nil && (j < 0 || j >= len(*list) || (*list)[j] != *q.Over) {
+		j = beside(*list, i, q.By, *q.Over)
+	}
 	if j < 0 || j >= len(*list) {
 		return nil
 	}
@@ -96,6 +133,7 @@ func (q ToggleAuto) Do(m *Core) Cmd {
 	old := l[i]
 	l[i].Auto = !l[i].Auto
 	l[i].AutoKey, l[i].AutoEvent = "", "" // the user's choice now, not an [auto] one
+	l[i].Why = ""
 	if l[i].Auto && !a.InSandbox {
 		l[i].Sandboxed = false
 	}
@@ -180,7 +218,8 @@ func (q PromptEnter) Do(m *Core) Cmd {
 // EditMessage changes a waiting message to Text, for the agents To: in
 // its place when it stays with its agent alone, else taken from its list
 // and added at the end of each of theirs. One gone meanwhile, sent, is
-// added anew.
+// added anew. It stays by who wrote it: findings the user shortened are
+// still the review's.
 type EditMessage struct {
 	M    MsgRef
 	To   []TabRef
@@ -189,18 +228,30 @@ type EditMessage struct {
 }
 
 func (q EditMessage) Do(m *Core) Cmd {
-	if _, list, i := q.M.find(m); list != nil {
+	by := q.M.Msg.Sender()
+	if a, list, i := q.M.find(m); list != nil {
+		by = (*list)[i].Sender()
 		if !q.M.Inactive && len(q.To) == 1 && q.To[0] == q.M.A {
-			(*list)[i] = state.Message{Text: strings.TrimSpace(q.Text), Auto: q.Auto, Part: (*list)[i].Part}
+			old := (*list)[i]
+			(*list)[i] = state.Message{Text: strings.TrimSpace(q.Text), Auto: q.Auto, Part: old.Part, By: by}
+			if run := a.Review; run != nil && run.FixMsg == old {
+				run.FixMsg = (*list)[i] // still the findings the review waits on
+			}
 			m.SaveSession()
 			return nil
 		}
 		*list = DropFrom(*list, i)
 	}
-	return AddMessages{To: q.To, Text: q.Text, Auto: q.Auto}.Do(m)
+	for _, r := range q.To {
+		if a := m.ByRef(r); a != nil {
+			m.AddMessage(a, by, q.Text, q.Auto)
+		}
+	}
+	return nil
 }
 
-// AddMessages adds Text to the messages of each agent To: sent by itself
+// AddMessages adds Text, written by the user or asked for by them in a
+// panel, to the messages of each agent To: sent by itself
 // when the agent is idle, with Auto, or kept for the user to put in.
 type AddMessages struct {
 	To   []TabRef
@@ -228,7 +279,7 @@ func (q AddMessages) Do(m *Core) Cmd {
 		to = nil
 	}
 	for _, a := range to {
-		m.AddMessage(a, q.Text, q.Auto)
+		m.AddMessage(a, state.ByUser, q.Text, q.Auto)
 	}
 	if q.Token == "" {
 		return nil

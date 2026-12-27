@@ -1,6 +1,7 @@
 package app
 
 import (
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -17,7 +18,7 @@ import (
 
 // Saved prompts are what the user types into agents again and again
 // ("commit, push and open a pull request"), kept once and picked from a
-// list: the prefix + l, or F3's second view, → from the tasks. Picked,
+// list: the prefix + l, or F3's last view, → from the tasks. Picked,
 // one is typed into the agent with the keyboard as a paste, and enter
 // pressed after it when the prompt says so; else it waits in the agent's
 // prompt to be changed or sent. They are the same in every repository;
@@ -25,8 +26,6 @@ import (
 
 // savedView is the state of F3's view of the saved prompts.
 type savedView struct {
-	// on is set while F3 shows the saved prompts, not the tab's tasks.
-	on     bool
 	cursor int
 	list   []prompts.Prompt
 }
@@ -433,30 +432,35 @@ func backToSaved(m *Model) tea.Cmd {
 	return nil
 }
 
-// showSaved switches F3 to the saved prompts, or back to the tasks.
-func (m *Model) showSaved(on bool) {
-	if on && !m.saved.on {
-		m.loadPrompts()
-	}
-	m.saved.on = on
-}
-
-// f3Views is the row over F3's list naming its two views, the one shown
-// lit, each a button for it.
-func (m *Model) f3Views() string {
+// f3Views is the row over F3's list naming its views, the one shown lit,
+// each a button for it, with how many messages of tab o are in it: orange
+// when some that others wrote wait for the user.
+func (m *Model) f3Views(o *core.Tab) string {
 	sel := lipgloss.NewStyle().Foreground(accent).Bold(true)
-	view := func(name string, on bool) string {
-		label := " " + name + " "
-		if on == m.saved.on {
-			label = sel.Render("[" + name + "]")
+	view := func(v f3View, name string) string {
+		refs := f3Refs(o, v)
+		count := ""
+		if len(refs) > 0 {
+			count = " " + strconv.Itoa(len(refs))
+		}
+		waits := v == f3Agents && slices.ContainsFunc(refs, func(r core.TaskRef) bool {
+			return r.A != nil && !r.A.Messages[r.I].Auto
+		})
+		label := " " + name + count + " "
+		switch {
+		case v == m.f3:
+			label = sel.Render("[" + name + count + "]")
+		case waits:
+			label = " " + name + warn(count) + " "
 		}
 		return m.onClick(label, func(m *Model) tea.Cmd {
-			m.showSaved(on)
+			m.showF3(v)
 			m.setFocus(core.FocusReview)
 			return nil
 		})
 	}
-	return " " + view("tasks", false) + dim(" · ") + view("saved prompts", true) + "  " + keyHint("← →") + dim(" view")
+	return " " + view(f3Mine, "my tasks") + dim(" · ") + view(f3Agents, "from agents") + dim(" · ") +
+		view(f3Saved, "saved prompts") + "  " + keyHint("← →") + dim(" view")
 }
 
 // savedBody draws the saved prompts, w×h, for the panel's frame.
@@ -464,7 +468,11 @@ func (m *Model) savedBody(w, h int) []string {
 	s := &m.saved
 	textW := max(w-8, 10) // cursor, mark and margins
 	sel := lipgloss.NewStyle().Foreground(accent).Bold(true)
-	lines := []string{m.f3Views(), ""}
+	var o *core.Tab
+	if a := m.CurAgent(); a != nil {
+		o = a.Owner()
+	}
+	lines := []string{m.f3Views(o), ""}
 	if len(s.list) == 0 {
 		lines = append(lines, " "+dim("No saved prompts yet."), "",
 			" "+dim("Keep what you type into agents again and again, such as"),

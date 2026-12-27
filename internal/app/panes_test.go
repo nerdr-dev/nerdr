@@ -315,7 +315,7 @@ func TestAgentsSendEachOtherMessages(t *testing.T) {
 	if a := send(tb, 2, "review parse.go"); a.Err != "" || !strings.Contains(a.Text, "Sent to agent 2") {
 		t.Fatalf("answer %+v", a)
 	}
-	if len(two.Messages) != 1 || !two.Messages[0].Auto || !strings.Contains(two.Messages[0].Text, "Message from agent 1 (claude)") ||
+	if len(two.Messages) != 1 || !two.Messages[0].Auto || two.Messages[0].By != "agent 1 (claude)" || !strings.Contains(two.Messages[0].Text, "Message from agent 1 (claude)") ||
 		!strings.Contains(two.Messages[0].Text, "review parse.go") || !strings.Contains(two.Messages[0].Text, "nerdr send 1") {
 		t.Fatalf("agent 2 should get it, from agent 1, with how to answer: %+v", two.Messages)
 	}

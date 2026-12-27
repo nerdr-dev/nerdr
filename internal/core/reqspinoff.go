@@ -6,6 +6,7 @@ import (
 
 	"github.com/nerdr-dev/nerdr/internal/agents"
 	"github.com/nerdr-dev/nerdr/internal/spinoff"
+	"github.com/nerdr-dev/nerdr/internal/state"
 	"github.com/nerdr-dev/nerdr/internal/workspace"
 )
 
@@ -32,6 +33,8 @@ type AddTab struct {
 	// Part is the id of the part split off that Task is the prompt of, if
 	// it is one.
 	Part string
+	// By is who wrote Task, as state.Message.By has it; "" is the user.
+	By string `json:",omitempty"`
 }
 
 func (q AddTab) Do(m *Core) Cmd {
@@ -53,7 +56,11 @@ func (m *Core) addTab(q AddTab) (*Tab, Cmd) {
 	if q.Part != "" {
 		m.addPartPrompt(t, q.Part, q.Task, q.Sandboxed)
 	} else {
-		m.AddMessageFrom(t, q.Task, true, q.Sandboxed)
+		by := q.By
+		if by == "" {
+			by = state.ByUser
+		}
+		m.AddMessageFrom(t, by, q.Task, true, q.Sandboxed)
 	}
 	var cmd Cmd
 	if q.CarryOn {

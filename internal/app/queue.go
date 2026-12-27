@@ -230,12 +230,13 @@ func (d *messageDialog) key(m *Model, msg tea.KeyPressMsg) tea.Cmd {
 			cmd := m.do(core.AddMessages{To: to, Text: d.input.Value(), Auto: true})
 			m.toast("queued for " + core.Plural(len(ts), "tab") + ": sent to each when it is idle")
 			if d.picked[m.fleet.Ref(m.Cur())] {
-				return tea.Batch(cmd, m.openMessages())
+				return tea.Batch(cmd, m.openF3(f3Mine))
 			}
 			return cmd
 		}
 		m.autoMessage = d.auto
 		var cmd tea.Cmd
+		view := f3Mine
 		if d.editing != nil {
 			ref := core.MsgRef{A: m.fleet.Ref(d.tab), Inactive: true, Msg: *d.editing, I: d.editAt}
 			if d.from != nil {
@@ -249,8 +250,9 @@ func (d *messageDialog) key(m *Model, msg tea.KeyPressMsg) tea.Cmd {
 			// For another agent, it goes to the end of its list; one sent
 			// while it was being changed is kept as a new one.
 			cmd = m.do(core.EditMessage{M: ref, To: to, Text: d.input.Value(), Auto: d.auto})
+			view = viewOf(*d.editing)
 			if inPlace {
-				return tea.Batch(cmd, m.openMessages())
+				return tea.Batch(cmd, m.openF3(view))
 			}
 		} else {
 			// The panel hears it was sent only once the core that keeps the
@@ -288,7 +290,7 @@ func (d *messageDialog) key(m *Model, msg tea.KeyPressMsg) tea.Cmd {
 			m.toast("kept for " + who + " in " + m.screenKey(3) + ": put it in when you want")
 		}
 		// F3 shows it among the tab's tasks, so what became of it is seen.
-		return tea.Batch(cmd, m.openMessages())
+		return tea.Batch(cmd, m.openF3(view))
 	}
 	if d.inList {
 		switch k {

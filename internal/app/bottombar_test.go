@@ -75,13 +75,13 @@ func TestBottomBarShowsTheActiveTab(t *testing.T) {
 func TestBottomBarButtons(t *testing.T) {
 	m := footModel(t)
 	clickOn(t, m, "✉ 1 task", tea.MouseLeft)
-	if !m.panelMessages() || m.saved.on || m.focus != core.FocusReview {
+	if !m.panelMessages() || m.f3 == f3Saved || m.focus != core.FocusReview {
 		t.Fatal("a click on the tasks should open F3's tasks")
 	}
 
 	m = footModel(t)
 	clickOn(t, m, "★ prompts", tea.MouseLeft)
-	if !m.panelMessages() || !m.saved.on {
+	if !m.panelMessages() || m.f3 != f3Saved {
 		t.Fatal("a click on the prompts should open F3's saved prompts")
 	}
 

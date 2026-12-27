@@ -197,7 +197,11 @@ type Model struct {
 	// the last one written was. msgCursor is the message selected in F3.
 	autoMessage bool
 	msgCursor   int
-	// saved is F3's other view, the saved prompts; see prompts.go.
+	// f3 is the view F3 shows, and msgCursor an index in it. f3Picked is
+	// set when what opened F3 says which: see openF3.
+	f3       f3View
+	f3Picked bool
+	// saved is F3's saved prompts; see prompts.go.
 	saved savedView
 	// skills is the F4 screen's; see skillspanel.go.
 	skills skillsView
@@ -621,7 +625,11 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// not the agent, whose ↑ brings back the message it was last sent.
 		m.setFocus(core.FocusReview)
 		m.msgCursor = core.NoMessage
+		if !msgs && !m.f3Picked {
+			m.showF3Waiting()
+		}
 	}
+	m.f3Picked = false
 	if m.split != nil && m.splitTab() == nil {
 		// Its tab was closed, became the active one, or the active tab is
 		// in another repository.

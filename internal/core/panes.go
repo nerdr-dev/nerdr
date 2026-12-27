@@ -264,16 +264,16 @@ func (m *Core) CheckShells() {
 // newAgent starts kind k in a new conversation in t's worktree, in a pane
 // of its own, last.
 func (m *Core) NewAgent(t *Tab, k agents.Kind) Cmd {
-	_, cmd := m.NewAgentWith(t, k, "", "", false, false, nil)
+	_, cmd := m.NewAgentWith(t, k, "", "", "", false, false, nil)
 	return cmd
 }
 
 // newAgentWith is newAgent, the agent started with model in place of the
-// config's, if any, and given task as its first message, if any; quiet
+// config's, if any, and given task, by sender, as its first message, if any; quiet
 // leaves the keyboard where it is, and sandboxed marks task as from an
 // agent in a sandbox, and by is the agent starting it, nil for the user.
 // It returns the agent, nil when t is gone.
-func (m *Core) NewAgentWith(t *Tab, k agents.Kind, model, task string, quiet, sandboxed bool, by *Tab) (*Tab, Cmd) {
+func (m *Core) NewAgentWith(t *Tab, k agents.Kind, model, task, sender string, quiet, sandboxed bool, by *Tab) (*Tab, Cmd) {
 	if m.TabIndex(t) < 0 || m.ReposHold(t) {
 		return nil, nil
 	}
@@ -288,13 +288,13 @@ func (m *Core) NewAgentWith(t *Tab, k agents.Kind, model, task string, quiet, sa
 		if task != "" {
 			task += "\n\n" + note
 		} else {
-			m.AddMessage(a, note, true)
+			m.AddMessage(a, state.ByNerdr, note, true)
 		}
 	}
 	p := &PaneTab{Kind: PaneAgent, A: a}
 	cmd := m.AddPane(t, p, quiet)
 	if task != "" {
-		m.AddMessageFrom(a, task, true, sandboxed) // before the start, which may take it
+		m.AddMessageFrom(a, sender, task, true, sandboxed) // before the start, which may take it
 	}
 	start := m.Start(a, false)
 	if a.Pane == nil && a.Err != "" {
@@ -384,7 +384,7 @@ func (m *Core) OnMessage(r hooks.Report) Cmd {
 			"use the nerdr-send skill: nerdr send %s%d \"…\"",
 			from.Num, from.Agent, o.Name, o.Dir, r.Text, back, from.Num)
 	}
-	m.AddMessageFrom(to, text, true, m.Confined(r, from))
+	m.AddMessageFrom(to, senderOf(from, to), text, true, m.Confined(r, from))
 	last := &to.Messages[len(to.Messages)-1]
 	last.From = from.Num // for nerdr send --wait
 	if dest != o {
@@ -470,7 +470,7 @@ func (m *Core) OnNewAgent(r hooks.Report) Cmd {
 		"You have none of its conversation. When you are done, or need something from it, tell it with the nerdr-send skill: "+
 		"nerdr send %d \"…\". It waits for your answer.",
 		from.Num, from.Agent, num, r.Text, from.Num)
-	a, cmd := m.NewAgentWith(o, k, r.Model, task, true, m.Confined(r, from), from)
+	a, cmd := m.NewAgentWith(o, k, r.Model, task, senderOf(from, o), true, m.Confined(r, from), from)
 	if a == nil {
 		reply(hooks.Answer{Err: "the tab is gone"})
 		return nil
@@ -799,7 +799,7 @@ func (m *Core) TellStarter(a *Tab, how string, by *Tab) {
 		return
 	}
 	a.StarterTold = true
-	m.AddMessage(s, fmt.Sprintf("Agent %d (%s), which you started in this nerdr tab, %s: it does not answer you any more. "+
+	m.AddMessage(s, state.ByNerdr, fmt.Sprintf("Agent %d (%s), which you started in this nerdr tab, %s: it does not answer you any more. "+
 		"If it had not sent you its work, see what it left in the worktree (git status, git diff), "+
 		"and do the rest of its task yourself, or ask the user.", a.Num, a.Agent, how), true)
 	m.Tell(PanesMsg{})
@@ -838,13 +838,13 @@ func (m *Core) WatchForStarter(a *Tab, was Status, now time.Time) {
 	switch {
 	case a.Light == StBlocked && !a.BlockedTold && now.Sub(a.Changed) >= StarterBlockedAfter:
 		a.BlockedTold = true
-		m.AddMessage(s, fmt.Sprintf("Agent %d (%s), which you started in this nerdr tab, waits for the user: "+
+		m.AddMessage(s, state.ByNerdr, fmt.Sprintf("Agent %d (%s), which you started in this nerdr tab, waits for the user: "+
 			"it asks something in its pane (nerdr read %d shows what). It takes no message until the user answers it: "+
 			"tell the user if your work waits for it.", a.Num, a.Agent, a.Num), true)
 	case was.AtWork() && (a.Light == StIdle || a.Light == StDone) && a.OwesStarter && a.NextAuto() < 0:
 		// A message still to come is another turn: it may answer in that.
 		a.OwesStarter = false
-		m.AddMessage(s, fmt.Sprintf("Agent %d (%s), which you started in this nerdr tab, ended its turn without answering you "+
+		m.AddMessage(s, state.ByNerdr, fmt.Sprintf("Agent %d (%s), which you started in this nerdr tab, ended its turn without answering you "+
 			"with nerdr send. nerdr read %d shows where it stopped, and git status and git diff what it changed: "+
 			"send it what it needs with nerdr send %d, or go on without it.", a.Num, a.Agent, a.Num, a.Num), true)
 	default:

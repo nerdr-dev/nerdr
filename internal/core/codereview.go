@@ -489,7 +489,7 @@ func (m *Core) EndRound(t *Tab) Cmd {
 		var remarks state.Message
 		if len(changes) > 0 {
 			remarks = state.Message{Text: fixPrompt(),
-				Auto: auto, Sandboxed: sandboxed}
+				Auto: auto, Sandboxed: sandboxed, By: state.ByReview}
 			t.Messages = append([]state.Message{remarks}, t.Messages...)
 		} else if run.Asked {
 			// The agent that asked waits to hear: told the approval, in
@@ -498,7 +498,7 @@ func (m *Core) EndRound(t *Tab) Cmd {
 			for _, s := range run.Seats {
 				who = append(who, run.Name(s.R))
 			}
-			t.Messages = append([]state.Message{{Text: codereview.ApprovedPrompt(who, run.Round, run.Rounds), Auto: true}}, t.Messages...)
+			t.Messages = append([]state.Message{{Text: codereview.ApprovedPrompt(who, run.Round, run.Rounds), Auto: true, By: state.ByReview}}, t.Messages...)
 		}
 		m.EndReview(t, brief, true)
 		if !auto {
@@ -510,7 +510,7 @@ func (m *Core) EndRound(t *Tab) Cmd {
 		// The agent that asked has all of it, and asks again if it wants
 		// another look: first, ahead of what waited for the review.
 		t.countAsked(run)
-		fix := state.Message{Text: fixPrompt(), Auto: auto, Sandboxed: sandboxed}
+		fix := state.Message{Text: fixPrompt(), Auto: auto, Sandboxed: sandboxed, By: state.ByReview}
 		t.Messages = append([]state.Message{fix}, t.Messages...)
 		m.EndReview(t, brief, true)
 		if !auto {
@@ -523,7 +523,7 @@ func (m *Core) EndRound(t *Tab) Cmd {
 		if run.Asked {
 			t.countAsked(run)
 		}
-		fix := state.Message{Text: fixPrompt(), Sandboxed: sandboxed}
+		fix := state.Message{Text: fixPrompt(), Sandboxed: sandboxed, By: state.ByReview}
 		t.Messages = append(t.Messages, fix)
 		brief += " after " + Plural(run.Round, "round")
 		m.EndReview(t, brief, true)
@@ -537,7 +537,7 @@ func (m *Core) EndRound(t *Tab) Cmd {
 			}
 		}
 		run.Seats = stay
-		run.FixMsg = state.Message{Text: fixPrompt(), Auto: auto, Sandboxed: sandboxed}
+		run.FixMsg = state.Message{Text: fixPrompt(), Auto: auto, Sandboxed: sandboxed, By: state.ByReview}
 		// Ahead of what waited for the review: the fixes are for the
 		// work as it was reviewed.
 		t.Messages = append([]state.Message{run.FixMsg}, t.Messages...)
@@ -560,13 +560,15 @@ func (m *Core) EndRound(t *Tab) Cmd {
 // sendFindings sets the findings msg in t's messages to go to its agent by
 // themselves, as space does in F3, the next time it is idle.
 func (m *Core) SendFindings(t *Tab, msg state.Message) {
-	i := t.FindMessage(msg)
+	i := indexAsSeen(t.Messages, msg)
 	if !m.Live(t) || i < 0 {
 		return
 	}
+	old := t.Messages[i]
 	t.Messages[i].Auto = true
 	t.Messages[i].Sandboxed = false
-	if run := t.Review; run != nil && run.FixMsg == msg {
+	t.Messages[i].Why = ""
+	if run := t.Review; run != nil && run.FixMsg == old {
 		run.FixMsg = t.Messages[i] // still the findings the review waits on
 	}
 	m.SaveSession()
@@ -585,6 +587,7 @@ func (m *Core) EndReview(t *Tab, brief string, notify bool) {
 			// Sent by itself to an agent the review no longer waits on:
 			// left for the user instead.
 			t.Messages[i].Auto = false
+			t.Messages[i].Why = "the review ended before they were sent"
 		}
 	}
 	for _, s := range run.Seats {
@@ -1007,7 +1010,7 @@ func (m *Core) OnTree(msg TreeMsg) Cmd {
 			}
 			if asked {
 				// It was told to wait for the findings.
-				m.AddMessage(t, codereview.NothingPrompt, true)
+				m.AddMessage(t, state.ByNerdr, codereview.NothingPrompt, true)
 			}
 			return nil
 		}
@@ -1035,7 +1038,7 @@ func (m *Core) OnTree(msg TreeMsg) Cmd {
 		run.Phase = Reviewing
 		for _, s := range run.Seats {
 			s.Res = nil
-			m.AddMessage(s.R, codereview.Again(string(t.Agent), run.Round, run.Rounds), true)
+			m.AddMessage(s.R, state.ByNerdr, codereview.Again(string(t.Agent), run.Round, run.Rounds), true)
 		}
 		m.saveReview()
 		m.Tell(PanesMsg{})
@@ -1164,7 +1167,7 @@ func (m *Core) AddReviewer(t *Tab, by Reviewer) Cmd {
 	args := slices.Clone(m.Cfg.Review.Args[k])
 	first := agents.StartPrompt(k, req)
 	if first == nil {
-		r.Messages = []state.Message{{Text: req, Auto: true}}
+		r.Messages = []state.Message{{Text: req, Auto: true, By: state.ByNerdr}}
 	}
 	add := func(l agents.Launch) agents.Launch {
 		l.Argv = slices.Concat(l.Argv, args, first)

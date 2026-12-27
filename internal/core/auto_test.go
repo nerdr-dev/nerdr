@@ -164,7 +164,7 @@ func TestAutoConflictSendsAndStopsAfterMaxTries(t *testing.T) {
 	if cmd := m.OnPRWatch(look(repo, pr)); cmd != nil {
 		t.Fatal("a rebase needs nothing read")
 	}
-	if len(tab.Messages) != 1 || !tab.Messages[0].Auto || tab.Messages[0].Origin != "rebase #5 onto main" ||
+	if len(tab.Messages) != 1 || !tab.Messages[0].Auto || tab.Messages[0].Origin != "rebase #5 onto main" || tab.Messages[0].By != state.ByNerdr ||
 		!strings.Contains(tab.Messages[0].Text, "rebase this branch onto the remote's main") {
 		t.Fatalf("messages = %+v", tab.Messages)
 	}

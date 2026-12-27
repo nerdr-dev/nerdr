@@ -220,7 +220,7 @@ func TestSendWaitTakesTheReply(t *testing.T) {
 	if a := ask(); a.Err != "" || a.Text != "" {
 		t.Fatalf("no answer yet: %+v", a)
 	}
-	m.home().Core.AddMessage(tb, "from the user", true)
+	m.home().Core.AddMessage(tb, state.ByUser, "from the user", true)
 	askNerdr(m, two, hooks.Report{Method: hooks.Message, To: 1, Text: "My move is c5"})
 	if a := ask(); !strings.Contains(a.Text, "Message from agent 2") || !strings.Contains(a.Text, "My move is c5") {
 		t.Fatalf("the answer: %+v", a)

@@ -91,6 +91,11 @@ func TestScheduleRunsWhenDue(t *testing.T) {
 	if tb.Goal != "Update dependencies" && (len(tb.Messages) != 1 || tb.Messages[0].Text != "Update dependencies") {
 		t.Fatalf("the task did not go to the agent: goal %q, messages %+v", tb.Goal, tb.Messages)
 	}
+	for _, q := range tb.Messages {
+		if !q.Mine() {
+			t.Fatalf("the user's scheduled task is kept as from %q", q.Sender())
+		}
+	}
 	// Kept for a core started again, with its next time.
 	sess, err := state.Load(m.Root)
 	if err != nil || len(sess.Schedules) != 1 || !sess.Schedules[0].Next.Equal(due.AddDate(0, 0, 7)) || sess.Schedules[0].LastRun.IsZero() {

@@ -594,7 +594,7 @@ func TestSandboxedReviewAndHandoffWaitUntilUserApproves(t *testing.T) {
 		}},
 	}
 	m.home().Core.EndRound(tb)
-	if len(tb.Messages) != 1 || tb.Messages[0].Auto || !tb.Messages[0].Sandboxed || tb.ReviewDone == nil {
+	if len(tb.Messages) != 1 || tb.Messages[0].Auto || !tb.Messages[0].Sandboxed || tb.Messages[0].By != state.ByReview || tb.ReviewDone == nil {
 		t.Fatalf("sandboxed reviewer findings were not held for unsandboxed author: %+v ReviewDone=%v", tb.Messages, tb.ReviewDone)
 	}
 	// User explicitly approves sending the findings.
@@ -616,6 +616,10 @@ func TestSandboxedReviewAndHandoffWaitUntilUserApproves(t *testing.T) {
 	if len(tb.Messages) != 1 || tb.Messages[0].Auto || !tb.Messages[0].Sandboxed {
 		t.Fatalf("sandboxed handoff was not held on unsandboxed tab: %+v", tb.Messages)
 	}
+	if tb.Messages[0].Sender() != state.ByHandoff {
+		t.Fatalf("a handoff is not the user's: %+v", tb.Messages[0])
+	}
+	m.f3 = f3Agents
 	m.msgCursor = 0
 	m.messagesKey(keyMsg(" "))
 	if !tb.Messages[0].Auto || tb.Messages[0].Sandboxed {

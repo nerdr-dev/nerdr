@@ -419,7 +419,13 @@ func (m *Core) AutoDeliver(j autoJob, text string) {
 	if where := autoWhere(t, j.Entry); where != "" {
 		text = where + "\n\n" + text
 	}
-	t.Messages = append(t.Messages, state.Message{Text: text, Auto: mode == config.AutoSend, Origin: origin,
+	waits := ""
+	if mode != config.AutoSend {
+		if waits = why; waits == "" {
+			waits = "[auto] " + j.Event + ` = "ask"`
+		}
+	}
+	t.Messages = append(t.Messages, state.Message{Text: text, Auto: mode == config.AutoSend, Origin: origin, By: state.ByNerdr, Why: waits,
 		AutoKey: j.Key, AutoEvent: j.Event, AutoHead: j.Entry.PR.Head})
 	ref := m.Ref(t)
 	if mode == config.AutoSend {
@@ -487,7 +493,7 @@ func (m *Core) HoldAutoAsleep(t *Tab) {
 // AutoHold says why.
 func (m *Core) autoHeld(t *Tab, i int, why string) {
 	msg := &t.Messages[i]
-	msg.Auto = false
+	msg.Auto, msg.Why = false, why
 	t.AutoNote, t.AutoSentAt = "", time.Time{}
 	m.Tell(AutoMsg{T: m.Ref(t), Text: t.Name + ": a message to " + msg.Origin + " waits in F3 for you to read and send — not sent by itself, as " + why})
 	m.SaveSession()

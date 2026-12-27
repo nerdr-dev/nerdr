@@ -289,7 +289,7 @@ func (m *Core) ReportSpinoff(t *Tab, done []spinoff.Outcome, branch string) {
 			continue // the agent is gone
 		}
 		sandboxed := slices.ContainsFunc(by[from], func(o spinoff.Outcome) bool { return o.Part.Sandboxed })
-		m.AddMessageFrom(to, spinoff.Report(by[from], branch), true, sandboxed)
+		m.AddMessageFrom(to, state.ByNerdr, spinoff.Report(by[from], branch), true, sandboxed)
 	}
 }
 
@@ -298,14 +298,14 @@ func (m *Core) ReportSpinoff(t *Tab, done []spinoff.Outcome, branch string) {
 // user is: there may be more parts to ask about. task, if any, is its
 // agent's first message.
 func (m *Core) AddTabBeside(name, dir, group string, wts []workspace.Worktree, kind agents.Kind, task string) (*Tab, Cmd) {
-	return m.AddTabWith(name, dir, group, wts, kind, "", task, false)
+	return m.AddTabWith(name, dir, group, wts, kind, "", task, state.ByUser, false)
 }
 
 // addTabWith is addTabBeside, its agent started with model in place of
-// the config's, if any, and task marked as from a sandboxed agent when
+// the config's, if any, and task by by, marked as from a sandboxed agent when
 // sandboxed is set.
-func (m *Core) AddTabWith(name, dir, group string, wts []workspace.Worktree, kind agents.Kind, model, task string, sandboxed bool) (*Tab, Cmd) {
-	return m.addTab(AddTab{ID: NewTabID(), Name: name, Dir: dir, Group: group, Wts: wts, Kind: kind, Model: model, Task: task, Sandboxed: sandboxed})
+func (m *Core) AddTabWith(name, dir, group string, wts []workspace.Worktree, kind agents.Kind, model, task, by string, sandboxed bool) (*Tab, Cmd) {
+	return m.addTab(AddTab{ID: NewTabID(), Name: name, Dir: dir, Group: group, Wts: wts, Kind: kind, Model: model, Task: task, By: by, Sandboxed: sandboxed})
 }
 
 // newSessionTab is the session's part of a new tab.
@@ -400,11 +400,11 @@ func (m *Core) OnSpinoff(r hooks.Report) Cmd {
 	reply(hooks.Answer{Text: strings.Join(ids, "\n")})
 	if dropped > 0 {
 		m.Toast(fmt.Sprintf("%s: %d part(s) to spin off left out: %d already wait", t.Name, dropped, spinoff.MaxParts))
-		m.AddMessage(sender, fmt.Sprintf("nerdr: %d of the parts you sent were left out: %d parts already wait for the user to go through. "+
+		m.AddMessage(sender, state.ByNerdr, fmt.Sprintf("nerdr: %d of the parts you sent were left out: %d parts already wait for the user to go through. "+
 			"Send them again once the user has been through those.", dropped, spinoff.MaxParts), true)
 	}
 	if len(making) > 0 {
-		m.AddMessage(sender, "nerdr: the tab for "+strings.Join(making, ", ")+" is being made already, from what you sent before: "+
+		m.AddMessage(sender, state.ByNerdr, "nerdr: the tab for "+strings.Join(making, ", ")+" is being made already, from what you sent before: "+
 			"what you sent now is left out. You are told what becomes of it.", true)
 	}
 	m.SaveSession()
@@ -425,7 +425,7 @@ func (m *Core) addPartPrompt(t *Tab, part, prompt string, sandboxed bool) {
 	if prompt = strings.TrimSpace(prompt); prompt == "" {
 		return
 	}
-	t.Messages = append(t.Messages, state.Message{Text: prompt, Auto: true, Sandboxed: sandboxed, Part: part})
+	t.Messages = append(t.Messages, state.Message{Text: prompt, Auto: true, Sandboxed: sandboxed, Part: part, By: state.BySpinoff})
 	m.SaveSession()
 }
 

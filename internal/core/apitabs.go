@@ -9,6 +9,7 @@ import (
 
 	"github.com/nerdr-dev/nerdr/internal/agents"
 	"github.com/nerdr-dev/nerdr/internal/hooks"
+	"github.com/nerdr-dev/nerdr/internal/state"
 	"github.com/nerdr-dev/nerdr/internal/workspace"
 )
 
@@ -65,7 +66,7 @@ func (m *Core) APINewAgent(id, kind, model, task string) (string, Cmd, error) {
 	if model != "" && !agents.TakesModel(k) {
 		return "", nil, fmt.Errorf("nerdr does not know how to give %s a model", k)
 	}
-	a, cmd := m.NewAgentWith(t, k, model, strings.TrimSpace(task), true, false, nil)
+	a, cmd := m.NewAgentWith(t, k, model, strings.TrimSpace(task), state.ByAPI, true, false, nil)
 	if a == nil {
 		return "", nil, fmt.Errorf("there is no tab %q", id)
 	}

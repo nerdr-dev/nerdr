@@ -570,7 +570,7 @@ func (m *Core) TellWatcher(run *PluginRun, text string, sandboxed bool) {
 		body = "[… the start left out: it printed more than one message holds]\n" + TailText(body, MaxTold)
 	}
 	run.Told = head + strings.TrimSpace(body) + tail
-	m.AddMessageFrom(a, run.Told, true, sandboxed)
+	m.AddMessageFrom(a, "plugin "+clean.Line(name), run.Told, true, sandboxed)
 	run.Told = a.Messages[len(a.Messages)-1].Text
 }
 
@@ -605,7 +605,7 @@ func (m *Core) EndRun(run *PluginRun, exit int, sandboxed bool) {
 	if run.StopBy != "" {
 		why = run.StopBy + " stopped it"
 	}
-	m.AddMessageFrom(run.From, fmt.Sprintf("The plugin %s, which you started (run %s), no longer watches: %s. "+
+	m.AddMessageFrom(run.From, "plugin "+clean.Line(name), fmt.Sprintf("The plugin %s, which you started (run %s), no longer watches: %s. "+
 		"Start it again only if the user wants it to go on.", name, run.Id, why), true, sandboxed)
 }
 
