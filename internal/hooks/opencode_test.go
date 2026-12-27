@@ -22,6 +22,9 @@ var openCodeEvents = []string{
 	"session.execution.interrupted",
 	"permission.asked",
 	"permission.replied",
+	"form.created",
+	"form.replied",
+	"form.cancelled",
 }
 
 // TestOpenCodeStateFollowsTheTurn covers what each of opencode's events
@@ -38,6 +41,12 @@ func TestOpenCodeStateFollowsTheTurn(t *testing.T) {
 		{OpenCodeEvent{Type: "session.execution.interrupted"}, "idle"},
 		{OpenCodeEvent{Type: "permission.asked"}, "blocked"},
 		{OpenCodeEvent{Type: "permission.replied"}, "working"},
+		{OpenCodeEvent{Type: "form.created"}, "blocked"},
+		{OpenCodeEvent{Type: "form.replied", Running: true}, "working"},
+		{OpenCodeEvent{Type: "form.cancelled", Running: true}, "working"},
+		// Asked with no turn going on, which would say when it is over.
+		{OpenCodeEvent{Type: "form.replied"}, "idle"},
+		{OpenCodeEvent{Type: "form.cancelled"}, "idle"},
 		{OpenCodeEvent{Type: "session.created"}, ""},
 		{OpenCodeEvent{Type: "session.step.started"}, ""},
 		// A subagent's turn starts and ends inside the agent's own.
@@ -45,6 +54,7 @@ func TestOpenCodeStateFollowsTheTurn(t *testing.T) {
 		{OpenCodeEvent{Type: "session.execution.succeeded", ParentID: "ses_p"}, ""},
 		// But its question waits for the user all the same.
 		{OpenCodeEvent{Type: "permission.asked", ParentID: "ses_p"}, "blocked"},
+		{OpenCodeEvent{Type: "form.created", ParentID: "ses_p"}, "blocked"},
 	} {
 		if got := OpenCodeState(c.ev); got != c.want {
 			t.Errorf("%+v: %q, want %q", c.ev, got, c.want)
@@ -230,6 +240,64 @@ console.log(JSON.stringify({ first, second, reports }))
 	}
 	if got.Reports != len(openCodeEvents) {
 		t.Errorf("the two setups reported %d events together, want %d: the old streams must stop", got.Reports, len(openCodeEvents))
+	}
+}
+
+// TestOpenCodePluginFormsInAndOutOfATurn covers what is reported of a
+// form: with no turn going on, an MCP server's, of no session, leaves the
+// agent idle once closed; dismissed in a turn, the agent works until the
+// turn's end is told.
+func TestOpenCodePluginFormsInAndOutOfATurn(t *testing.T) {
+	dir := t.TempDir()
+	bin := filepath.Join(dir, "record")
+	if err := os.WriteFile(bin, []byte("#!/bin/sh\n{ cat; echo; } >> \"$NERDR_TEST_OUT\"\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	out := filepath.Join(dir, "reports")
+	const src = `import fs from "node:fs"
+const plugin = (await import(process.argv[2])).default
+const out = process.argv[3]
+const push = {}
+await plugin.setup({ event: { subscribe: (type) => (async function* () {
+  while (true) yield await new Promise((resolve) => { push[type] = resolve })
+})() } })
+const form = { form: { sessionID: "ses_1" } }, global = { form: { sessionID: "global" } }, ses = { sessionID: "ses_1" }
+let sent = 0
+for (const [type, data] of [
+  ["form.created", global], ["form.cancelled", { sessionID: "global" }],
+  ["form.created", global], ["form.replied", { sessionID: "global" }],
+  ["session.execution.started", ses], ["form.created", form], ["form.cancelled", ses],
+  ["session.execution.interrupted", ses],
+]) {
+  while (!push[type]) await new Promise((r) => setTimeout(r, 5))
+  const go = push[type]
+  push[type] = undefined
+  go({ type, data, created: Date.now() })
+  sent++
+  const deadline = Date.now() + 5000
+  while (Date.now() < deadline && (!fs.existsSync(out) || fs.readFileSync(out, "utf8").split("\n").filter(Boolean).length < sent))
+    await new Promise((r) => setTimeout(r, 5))
+}
+process.exit(0)
+`
+	runOpenCodePlugin(t, src, []string{out}, "NERDR_OPENCODE_HOOK=1", "NERDR_BIN="+bin, "NERDR_TEST_OUT="+out)
+	data, err := os.ReadFile(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var states, sessions []string
+	for _, line := range strings.Split(strings.TrimSpace(string(data)), "\n") {
+		var ev OpenCodeEvent
+		if err := json.Unmarshal([]byte(line), &ev); err != nil {
+			t.Fatalf("%q: %v", line, err)
+		}
+		states, sessions = append(states, OpenCodeState(ev)), append(sessions, ev.SessionID)
+	}
+	if want := []string{"blocked", "idle", "blocked", "idle", "working", "blocked", "working", "idle"}; !slices.Equal(states, want) {
+		t.Errorf("states %q, want %q", states, want)
+	}
+	if want := []string{"", "", "", "", "ses_1", "ses_1", "ses_1", "ses_1"}; !slices.Equal(sessions, want) {
+		t.Errorf("sessions %q, want %q", sessions, want)
 	}
 }
 

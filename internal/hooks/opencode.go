@@ -118,6 +118,8 @@ type OpenCodeEvent struct {
 	// ParentID is set when the event is a subagent's session's, not the
 	// one of the agent in the tab.
 	ParentID string `json:"parentID"`
+	// Running is whether a turn went on, for a form's events.
+	Running bool `json:"running"`
 	// Created is when opencode made the event, in milliseconds; Seq orders
 	// it among the plugin's reports.
 	Created int64 `json:"created"`
@@ -138,10 +140,15 @@ func OpenCodeState(ev OpenCodeEvent) string {
 			return "" // a subagent done: the agent works on with its answer
 		}
 		return "idle"
-	case "permission.asked":
+	case "permission.asked", "form.created":
 		return "blocked" // a subagent's question waits for the user too
 	case "permission.replied":
 		return "working"
+	case "form.replied", "form.cancelled":
+		if !ev.Running {
+			return "idle" // an MCP server's or a plugin's, asked outside a turn
+		}
+		return "working" // a turn it ends by being dismissed says so itself
 	}
 	return ""
 }
