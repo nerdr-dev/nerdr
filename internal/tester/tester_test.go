@@ -10,7 +10,8 @@ import (
 func TestTask(t *testing.T) {
 	full := Task("3:codex", "1:claude, 2:codex", "Add retries to fetch", "main", "The backoff")
 	for _, want := range []string{"you (3:codex) are this nerdr tab's tester", "(1:claude, 2:codex)",
-		"Add retries to fetch", "git log main..HEAD", "The backoff", "Change only tests"} {
+		"Add retries to fetch", "git log main..HEAD", "The backoff", "Change only tests",
+		"found no tests, or was cut short, has not passed", "Not tested:"} {
 		if !strings.Contains(full, want) {
 			t.Errorf("lacks %q:\n%s", want, full)
 		}
