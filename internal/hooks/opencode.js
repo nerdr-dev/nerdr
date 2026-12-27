@@ -1,9 +1,9 @@
 // nerdr: installed and kept up to date by nerdr. Remove this line to keep your own edits.
 //
 // nerdr's plugin in opencode: says when the agent in a nerdr tab is
-// working, waits for a permission, or is done, by passing opencode's
-// events to `nerdr hook opencode`, and adds nerdr's note on the tab to its
-// system prompt. Outside nerdr it does nothing.
+// working, waits for a permission or an answer, or is done, by passing
+// opencode's events to `nerdr hook opencode`, and adds nerdr's note on the
+// tab to its system prompt. Outside nerdr it does nothing.
 import { spawn } from "node:child_process"
 
 // What nerdr hears of. Each is subscribed to alone and checked, since
@@ -16,6 +16,10 @@ const types = [
   "session.execution.interrupted",
   "permission.asked",
   "permission.replied",
+  // The question tool's questions, and an MCP server's or a plugin's.
+  "form.created",
+  "form.replied",
+  "form.cancelled",
 ]
 
 export default {
@@ -67,6 +71,7 @@ export default {
     globalThis.__nerdrOpencodeGen = gen
 
     const parents = new Map() // a subagent's session -> its parent's
+    const turns = new Set() // the sessions whose turn goes on
     let n = 0
     let queue = Promise.resolve()
     // One at a time, in order: each report waits for the one before.
@@ -84,14 +89,17 @@ export default {
         for await (const e of ctx.event.subscribe(type)) {
           if (globalThis.__nerdrOpencodeGen !== gen) return // a newer setup has it
           if (e?.type !== type) continue
-          const sessionID = e.data?.sessionID ?? ""
+          let sessionID = e.data?.sessionID ?? e.data?.form?.sessionID ?? ""
+          if (sessionID === "global") sessionID = "" // an MCP server's form, of no session
           let parentID = parents.get(sessionID) ?? ""
           if (type === "session.created" && e.data?.parentID) {
             parentID = e.data.parentID
             parents.set(sessionID, parentID)
           }
+          if (type === "session.execution.started") turns.add(sessionID)
+          else if (type.startsWith("session.execution.")) turns.delete(sessionID)
           const created = e.created ?? Date.now()
-          report({ type, sessionID, parentID, created, seq: created * 1000 + (n++ % 1000) })
+          report({ type, sessionID, parentID, running: turns.size > 0, created, seq: created * 1000 + (n++ % 1000) })
         }
       })().catch(() => {})
     }

@@ -256,6 +256,11 @@ func TestOpenCodeStates(t *testing.T) {
 	}{
 		{"working footer", Input{Screen: "  ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀\n  ⬝⬝⬝⬝⬝⬝⬝⬝ esc interrupt  ↓ 1 shell · $0.00  ctrl+p commands  /tmp/opencode\n"}, Working},
 		{"permission", Input{Screen: "  △ Permission required\n  bash: ls\n  ⇆ select  enter confirm  esc reject\n"}, Blocked},
+		// Questions, captured from opencode 2.6.7.
+		{"question", Input{Screen: "  ┃  Which colour?\n  ┃\n  ┃  1. Red\n  ┃     r\n  ┃  3. Type your own answer\n  ┃\n  ┃  ↑↓ select  enter submit  esc dismiss\n  ┃\n"}, Blocked},
+		{"one of more questions", Input{Screen: "  ┃  Colour  Sizes  Submit\n  ┃\n  ┃  1. [ ] S\n  ┃\n  ┃  ⇆ tab  ↑↓ select  enter toggle  esc dismiss\n  ┃\n"}, Blocked},
+		{"answers to look over", Input{Screen: "  ┃  Colour: Red\n  ┃  Sizes: (not answered)\n  ┃\n  ┃  ⇆ tab  enter submit  esc dismiss\n  ┃\n"}, Blocked},
+		{"transcript quotes a question's footer", Input{Screen: "     ↑↓ select  enter submit  esc dismiss\n     That is the footer.\n  ┃\n  ┃\n  ┃  Build · M Fake\n  ╹▀▀▀▀▀▀▀▀\n  /tmp/opencode  ctrl+p commands\n"}, Idle},
 		// A conversation that quotes the working hint or the dialog's title
 		// above the footer must not read as working or asking.
 		{"transcript quotes the hint", Input{Screen: "  - The footer says esc interrupt while working.\n  ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀\n  /tmp/opencode  ctrl+p commands\n"}, Idle},

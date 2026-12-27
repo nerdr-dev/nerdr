@@ -154,13 +154,13 @@ opencode reports through nerdr's plugin, `nerdr.js`, which nerdr installs
 along with the skills: in `~/.config/opencode/plugins/` with
 `install = "home"`, or in the tab's `.opencode/plugins/` (kept out of git)
 with `install = "worktree"`. It passes on the start and end of each turn
-(`session.execution.*`) and permission requests to
+(`session.execution.*`), permission requests and questions (`form.*`) to
 `"$NERDR_BIN" hook opencode`. opencode runs plugins in its server, and
 only the one it starts with `--standalone` has the tab's environment, so
 nerdr always starts opencode that way when it supports the flag. The
 plugin reports only for the opencode nerdr started, not one that agent
 runs itself, and does nothing outside nerdr. Subagents' turns are
-ignored; their permission requests count. With `install = "off"`, or
+ignored; their permission requests and questions count. With `install = "off"`, or
 without the plugin, screen detection is used.
 
 Codex starts with nerdr's hooks passed with `-c`, so a codex the agent

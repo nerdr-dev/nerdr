@@ -1,7 +1,7 @@
 id = "opencode"
-version = "2026.10.13.1"
+version = "2026.12.27.1"
 min_engine_version = 1
-updated_at = "2026-10-13T00:00:00Z"
+updated_at = "2026-12-27T00:00:00Z"
 aliases = ["open-code", "herdr:opencode"]
 
 [[rules]]
@@ -16,6 +16,18 @@ visible_blocker = true
 any = [
   { contains = ["△ Permission required"], any = [{ contains = ["esc reject"] }, { contains = ["esc cancel"] }] },
 ]
+
+# A question of the agent's, an MCP server's or a plugin's: its dialog takes
+# the prompt's place, and ends with a footer such as "⇆ tab  ↑↓ select
+# enter confirm  esc dismiss" (opencode 2.6.7). The whole line is matched,
+# at the bottom only: a conversation that quotes it is not a question.
+[[rules]]
+id = "question_form"
+state = "blocked"
+priority = 300
+region = "bottom_non_empty_lines(3)"
+visible_blocker = true
+line_regex = ['^[\s┃]*(?:⇆ tab\s+)?(?:↑↓ (?:select|scroll)\s+)?enter (?:submit|confirm|toggle|done|edit|continue|open link|I finished)\s+(?:c copy\s+)?esc (?:dismiss|close)(?:\s|$)']
 
 [[rules]]
 id = "interrupt_hint_working"
