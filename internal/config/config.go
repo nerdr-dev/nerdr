@@ -342,7 +342,8 @@ type Review struct {
 	// Agent is the agent that reviews: a kind ("codex"), or "other" for
 	// another kind than the tab's own where one is installed.
 	Agent string `toml:"agent"`
-	// Rounds is the most times the reviewer looks before the user decides.
+	// Rounds is the most times the reviewer looks before the user decides
+	// whether the work is looked at again.
 	Rounds int `toml:"rounds"`
 	// SendFindings is what is done with the findings: "ask" keeps them in
 	// the tab's messages (F4) for you to send, "auto" sends them to the
