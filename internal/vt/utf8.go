@@ -119,9 +119,10 @@ func (e *Emulator) handleGrapheme(content string, width int) {
 	// nerdr: the character REP repeats is whatever was printed last, wide or
 	// not ASCII too; upstream remembers single bytes only, and repeats an older
 	// character after a "─". Of a cluster it is the base, and a mark that comes
-	// by itself leaves the base before it. See UPSTREAM.md.
+	// by itself leaves the base before it. It is remembered as the character set
+	// made it, as a single shift is gone by the time of the REP. See UPSTREAM.md.
 	if cell.Width > 0 {
-		e.lastChar, _ = utf8.DecodeRuneInString(content)
+		e.lastChar, _ = utf8.DecodeRuneInString(cell.Content)
 	}
 
 	e.scr.SetCell(x, y, &cell)
