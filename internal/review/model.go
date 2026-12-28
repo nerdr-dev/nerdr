@@ -87,9 +87,12 @@ type Model struct {
 	files       []git.FileStatus
 	tree        []*treeNode
 	cursor      int
-	expanded    map[string]bool
-	unseen      map[string]map[string]bool
-	recent      map[string]int
+	// filesViewTop is the file list's first visible row, as diffViewTop is
+	// the diff's; see syncLists.
+	filesViewTop int
+	expanded     map[string]bool
+	unseen       map[string]map[string]bool
+	recent       map[string]int
 	// stamps are the changed files' write stamps at the last refresh; see
 	// Source.Stamps.
 	stamps      map[string]string
@@ -113,11 +116,12 @@ type Model struct {
 	toast      string
 	toastTicks int
 
-	overview bool
-	ovItems  []ovItem
-	ovCursor int
-	ovToken  int  // which buildOverview a list or count belongs to
-	ovListed bool // the worktrees have been listed; see ovListMsg
+	overview  bool
+	ovItems   []ovItem
+	ovCursor  int
+	ovViewTop int  // the first worktree visible
+	ovToken   int  // which buildOverview a list or count belongs to
+	ovListed  bool // the worktrees have been listed; see ovListMsg
 
 	filter      string
 	filtering   bool
@@ -307,6 +311,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return nm, cmd
 	}
 	mm.syncComments()
+	mm.syncLists()
 	if (mm.refreshing || mm.diffSlow) && !mm.spinning {
 		mm.spinning = true
 		cmd = tea.Batch(cmd, mm.spinner.Tick)

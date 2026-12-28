@@ -172,8 +172,8 @@ func TestHintRowIsPaneSizedAndFocusOnly(t *testing.T) {
 func TestSelectionStaysVisibleInAnUnfocusedPane(t *testing.T) {
 	items := []string{"first", "second", "third"}
 
-	unfocused := renderPane(items, 1, 30, 12, false, "files", hintFiles)
-	focused := renderPane(items, 1, 30, 12, true, "files", hintFiles)
+	unfocused := renderPane(items, 1, 0, 30, 12, false, "files", hintFiles)
+	focused := renderPane(items, 1, 0, 30, 12, true, "files", hintFiles)
 
 	markedLine := func(pane string) string {
 		for _, line := range strings.Split(pane, "\n") {
