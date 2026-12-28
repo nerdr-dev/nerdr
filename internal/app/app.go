@@ -320,9 +320,9 @@ type Model struct {
 	// typed and inputBytes.
 	pasted string
 	// dragTab and dragDiv are, while a divider between panes is dragged,
-	// its tab and which divider: the one after its dragDiv'th pane shown.
+	// its tab and which divider.
 	dragTab *core.Tab
-	dragDiv int
+	dragDiv paneDiv
 	// sel is the text being chosen in selPane with the mouse, drawn while
 	// selShown; see drawPane.
 	sel      term.Selection

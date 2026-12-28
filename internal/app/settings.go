@@ -221,8 +221,15 @@ func (m *Model) settingRows() []settingRow {
 			`prefix_hint = false`),
 		{key: "pane_min_width", kind: sInt, lo: 20, hi: 400, def: "60",
 			desc: "The narrowest, in columns, the panes of a tab are shown side by side: its agent, and the terminals, agents and reviews opened beside it.\n" +
-				"When there are more panes than fit at this width, the ones you used longest ago are minimised into the row above them. Click one there to bring it back; the one you are in is always shown.",
+				"When there are more panes than fit at this width, two share a column, one over the other, if pane_stack is on. When that is not enough either, the ones you used longest ago are minimised into the row above them. Click one there to bring it back; the one you are in is always shown.",
 			example: `pane_min_width = 80`},
+		b("pane_stack", "true",
+			"Splits columns in two, one pane over the other, when the panes of a tab do not all fit side by side. The columns to the right are split first, and only where each pane gets pane_min_height rows.\n"+
+				"Off, columns are never split: the panes that do not fit side by side are minimised at once.",
+			`pane_stack = false`),
+		{key: "pane_min_height", kind: sInt, lo: 6, hi: 200, def: "15",
+			desc:    "The lowest, in rows, each of two panes sharing a column is shown, its frame included. On a screen with less room than that for both, columns are not split. Only matters with pane_stack on.",
+			example: `pane_min_height = 20`},
 		{key: "tab_bar", kind: sChoice, choices: []string{"top", "left", "left-small"}, def: `"left"`,
 			desc: "Where the repositories and their tabs are shown. The prefix and z t switch between top and left while nerdr runs, z m between left and left-small.\n" +
 				"top: two rows above the agent, the repositories in the first and the active repository's tabs in the second.\n" +
@@ -926,7 +933,8 @@ func (m *Model) reloadConfig() tea.Cmd {
 		return colors
 	}
 	colors := tea.Batch(set(), m.eachView(func(*core.Tab, *core.PaneTab) tea.Cmd { return set() }))
-	if c.PaneMinWidth != old.PaneMinWidth || core.IsOn(c.KeyPanel) != core.IsOn(old.KeyPanel) {
+	if c.PaneMinWidth != old.PaneMinWidth || c.PaneMinHeight != old.PaneMinHeight ||
+		(c.PaneStack == nil || *c.PaneStack) != (old.PaneStack == nil || *old.PaneStack) || core.IsOn(c.KeyPanel) != core.IsOn(old.KeyPanel) {
 		resize = true
 	}
 	if resize {

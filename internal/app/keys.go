@@ -594,6 +594,8 @@ func (m *Model) run(id string, msg tea.KeyPressMsg) tea.Cmd {
 			return m.minimisePane(t, m.focused(t))
 		}
 		return nil
+	case "t M":
+		return m.showAllPanes()
 	case "t ←":
 		return fromCore(m.stepPane(-1))
 	case "t →":

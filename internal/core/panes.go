@@ -51,6 +51,18 @@ func (m *Core) AgentByHook(id string) *Tab {
 // PaneMinW is the narrowest a pane is shown, its frame included.
 func (m *Core) PaneMinW() int { return max(m.Cfg.PaneMinWidth, 20) }
 
+// PaneMinH is the lowest a pane is shown when two share a column, its
+// frame included.
+func (m *Core) PaneMinH() int { return max(m.Cfg.PaneMinHeight, PaneMinShareH) }
+
+// PaneStack is whether two panes may share a column, one over the other
+// (pane_stack).
+func (m *Core) PaneStack() bool { return m.Cfg.PaneStack == nil || *m.Cfg.PaneStack }
+
+// PaneMinShareH is the lowest a divider can make a pane: its frame, the
+// three rows a review pane has above its reviewer, and one for the program.
+const PaneMinShareH = 6
+
 // PaneMinShare is the narrowest a divider can make a pane, its frame
 // included.
 const PaneMinShare = 12
