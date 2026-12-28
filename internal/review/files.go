@@ -233,9 +233,10 @@ func (m *Model) rebuildTree(prevPath string) {
 		m.tree = append([]*treeNode{peekNode(m.peek.file)}, m.tree...)
 	}
 	// Without prevPath, the first file rather than the folder above it,
-	// which has no diff to show.
+	// which has no diff to show. With a file peeked at, its heading: the
+	// diff is of that file, also when it is folded away.
 	m.cursor = 0
-	first := true
+	first := m.peek == nil
 	for i, r := range m.flatRows() {
 		if r.node.isDir {
 			continue
