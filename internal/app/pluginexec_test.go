@@ -50,13 +50,19 @@ func TestPluginStopKillsDescendants(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	time.Sleep(100 * time.Millisecond)
-	during, err := os.ReadFile(heartbeat)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if string(before) == string(during) {
-		t.Fatal("child did not survive its leader to exercise escalation")
+	// The child may be slow to write again on a busy machine; the wait ends
+	// before Stop kills the group, five seconds after TERM.
+	for deadline := time.Now().Add(1500 * time.Millisecond); ; time.Sleep(10 * time.Millisecond) {
+		during, err := os.ReadFile(heartbeat)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(during) > 0 && string(before) != string(during) {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("child did not survive its leader to exercise escalation")
+		}
 	}
 	select {
 	case <-p.Stopped:
