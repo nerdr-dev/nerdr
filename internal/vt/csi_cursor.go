@@ -107,6 +107,9 @@ func (e *Emulator) repeatPreviousCharacter(n int) {
 	// nerdr: a screenful at most, as more shows nothing else; upstream
 	// prints as many as it is told. See UPSTREAM.md.
 	for range min(n, e.Width()*e.Height()) {
+		// nerdr: each is a character of its own, also one that would join
+		// itself into a cluster, as a regional indicator does.
+		e.flushGrapheme()
 		e.handlePrint(e.lastChar)
 	}
 }
