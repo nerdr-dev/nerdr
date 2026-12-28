@@ -52,10 +52,12 @@ Every file not listed here is upstream's, byte for byte; `go.mod` and
 
 - `utf8.go`, `handleGrapheme`: REP repeats the last character printed, also
   one that is wide or not ASCII. Upstream remembers only those of a single
-  byte, so `CSI b` after a `─` repeats some older character. Of a cluster of
-  more runes the first is repeated, without its marks: `lastChar` is one rune,
-  in the checkpoint too. `csi_cursor.go`: the repeated characters do not join
-  each other into clusters. Tests in `repeat_test.go` (new).
+  byte, so `CSI b` after a `─` repeats some older character, and as they were
+  before the character set, so one drawn by a single shift comes back as a
+  letter. Of a cluster of more runes the first is repeated, without its
+  marks: `lastChar` is one rune, in the checkpoint too. `csi_cursor.go`: the
+  repeated characters do not join each other into clusters. Tests in
+  `repeat_test.go` (new).
 
 ## Updating
 

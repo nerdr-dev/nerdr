@@ -13,6 +13,8 @@ func TestRepeatPreviousCharacter(t *testing.T) {
 	}{
 		{"ascii", []string{"x\x1b[4b"}, "xxxxx"},
 		{"line drawing set", []string{"\x1b(0q\x1b[4b"}, "─────"},
+		{"line drawing set by a single shift", []string{"\x1b*0\x8eq\x1b[2b"}, "───"},
+		{"line drawing set left before", []string{"\x1b(0q\x1b(B\x1b[2b"}, "───"},
 		{"box drawing", []string{"M\r\n─\x1b[8b-"}, "M\n─────────-"},
 		{"block", []string{"8\r\n█\x1b[4b"}, "8\n█████"},
 		{"in a write of its own", []string{"M\r\n─", "\x1b[4b"}, "M\n─────"},
