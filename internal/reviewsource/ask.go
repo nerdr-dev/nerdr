@@ -38,8 +38,6 @@ const (
 	OpOrder           Op = "Order"
 	OpWalkthrough     Op = "Walkthrough"
 	OpWalkthroughPage Op = "WalkthroughPage"
-	OpLoadProject     Op = "LoadProject"
-	OpImports         Op = "Imports"
 	OpFind            Op = "Find"
 )
 
@@ -79,13 +77,11 @@ type Answer struct {
 	// the panel tells from one it could not read: see Model.sendComments.
 	NotExist bool `json:",omitempty"`
 
-	Notes   why.Index               `json:",omitzero"`
-	Order   order.Index             `json:",omitzero"`
-	Walk    walkthrough.Walkthrough `json:",omitzero"`
-	Older   bool                    `json:",omitempty"`
-	Version int                     `json:",omitempty"`
-	Imports map[string][]string     `json:",omitempty"`
-	Found   analysis.Found          `json:",omitzero"`
+	Notes why.Index               `json:",omitzero"`
+	Order order.Index             `json:",omitzero"`
+	Walk  walkthrough.Walkthrough `json:",omitzero"`
+	Older bool                    `json:",omitempty"`
+	Found analysis.Found          `json:",omitzero"`
 }
 
 // Run makes q's call of s.
@@ -129,10 +125,6 @@ func (q Query) Run(s Source) Answer {
 		var page []byte
 		page, a.OK, err = s.WalkthroughPage(q.Wt, q.Branch)
 		a.Text = string(page)
-	case OpLoadProject:
-		a.Version = s.LoadProject(q.Wt)
-	case OpImports:
-		a.Imports = s.Imports(q.Wt, q.Paths)
 	case OpFind:
 		a.Found, err = s.Find(q.Wt, q.File, q.Name)
 	default:
@@ -328,14 +320,6 @@ func (k *Asker) WalkthroughPage(wt, branch string) ([]byte, bool, error) {
 		page = []byte(a.Text)
 	}
 	return page, a.OK || a.Err != "", a.err()
-}
-
-func (k *Asker) LoadProject(wt string) int {
-	return k.ask(Query{Op: OpLoadProject, Wt: wt}).Version
-}
-
-func (k *Asker) Imports(wt string, paths []string) map[string][]string {
-	return k.ask(Query{Op: OpImports, Wt: wt, Paths: paths}).Imports
 }
 
 func (k *Asker) Find(wt, file, name string) (analysis.Found, error) {

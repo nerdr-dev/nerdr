@@ -45,11 +45,10 @@ func (m *Model) refreshFiles() tea.Cmd {
 // readFiles is the command that reads the file list, the lines changed in
 // each file and when each was written, with what the agent may have
 // written of the change meanwhile: the notes, the reading order and the
-// walkthrough; and, once the worktree's code has been read, the files'
-// imports of each other.
+// walkthrough.
 func (m *Model) readFiles(anew bool) tea.Cmd {
 	c, token, wt, src := m.comparison(), m.filesToken, m.curWT, m.src
-	branch, version := m.worktrees[m.wtIdx].Branch, m.projectVer
+	branch := m.worktrees[m.wtIdx].Branch
 	return func() tea.Msg {
 		msg := filesMsg{wt: wt, token: token, anew: anew}
 		msg.files, msg.stats, msg.err = src.Files(c)
@@ -61,9 +60,6 @@ func (m *Model) readFiles(anew bool) tea.Cmd {
 		msg.notes = src.Notes(wt)
 		msg.order = src.Order(wt, branch)
 		msg.walk, msg.hasWalk, msg.walkOld = src.Walkthrough(wt, branch, paths)
-		if version != 0 {
-			msg.version, msg.imports = version, src.Imports(wt, paths)
-		}
 		return msg
 	}
 }
@@ -91,8 +87,6 @@ type filesMsg struct {
 	order            order.Index
 	walk             walkthrough.Walkthrough
 	hasWalk, walkOld bool
-	version          int                 // of the code imports was read from, 0 for none
-	imports          map[string][]string // see Model.imports
 }
 
 // onFiles takes a refresh of the file list: the files, and the notes and
@@ -115,27 +109,12 @@ func (m *Model) onFiles(msg filesMsg) tea.Cmd {
 
 	// The reading order is written by the agent when asked, so it arrives
 	// while you are looking at the change it describes.
-	orderChanged := msg.order.Read() != m.orderIndex.Read()
 	m.orderIndex = msg.order
 
-	if msg.version != 0 && msg.version == m.projectVer {
-		m.imports = msg.imports // before the tree is built from them
-	}
 	m.fileStats = msg.stats
 	reloadDiff := m.setFiles(msg.files, msg.stamps, msg.anew)
 	m.setWalk(msg.walk, msg.hasWalk, msg.walkOld)
 	cmds := []tea.Cmd{m.walkArrived()}
-	// The project is read again in the background, and the tree and diff
-	// rebuilt when it arrives changed; one read at a time, as a busy agent
-	// reports changes faster than a large tree is read.
-	if m.projectVer != 0 && !m.projectLoad {
-		m.projectLoad = true
-		cmds = append(cmds, loadProjectCmd(m.src, m.curWT))
-	}
-	if orderChanged && m.showOrder {
-		path, _ := m.currentFile()
-		m.rebuildTree(path)
-	}
 	// New notes can land on hunks whose files didn't otherwise change.
 	if reloadDiff || notesChanged {
 		cmds = append(cmds, m.loadDiff())
@@ -249,25 +228,26 @@ func (m *Model) rebuildTree(prevPath string) {
 	if m.hideIgnored {
 		files = hideIgnoredFiles(files)
 	}
-	if m.folderTree {
-		m.tree = buildFolderTree(files)
-	} else if m.showOrder && m.orderIndex.Len() > 0 {
-		m.tree = buildOrderTree(files, m.orderIndex)
-	} else {
-		m.tree = buildTree(files, m.changedGroups(files))
-	}
+	m.tree = buildFolderTree(files)
 	if m.peek != nil {
 		m.tree = append([]*treeNode{peekNode(m.peek.file)}, m.tree...)
 	}
-	if prevPath != "" {
-		for i, r := range m.flatRows() {
-			if !r.node.isDir && r.node.path == prevPath {
-				m.cursor = i
-				return
-			}
+	// Without prevPath, the first file rather than the folder above it,
+	// which has no diff to show.
+	m.cursor = 0
+	first := true
+	for i, r := range m.flatRows() {
+		if r.node.isDir {
+			continue
+		}
+		if r.node.path == prevPath {
+			m.cursor = i
+			return
+		}
+		if first {
+			m.cursor, first = i, false
 		}
 	}
-	m.cursor = 0
 }
 
 func filterFiles(files []git.FileStatus, sub string) []git.FileStatus {

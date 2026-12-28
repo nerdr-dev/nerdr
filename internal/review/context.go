@@ -1,13 +1,11 @@
 package review
 
 // context.go holds what belongs to the selected worktree beyond its files —
-// its code's structure, its PR, the watch core keeps on it — much of it
-// loaded in the background.
+// its PR, the watch core keeps on it — much of it loaded in the
+// background.
 
 import (
-	"github.com/nerdr-dev/nerdr/internal/analysis"
 	"github.com/nerdr-dev/nerdr/internal/forge"
-	"github.com/nerdr-dev/nerdr/internal/git"
 	"github.com/nerdr-dev/nerdr/internal/order"
 	"github.com/nerdr-dev/nerdr/internal/walkthrough"
 	"github.com/nerdr-dev/nerdr/internal/why"
@@ -32,8 +30,6 @@ func (m *Model) switchWorktree() bool {
 	m.filesBusy, m.filesAgain = false, false
 	m.walkWanted = "" // a walkthrough asked for elsewhere does not open here
 	m.watching = false
-	m.projectVer, m.imports = 0, nil
-	m.projectLoad = false
 	m.ctxLoad = ""
 	m.err = nil
 	m.stamps = nil
@@ -46,7 +42,6 @@ func (m *Model) switchWorktree() bool {
 	m.peek = nil
 	m.jumpHistory = nil
 	if wt == "" {
-		m.projectVer, m.imports = 0, nil
 		m.baseRef = ""
 		m.pr, m.prOK, m.prMsg = forge.PR{}, false, ""
 		m.whyIndex = why.Index{}
@@ -54,10 +49,9 @@ func (m *Model) switchWorktree() bool {
 		m.setWalk(walkthrough.Walkthrough{}, false, false)
 		return true
 	}
-	// The project walk and the PR lookup (a network round trip) run in
-	// the background — see loadContextCmd — so moving between worktrees
-	// doesn't freeze the screen while they finish.
-	m.projectVer, m.imports = 0, nil
+	// The PR lookup (a network round trip) runs in the background — see
+	// loadContextCmd — so moving between worktrees doesn't freeze the
+	// screen while it finishes.
 	m.pr, m.prOK, m.prMsg = forge.PR{}, false, "looking up the PR…"
 	m.ctxLoad = wt
 	m.baseRef = ""
@@ -69,58 +63,21 @@ func (m *Model) switchWorktree() bool {
 
 // worktreeContextMsg carries what loadContextCmd found for worktree wt.
 type worktreeContextMsg struct {
-	wt         string
-	projectVer int
-	pr         forge.PR
-	prOK       bool
-	prMsg      string
-	noGh       bool // gh is not installed
+	wt    string
+	pr    forge.PR
+	prOK  bool
+	prMsg string
+	noGh  bool // gh is not installed
 }
 
-// loadContextCmd walks the worktree's code and asks GitHub for its PR: the
-// parts of a worktree's context too slow to do while the key is held.
+// loadContextCmd asks GitHub for the worktree's PR: the part of a
+// worktree's context too slow to do while the key is held.
 func loadContextCmd(src Source, wt string) tea.Cmd {
 	return func() tea.Msg {
-		msg := worktreeContextMsg{wt: wt, projectVer: src.LoadProject(wt)}
+		msg := worktreeContextMsg{wt: wt}
 		msg.pr, msg.prOK, msg.prMsg = src.CurrentPR(wt)
 		msg.noGh = !src.GhAvailable()
 		return msg
-	}
-}
-
-// projectMsg is worktree wt's code read again by loadProjectCmd, as of
-// version.
-type projectMsg struct {
-	wt      string
-	version int
-}
-
-// loadProjectCmd has worktree wt's code read again: a walk of the whole
-// tree and every source file, too slow for a large one to do while keys
-// and redraws wait.
-func loadProjectCmd(src Source, wt string) tea.Cmd {
-	return func() tea.Msg {
-		return projectMsg{wt: wt, version: src.LoadProject(wt)}
-	}
-}
-
-// importsMsg is the import graph among worktree wt's changed files, read
-// from its code as of version.
-type importsMsg struct {
-	wt      string
-	version int
-	imports map[string][]string
-}
-
-// readImports reads the import graph among the changed files, which the
-// tree groups them by.
-func (m *Model) readImports() tea.Cmd {
-	if m.projectVer == 0 || len(m.files) == 0 {
-		return nil
-	}
-	src, wt, version, paths := m.src, m.curWT, m.projectVer, filePaths(m.files)
-	return func() tea.Msg {
-		return importsMsg{wt: wt, version: version, imports: src.Imports(wt, paths)}
 	}
 }
 
@@ -154,14 +111,4 @@ func (m Model) Changed(wt string) (Model, tea.Cmd) {
 		return m, nil // a worktree left behind
 	}
 	return m, tea.Batch(m.refreshIfShown(), m.lookForWalk())
-}
-
-// changedGroups clusters the changed files by their imports of each
-// other, so the file tree can review connected changes together instead
-// of alphabetically.
-func (m *Model) changedGroups(files []git.FileStatus) []analysis.Group {
-	if m.imports == nil || len(files) == 0 {
-		return nil
-	}
-	return analysis.GroupEdges(filePaths(files), m.imports)
 }

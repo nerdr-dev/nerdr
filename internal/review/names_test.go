@@ -258,7 +258,6 @@ func TestBackPastAFolderTheJumpOpened(t *testing.T) {
 	writeFile(t, filepath.Join(parent, "repo", "a", "lib.go"), "package a\n\nfunc helper() {}\n")
 	writeFile(t, filepath.Join(parent, "repo", "a", "x.go"), "package a\n")
 	m := pinned(t, filepath.Join(parent, "repo"))
-	m.folderTree = true
 	m.rebuildTree("")
 	for _, r := range m.flatRows() {
 		if r.node.isDir {

@@ -62,7 +62,6 @@ func NewEmbedded(src Source) Model {
 		src:        src,
 		focus:      focusFiles,
 		expanded:   map[string]bool{},
-		showOrder:  true,
 		recent:     map[string]int{},
 		rows:       &rowCache{},
 		diffLatest: &atomic.Int64{},
@@ -153,7 +152,7 @@ func (m *Model) readPinned() tea.Cmd {
 	token, showBase := m.pinToken, m.showBase
 	var cmds []tea.Cmd
 	if m.ctxLoad != "" {
-		// The slow part of a worktree's context (imports, PR); Update
+		// The slow part of a worktree's context (its PR); Update
 		// starts it when a move asks for it, but Pin is called from
 		// outside Update.
 		cmds = append(cmds, loadContextCmd(m.src, m.ctxLoad))

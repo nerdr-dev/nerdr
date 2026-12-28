@@ -67,10 +67,6 @@ func (echo) Walkthrough(wt, branch string, files []string) (walkthrough.Walkthro
 func (echo) WalkthroughPage(wt, branch string) ([]byte, bool, error) {
 	return []byte("<h1>" + wt + " " + branch + "</h1>"), true, nil
 }
-func (echo) LoadProject(wt string) int { return 5 }
-func (echo) Imports(wt string, paths []string) map[string][]string {
-	return map[string][]string{paths[0]: {wt}}
-}
 func (echo) Find(wt, file, name string) (analysis.Found, error) {
 	return analysis.Found{Refs: []analysis.Ref{{File: file, Line: 2, Text: name, Decl: true}}, Uses: 3, Partial: true}, errors.New("not in " + wt)
 }
@@ -147,8 +143,6 @@ func TestAskerAsks(t *testing.T) {
 	p1, ok1, err1 := k.WalkthroughPage("/wt", "b")
 	p2, ok2, err2 := e.WalkthroughPage("/wt", "b")
 	same("WalkthroughPage", []any{p1, ok1, err1}, []any{p2, ok2, err2})
-	same("LoadProject", k.LoadProject("/wt"), 5)
-	same("Imports", k.Imports("/wt", []string{"a"}), e.Imports("/wt", []string{"a"}))
 	same("Find", both(k.Find("/wt", "a", "n")), both(e.Find("/wt", "a", "n")))
 	if len(k.jobs) != 0 {
 		t.Errorf("jobs left waiting: %v", k.jobs)

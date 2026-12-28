@@ -61,11 +61,11 @@ var readStays = map[string]bool{
 
 func init() {
 	for _, s := range strings.Fields(`
-		analysis.Words analysis.Declares analysis.GroupEdges
+		analysis.Words analysis.Declares
 		git.ParseDiff forge.Failed forge.Trusted forge.CISummary
 		forge.PR.Ref forge.Status.Ref forge.Kind.Ref forge.Kind.Name forge.Kind.PRWord forge.Kind.PRTitle forge.Kind.CLI
-		order.Label order.Roles
-		order.Index.Files order.Index.For order.Index.Len
+		order.Label
+		order.Index.For order.Index.Len
 		order.Index.Read order.Index.Summary
 		why.Index.All why.Index.Len why.Index.Match why.Index.Read
 		why.Index.With

@@ -130,17 +130,8 @@ type Model struct {
 	err        error
 	refreshing bool
 
-	// projectVer is the version of the worktree's code as nerdr last read
-	// it, 0 before (see Source.LoadProject); imports is the import graph
-	// among the changed files read from it, which groups the tree.
-	projectVer int
-	imports    map[string][]string
-	// ctxLoad is a worktree whose project and PR are still to be loaded;
-	// see Update.
+	// ctxLoad is a worktree whose PR is still to be loaded; see Update.
 	ctxLoad string
-	// projectLoad is set while the selected worktree's project is being
-	// read again in the background; see refreshFiles.
-	projectLoad bool
 	// watching is set while nerdr's watch on the selected worktree is in
 	// place, so its files are refreshed when something happens rather
 	// than polled for; without it the tick polls. watchAsked is the
@@ -184,10 +175,10 @@ type Model struct {
 	branch []string
 
 	// orderIndex is the reading order an agent recorded for this branch's
-	// change, and showOrder whether the file list follows it. Off leaves
-	// the list exactly as it is without one.
+	// change: what it is, and what each file is for. hideNotes leaves the
+	// latter out of the file list (d).
 	orderIndex order.Index
-	showOrder  bool
+	hideNotes  bool
 	// walk is whether an agent wrote a walkthrough of this branch's
 	// change, which g opens. walkWanted is the worktree g asked its agent
 	// for one in, for nerdr to open it when it is written: g once, not
@@ -206,12 +197,6 @@ type Model struct {
 	// guideWanted is g x pressed before the tab's worktree was read, as
 	// it is not while the panel is off screen: it is done once it is.
 	guideWanted bool
-	// folderTree lists the files in their folders, as GitHub does,
-	// instead of by reading order or imports (t). showFolder puts the
-	// folder behind a file's name where the reading order has a line on
-	// it, instead of that line (d).
-	folderTree bool
-	showFolder bool
 
 	// whyIndex holds the rationale notes agents wrote for this worktree.
 	whyIndex why.Index
@@ -343,32 +328,8 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if msg.wt != m.curWT {
 			return m, nil // the cursor has moved on to another worktree
 		}
-		m.projectVer = msg.projectVer
 		m.pr, m.prOK, m.prMsg, m.noGh = msg.pr, msg.prOK, msg.prMsg, msg.noGh
 		m.lastPRLoad = time.Now()
-		// The tree groups files by the project's imports.
-		return m, m.readImports()
-
-	case projectMsg:
-		if msg.wt != m.curWT {
-			return m, nil // a worktree left behind; its load was forgotten
-		}
-		m.projectLoad = false
-		if m.projectVer == 0 || msg.version == m.projectVer {
-			return m, nil
-		}
-		m.projectVer = msg.version
-		return m, m.readImports()
-
-	case importsMsg:
-		if msg.wt != m.curWT || msg.version != m.projectVer {
-			return m, nil
-		}
-		m.imports = msg.imports
-		if m.peek == nil {
-			path, _ := m.currentFile()
-			m.rebuildTree(path)
-		}
 		return m, nil
 
 	case tea.WindowSizeMsg:
@@ -682,11 +643,8 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case "o":
 			return m, m.openEditor()
 
-		case "t":
-			return m, m.cycleFileList()
-
 		case "d":
-			return m, m.toggleFolderNote()
+			return m, m.toggleNotes()
 
 		case "e":
 			return m, m.explainFile()
@@ -806,7 +764,7 @@ func (m *Model) editorTarget() (string, int, bool) {
 
 // moveCursor moves the cursor within the visible tree rows.
 func (m *Model) moveCursor(delta int) {
-	m.clearPeek()
+	m.stepOffPeek()
 	rows := m.flatRows()
 	m.cursor = clamp(m.cursor+delta, 0, len(rows)-1)
 }
@@ -814,7 +772,7 @@ func (m *Model) moveCursor(delta int) {
 // moveToNextFile moves the cursor to the next/previous file row (skipping
 // directories), wrapping at the ends.
 func (m *Model) moveToNextFile(delta int) {
-	m.clearPeek()
+	m.stepOffPeek()
 	rows := m.flatRows()
 	var files []int
 	for i, r := range rows {
@@ -823,6 +781,7 @@ func (m *Model) moveToNextFile(delta int) {
 		}
 	}
 	if len(files) == 0 {
+		m.cursor = max(m.cursor, 0)
 		return
 	}
 	pos := -1
