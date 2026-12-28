@@ -123,6 +123,9 @@ Such an agent:
   `nerdr close`), nor close an agent outside a sandbox;
 - can start agents, tabs (`nerdr agent`, `nerdr tab new`) and spun-off
   parts only with agents that are themselves `sandboxed`;
+- cannot make a tab in a repository its own tab does not have: `nerdr tab
+  new` refuses, and in the spinoff dialog the repository it asked for is
+  listed for you to tick;
 - cannot see or change the [scheduled tasks](../../use/schedules/)
   (`nerdr schedule`);
 - can send messages to, and read the panes of, only agents started in a

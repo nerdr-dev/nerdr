@@ -79,6 +79,9 @@ JSON
   repositories. In a tab with several (a folder each in yours), the
   folders of those it changes; give another repository's name only when
   the user asks for the part to be made in one your tab does not have.
+  Name it then even if you run in a sandbox: nerdr does not tick it for
+  you, but shows the user that you asked for it. Tell them to tick it in
+  the dialog, and never send the part for your own repository instead.
 
 The command checks the plan and says what is wrong with which part: fix it
 and send it again. If it fails for another reason, show the user its

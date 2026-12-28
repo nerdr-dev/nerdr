@@ -63,6 +63,9 @@ type spinoffDialog struct {
 	onRepos  bool
 	others   bool
 	repoNote string
+	// confined are the names of those listed that an agent in a sandbox
+	// asked for: the user's to tick, and kept in the list.
+	confined []string
 	err      string
 	// limited is why the tab was not made the last time, when the tab
 	// limit stood in the way: told the agent should the part be skipped.
@@ -228,15 +231,26 @@ func (d *spinoffDialog) resetTarget(m *Model) bool {
 		}
 	}
 	c := core.ChooseSpinoff(d.t.Worktrees, pt, there, tc.OtherRepos)
-	d.repos, d.repoOn, d.others, d.repoNote = c.Repos, c.On, false, ""
-	switch {
-	case len(c.Unknown) > 0:
-		d.repoNote = "the agent named " + strings.Join(c.Unknown, ", ") + ", which nerdr does not have"
-	case len(c.Confined) > 0:
-		d.repoNote = "the agent, in a sandbox, named " + strings.Join(c.Confined, ", ") + ": ctrl+r to tick it yourself"
+	d.repos, d.repoOn, d.others, d.confined = c.Repos, c.On, false, c.Confined
+	var notes []string
+	if len(c.Confined) > 0 {
+		notes = append(notes, "the agent, in a sandbox, asked for "+strings.Join(c.Confined, ", ")+": only you can tick it")
 	}
+	if len(c.Unknown) > 0 {
+		notes = append(notes, "the agent named "+strings.Join(c.Unknown, ", ")+", which nerdr does not have")
+	}
+	d.repoNote = strings.Join(notes, "; ")
 	d.repoAt, d.onRepos = max(slices.Index(d.repoOn, true), 0), d.pickRepos()
+	if i := slices.IndexFunc(d.repos, d.isConfined); i >= 0 {
+		d.repoAt = i // for space to tick it
+	}
 	return true
+}
+
+// isConfined reports whether r is one an agent in a sandbox asked for,
+// not the tab's.
+func (d *spinoffDialog) isConfined(r core.SpinoffRepo) bool {
+	return !r.Own && slices.Contains(d.confined, r.Name)
 }
 
 // showOthers puts every repository nerdr has in the list, unticked, or
@@ -246,7 +260,7 @@ func (d *spinoffDialog) showOthers(m *Model) {
 	if d.others {
 		d.others = false
 		for i := len(d.repos) - 1; i >= 0; i-- {
-			if !d.repos[i].Own && !d.repoOn[i] {
+			if !d.repos[i].Own && !d.repoOn[i] && !d.isConfined(d.repos[i]) {
 				d.repos, d.repoOn = slices.Delete(d.repos, i, i+1), slices.Delete(d.repoOn, i, i+1)
 			}
 		}
@@ -296,8 +310,11 @@ func (d *spinoffDialog) whereNote(r core.SpinoffRepo, room int) string {
 }
 
 // pickRepos reports whether the dialog asks which repositories: when
-// there are several to pick from.
-func (d *spinoffDialog) pickRepos() bool { return len(d.repos) > 1 }
+// there are several to pick from, or the agent named one it did not get,
+// and the tab's may not be ticked.
+func (d *spinoffDialog) pickRepos() bool {
+	return len(d.repos) > 1 || len(d.repos) == 1 && d.repoNote != ""
+}
 
 func (d *spinoffDialog) part() spinoff.Part { return d.t.Spinoff.Next[0] }
 
@@ -665,7 +682,9 @@ func (d *spinoffDialog) view(m *Model, width, height int) string {
 				label = "[x] " + r.Label
 			}
 			if !r.Own {
-				label += dim("  not in this tab")
+				// Where it is too: two in different folders may share a name.
+				const say = "  not in this tab  "
+				label += dim(say + cutMiddle(r.Path, max(inner-lipgloss.Width(label)-len(say)-2, 10)))
 			}
 			if note := d.whereNote(r, inner-lipgloss.Width(label)); note != "" {
 				label += note
@@ -681,7 +700,9 @@ func (d *spinoffDialog) view(m *Model, width, height int) string {
 		}
 		lines = append(lines, rows...)
 		if d.repoNote != "" {
-			lines = append(lines, warn("  "+d.repoNote))
+			for _, l := range wrapLines(d.repoNote, inner-2, 4) {
+				lines = append(lines, warn("  "+l))
+			}
 		}
 		lines = append(lines, "")
 	} else if d.repoNote != "" {

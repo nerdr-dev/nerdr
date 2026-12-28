@@ -366,7 +366,7 @@ func (m *Core) OnSpinoff(r hooks.Report) Cmd {
 	// together, kept with the session, and are no more than one either:
 	// the user goes through each.
 	dropped := 0
-	var ids, making []string
+	var ids, making, notes []string
 	again := false // the part asked about was sent again
 	for _, pt := range r.Spinoff {
 		pt.From, pt.Sandboxed = from, confined
@@ -396,8 +396,14 @@ func (m *Core) OnSpinoff(r hooks.Report) Cmd {
 			t.SpinoffFailed = nil
 		}
 		ids = append(ids, pt.ID+"\t"+pt.Branch)
+		if names := UnknownRepos(t.Worktrees, pt.Repos); confined && len(names) > 0 {
+			// Whether nerdr has them is not for an agent in a sandbox.
+			notes = append(notes, fmt.Sprintf("%s: you run in a sandbox, and %q is not in this tab's repositories, so nerdr does not pick it for you. "+
+				"The user can, in the dialog: tell them to tick it there", pt.Branch, names))
+		}
 	}
-	reply(hooks.Answer{Text: strings.Join(ids, "\n")})
+	// A line with no tab in it is a note for the agent.
+	reply(hooks.Answer{Text: strings.Join(append(ids, notes...), "\n")})
 	if dropped > 0 {
 		m.Toast(fmt.Sprintf("%s: %d part(s) to spin off left out: %d already wait", t.Name, dropped, spinoff.MaxParts))
 		m.AddMessage(sender, state.ByNerdr, fmt.Sprintf("nerdr: %d of the parts you sent were left out: %d parts already wait for the user to go through. "+
@@ -591,14 +597,16 @@ type SpinoffChoice struct {
 	On    []bool
 	// Unknown are those the agent named that nerdr does not have, and
 	// Confined those it named, in a sandbox, that are not the tab's: they
-	// are not ticked for it, though the user may tick them.
+	// are among Repos, but not ticked for it, though the user may tick them.
 	Unknown, Confined []string
 }
 
 // ChooseSpinoff is what part pt, sent from a tab on worktrees wts, is to
 // be made in at first: as SpinoffRepos picks among the tab's, and the
 // others the agent named, found among those others gives (OtherRepos, of
-// the repositories had so far). there, when set, makes each of the tab's
+// the repositories had so far). When it named none of the tab's, none of
+// the tab's is ticked, though those it named cannot be: the part is not
+// made where nobody asked for it. there, when set, makes each of the tab's
 // what it is on the machine the tab is to be made on: one with Err set is
 // not ticked.
 func ChooseSpinoff(wts []workspace.Worktree, pt spinoff.Part, there func(i int, r *SpinoffRepo),
@@ -617,13 +625,15 @@ func ChooseSpinoff(wts []workspace.Worktree, pt spinoff.Part, there func(i int, 
 	}
 	// Those the agent named that the tab does not have are looked for
 	// among the rest; an agent in a sandbox gets the tab's alone, as with
-	// nerdr tab new, and the user can still tick another.
+	// nerdr tab new, and the others are there for the user to tick.
 	names := UnknownRepos(wts, pt.Repos)
 	if len(names) == 0 {
 		return c
 	}
-	// Named none of the tab's, and found another: not the tab's as well.
-	noneOwn := len(names) == len(pt.Repos)
+	// Named none of the tab's: not made there, found the others or not.
+	if len(names) == len(pt.Repos) {
+		clear(c.On)
+	}
 	all := others(c.Repos)
 	for _, n := range names {
 		i := slices.IndexFunc(all, func(r workspace.Repo) bool { return r.Name == n })
@@ -632,11 +642,15 @@ func ChooseSpinoff(wts []workspace.Worktree, pt spinoff.Part, there func(i int, 
 			c.Unknown = append(c.Unknown, n)
 		case pt.Sandboxed:
 			c.Confined = append(c.Confined, n)
-		default:
-			if noneOwn {
-				clear(c.On)
-				noneOwn = false
+			// All of that name, from different folders: which one is
+			// meant is the user's to say.
+			for _, r := range all {
+				if r.Name == n && !slices.ContainsFunc(c.Repos, func(h SpinoffRepo) bool { return h.Path == r.Path }) {
+					c.Repos = append(c.Repos, SpinoffRepo{Repo: r, Label: r.Name})
+					c.On = append(c.On, false)
+				}
 			}
+		default:
 			c.Repos = append(c.Repos, SpinoffRepo{Repo: all[i], Label: all[i].Name})
 			c.On = append(c.On, true)
 		}

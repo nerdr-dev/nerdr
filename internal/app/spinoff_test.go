@@ -336,13 +336,60 @@ func TestSpinoffInAnotherRepository(t *testing.T) {
 	part.Sandboxed = true
 	m.home().Core.Cfg.Agents[agents.Claude] = agents.Spec{Command: []string{"cat"}, Sandboxed: true}
 	d = open(part)
-	if v := ansi.Strip(d.view(m, 120, 50)); len(d.repos) != 1 || !strings.Contains(v, "named docs: ctrl+r to tick it yourself") {
-		t.Fatalf("from a sandbox, the tab's alone, and a word on it with no list:\n%s", v)
+	if v := ansi.Strip(d.view(m, 120, 50)); slices.Contains(d.repoOn, true) || !strings.Contains(v, "[ ] docs") ||
+		!strings.Contains(v, "asked for docs: only you can tick it") {
+		t.Fatalf("from a sandbox, it is listed, nothing ticked, and a word on it:\n%s", v)
+	}
+	d.key(m, keyMsg("enter"))
+	if !strings.Contains(d.err, "at least one repository") {
+		t.Fatalf("enter does not make it in the tab's own repository: %q", d.err)
+	}
+	d.key(m, keyMsg("ctrl+r"))
+	d.key(m, keyMsg("ctrl+r"))
+	if len(d.repos) != 2 {
+		t.Fatalf("the one asked for stays listed: %+v", d.repos)
+	}
+	d = open(part)
+	d.key(m, keyMsg(" "))
+	if !slices.Equal(d.repoOn, []bool{false, true}) {
+		t.Fatalf("space ticks the one asked for: %v", d.repoOn)
+	}
+	// Two of that name, in different folders: both listed, with where.
+	more := t.TempDir()
+	if out, err := exec.Command("git", "init", "-q", filepath.Join(more, "docs")).CombinedOutput(); err != nil {
+		t.Fatalf("git init: %v\n%s", err, out)
+	}
+	m.home().Core.Cfg.RepoDirs = []string{root, more}
+	d = open(part)
+	if len(d.repos) != 3 || d.repos[1].Path == d.repos[2].Path || slices.Contains(d.repoOn, true) {
+		t.Fatalf("both of the name, unticked: %+v %v", d.repos, d.repoOn)
+	}
+	var rows []string
+	for _, l := range strings.Split(ansi.Strip(d.view(m, 120, 50)), "\n") {
+		if strings.Contains(l, "[ ] docs") {
+			rows = append(rows, strings.TrimLeft(l, " │›>▸"))
+		}
+	}
+	if len(rows) != 2 || rows[0] == rows[1] {
+		t.Fatalf("the rows tell them apart: %q", rows)
+	}
+	m.home().Core.Cfg.RepoDirs = nil
+	// Sent by the agent, it is told so, whether nerdr has it or not.
+	for _, name := range []string{"docs", "db"} {
+		part.Repos = []string{name}
+		a, _ := askNerdr(m, tb, hooks.Report{Method: hooks.Spinoff, Spinoff: []spinoff.Part{part}})
+		if !strings.Contains(a.Text, "you run in a sandbox, and [\""+name+"\"] is not in this tab's") {
+			t.Fatalf("the agent is told: %+v", a)
+		}
 	}
 	part.Sandboxed, part.Repos = false, []string{"db"}
 	d = open(part)
-	if v := ansi.Strip(d.view(m, 120, 50)); !strings.Contains(v, "named db, which nerdr does not have") {
-		t.Fatalf("one nerdr does not have:\n%s", v)
+	if v := ansi.Strip(d.view(m, 120, 50)); !strings.Contains(v, "named db, which nerdr does not have") || !strings.Contains(v, "[ ] fix") {
+		t.Fatalf("one nerdr does not have, and the tab's not ticked for it:\n%s", v)
+	}
+	d.key(m, keyMsg(" "))
+	if !d.repoOn[0] {
+		t.Fatal("space ticks the tab's own")
 	}
 }
 
