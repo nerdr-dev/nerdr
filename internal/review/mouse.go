@@ -80,14 +80,43 @@ func (m Model) layout(W, H int) paneLayout {
 	return m.embeddedLayout(W, H)
 }
 
-// listStart is the first visible item of a pane whose viewport follows its
-// cursor (renderPane). Shared with the renderer so a click maps to the row
-// that was actually drawn.
-func listStart(idx, innerH, n int) int {
-	if idx < 0 || n == 0 || idx < innerH {
-		return 0
+// listStart is the first visible item of a list of n (renderPane) that was
+// scrolled to viewTop: there still, unless the cursor idx, when there is
+// one, is out of view (see scrollTo) or the list ends before the pane does.
+// Shared with the renderer so a click maps to the row that was actually
+// drawn.
+func listStart(viewTop, idx, innerH, n int) int {
+	viewTop = clamp(viewTop, 0, max(0, n-innerH))
+	if idx < 0 || n == 0 {
+		return viewTop
 	}
-	return idx - innerH + 1
+	return scrollTo(idx, viewTop, innerH)
+}
+
+// syncLists keeps where the file list and the worktrees' list are scrolled
+// to, once a message has been handled: the next one's cursor moves within
+// that view.
+func (m *Model) syncLists() {
+	W, H := m.width, m.height
+	if W == 0 {
+		W = 120
+	}
+	if H == 0 {
+		H = 32
+	}
+	l := m.layout(W, H)
+	innerH := 0
+	switch {
+	case l.overview.h > 0:
+		m.ovViewTop = listStart(m.ovViewTop, m.ovCursor, max(l.overview.h-3-hintRows, 1), len(m.ovItems))
+	case l.files.h > 0:
+		innerH = max(l.files.h-3-hintRows-m.filesHeader(), 1)
+	case l.zoom.h > 0 && m.focus == focusFiles:
+		innerH = max(l.zoom.h-3-hintRows, 1)
+	}
+	if innerH > 0 {
+		m.filesViewTop = listStart(m.filesViewTop, m.cursor, innerH, len(m.flatRows()))
+	}
 }
 
 // wheelRows is how far one notch of the wheel moves, in rows.
@@ -204,7 +233,7 @@ func (m *Model) click(l paneLayout, x, y int) tea.Cmd {
 		// The row on screen, below the rows renderPane has scrolled past.
 		if i := l.overview.contentRow(y, 0); i >= 0 && len(m.ovItems) > 0 {
 			innerH := max(l.overview.h-3-hintRows, 1)
-			if idx := listStart(m.ovCursor, innerH, len(m.ovItems)) + i; idx < len(m.ovItems) {
+			if idx := listStart(m.ovViewTop, m.ovCursor, innerH, len(m.ovItems)) + i; idx < len(m.ovItems) {
 				m.ovCursor = idx
 			}
 		}
@@ -286,7 +315,7 @@ func (m *Model) clickFileRow(i, innerH int) tea.Cmd {
 		}
 		return nil
 	}
-	idx := listStart(m.cursor, innerH, len(rows)) + i
+	idx := listStart(m.filesViewTop, m.cursor, innerH, len(rows)) + i
 	if idx >= len(rows) {
 		return nil
 	}
@@ -299,6 +328,7 @@ func (m *Model) clickFileRow(i, innerH int) tea.Cmd {
 		for i, r := range m.flatRows() {
 			if r.node.path == clicked.path && r.node.isDir == clicked.isDir {
 				m.cursor = i
+				m.filesViewTop += i - idx // the row stays under the pointer
 				break
 			}
 		}

@@ -123,10 +123,10 @@ func (m Model) render() string {
 		if m.onRepoBar && m.hasFocus(focusFiles) {
 			fileIdx = -1
 		}
-		filesPane = renderBarPane(fileItems, fileIdx, lay.files.w, lay.files.h,
+		filesPane = renderBarPane(fileItems, fileIdx, m.filesViewTop, lay.files.w, lay.files.h,
 			m.hasFocus(focusFiles), filesTitle, m.repoBarView(lay.files.w-2), m.filesHint())
 	default:
-		filesPane = renderTitledPane(fileItems, fileIdx, lay.files.w, lay.files.h,
+		filesPane = renderTitledPane(fileItems, fileIdx, m.filesViewTop, lay.files.w, lay.files.h,
 			m.hasFocus(focusFiles), filesTitle, m.filesHint())
 	}
 
@@ -166,7 +166,7 @@ func (m Model) zoomedView(W, H int, filesTitle, diffTitle string) string {
 	var pane string
 	switch m.focus {
 	case focusFiles:
-		pane = renderPane(m.treeItems(W-2), m.cursor, W, body, true, filesTitle, m.filesHint())
+		pane = renderPane(m.treeItems(W-2), m.cursor, m.filesViewTop, W, body, true, filesTitle, m.filesHint())
 	default:
 		pane = renderDiff(m.rows, m.diffLines, m.diffCursor, m.diffViewTop, W, body, true,
 			diffTitle+"  [z: back]", m.diffHint(), diffMarks{m.diffSel, m.markedName})
@@ -436,8 +436,8 @@ func titledTop(title string, width int, active bool) string {
 // heading row, so the list gets that row: the file list beside an agent,
 // framed like nerdr's other panels. The mouse counts its rows with
 // titledHeader.
-func renderTitledPane(items []string, idx, width, height int, active bool, title, hint string) string {
-	lines := strings.Split(renderPane(items, idx, width, height+1, active, title, hint), "\n")
+func renderTitledPane(items []string, idx, viewTop, width, height int, active bool, title, hint string) string {
+	lines := strings.Split(renderPane(items, idx, viewTop, width, height+1, active, title, hint), "\n")
 	if len(lines) < 2 || width < 9 {
 		return strings.Join(lines, "\n")
 	}
@@ -448,8 +448,8 @@ func renderTitledPane(items []string, idx, width, height int, active bool, title
 // renderBarPane is renderTitledPane with bar, a row width-2 wide, where
 // renderPane has its heading: the file list of a tab on several
 // repositories, with them at its top.
-func renderBarPane(items []string, idx, width, height int, active bool, title, bar, hint string) string {
-	lines := strings.Split(renderPane(items, idx, width, height, active, title, hint), "\n")
+func renderBarPane(items []string, idx, viewTop, width, height int, active bool, title, bar, hint string) string {
+	lines := strings.Split(renderPane(items, idx, viewTop, width, height, active, title, hint), "\n")
 	if len(lines) < 2 || width < 9 {
 		return strings.Join(lines, "\n")
 	}
@@ -544,7 +544,7 @@ func (m Model) overviewView() string {
 	if H == 0 {
 		H = 32
 	}
-	return renderPane(items, m.ovCursor, W, H, true, "worktrees", "enter select · esc back")
+	return renderPane(items, m.ovCursor, m.ovViewTop, W, H, true, "worktrees", "enter select · esc back")
 }
 
 // emptyFiles is what the file pane says when the change it shows has no
@@ -826,8 +826,9 @@ func headingRow(title string, width int, active bool) string {
 	return st.Render(fit(title, width))
 }
 
-// renderPane renders a bordered, selectable list pane with a title.
-func renderPane(items []string, idx, width, height int, active bool, title, hint string) string {
+// renderPane renders a bordered, selectable list pane with a title, idx
+// its selected item and viewTop where it is scrolled to (see listStart).
+func renderPane(items []string, idx, viewTop, width, height int, active bool, title, hint string) string {
 	if height < 3 {
 		height = 3
 	}
@@ -842,7 +843,7 @@ func renderPane(items []string, idx, width, height int, active bool, title, hint
 		idx = -1
 	}
 
-	start := listStart(idx, innerH, len(items))
+	start := listStart(viewTop, idx, innerH, len(items))
 	end := min(start+innerH, len(items))
 
 	rows := make([]string, 0, innerH)

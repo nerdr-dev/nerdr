@@ -135,12 +135,15 @@ func (m *Model) dragScrollbar(p scrollPane, r rect, header, y int) tea.Cmd {
 		// track then stands for the tree without its rows.
 		peeked := m.peek != nil
 		m.clearPeek()
-		if n := len(m.flatRows()); n > 0 && (peeked || at(n) != m.cursor) {
+		n := len(m.flatRows())
+		m.filesViewTop = trackTop(n, innerH, i)
+		if n > 0 && (peeked || at(n) != m.cursor) {
 			m.cursor = at(n)
 			return m.loadDiff()
 		}
 	case scrollOverview:
 		m.ovCursor = at(len(m.ovItems))
+		m.ovViewTop = trackTop(len(m.ovItems), innerH, i)
 	}
 	return nil
 }
