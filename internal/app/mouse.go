@@ -40,6 +40,7 @@ const (
 	dragSide            // the sidebar's edge, setting its width
 	dragPanes           // the divider between two panes side by side
 	dragText            // selecting text in a dialog
+	dragRows            // a row of a list, to another place in it (rowdrag.go)
 )
 
 // mouseMode is which mouse reports the terminal is asked for.
@@ -399,6 +400,9 @@ func (m *Model) dragMouse(ev tea.MouseMsg) tea.Cmd {
 	case dragText:
 		m.dragText(ev)
 		return nil
+
+	case dragRows:
+		return m.dragRowTo(ev)
 
 	case dragSelect:
 		t := m.Cur()

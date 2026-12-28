@@ -86,3 +86,39 @@ func TestAddMessagesSaysWhatItQueued(t *testing.T) {
 		t.Fatalf("queued %v", tab.Messages)
 	}
 }
+
+// TestMoveMessagePast: a message goes past those named, the others staying
+// where they are, or, with any of them changed, nowhere.
+func TestMoveMessagePast(t *testing.T) {
+	m := restored(t)
+	a := m.Tabs[0]
+	msg := func(s string) state.Message { return state.Message{Text: s} }
+	set := func() { a.Messages = []state.Message{msg("a"), msg("x"), msg("b"), msg("c")} }
+	move := func(from int, past ...int) string {
+		q := MoveMessagePast{M: m.MsgRefOf(a, TaskRef{A: a, I: from})}
+		for _, i := range past {
+			q.Past = append(q.Past, MessageAt{I: i, Msg: a.Messages[i]})
+		}
+		if len(past) > 2 {
+			a.Messages[past[2]].Auto = true // changed since
+		}
+		q.Do(m)
+		out := ""
+		for _, g := range a.Messages {
+			out += g.Text
+		}
+		return out
+	}
+	set()
+	if got := move(0, 2, 3); got != "bxca" {
+		t.Errorf("down: %s", got)
+	}
+	set()
+	if got := move(3, 2, 0); got != "cxab" {
+		t.Errorf("up: %s", got)
+	}
+	set()
+	if got := move(0, 1, 2, 3); got != "axbc" {
+		t.Errorf("one changed: %s", got)
+	}
+}

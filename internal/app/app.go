@@ -269,6 +269,10 @@ type Model struct {
 	hand                   bool // the pointer was made a hand (see pointer.go)
 	zoneRects              []zoneRect
 	dialogZones, hintZones int
+	// rowZones are the zones in rows that can be dragged, and rowDrag the
+	// row being dragged; see rowdrag.go.
+	rowZones map[int]rowID
+	rowDrag  *rowDrag
 	// underZones to panelZones are the zones of the panes drawn under the
 	// panel's dialog, while it is open: out of the mouse's reach.
 	underZones, panelZones int

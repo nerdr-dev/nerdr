@@ -156,13 +156,11 @@ func (m *Model) messagesKey(msg tea.KeyPressMsg) tea.Cmd {
 	case "K", "shift+up":
 		// Within the agent's own list: which agent it is for is e's.
 		if has && i > 0 && refs[i-1].A == r.A {
-			m.msgCursor--
-			return m.moveMessage(o, r, refs[i-1])
+			return m.moveTask(o, i, i-1, false)
 		}
 	case "J", "shift+down":
 		if has && i+1 < len(refs) && refs[i+1].A == r.A {
-			m.msgCursor++
-			return m.moveMessage(o, r, refs[i+1])
+			return m.moveTask(o, i, i+1, false)
 		}
 	case "space", "x":
 		switch {
@@ -197,12 +195,34 @@ func (m *Model) messagesKey(msg tea.KeyPressMsg) tea.Cmd {
 	return nil
 }
 
-// moveMessage has task r of tab o change places with over, the one beside
-// it in the view, of the same agent. Those between them, in the other
-// view, stay where they are in the agent's queue.
-func (m *Model) moveMessage(o *core.Tab, r, over core.TaskRef) tea.Cmd {
-	msg := (*over.List(o))[over.I]
-	return m.do(core.MoveMessage{M: m.machineOf(o).Core.MsgRefOf(o, r), By: over.I - r.I, Over: &msg})
+// moveTask moves task from of the view shown of tab o to the place of task
+// to, of the same agent, past those between them, the cursor with it.
+// Messages in the other view stay where they are in the agent's queue. With
+// asSeen, as for one dragged, it is moved only if core has them all where
+// they are shown; else, a step by the keys, it is found where it is now.
+func (m *Model) moveTask(o *core.Tab, from, to int, asSeen bool) tea.Cmd {
+	refs := f3Refs(o, m.f3)
+	step := 1
+	if to < from {
+		step = -1
+	}
+	item := m.taskRowsShown()[from]
+	ref := m.machineOf(o).Core.MsgRefOf(o, refs[from])
+	var past []core.MessageAt
+	for i := from; i != to; {
+		i += step
+		past = append(past, core.MessageAt{I: refs[i].I, Msg: (*refs[i].List(o))[refs[i].I]})
+	}
+	var req core.Request = core.MoveMessagePast{M: ref, Past: past}
+	if len(past) == 1 && !asSeen {
+		req = core.MoveMessage{M: ref, By: past[0].I - ref.I, Over: &past[0].Msg}
+	}
+	cmd := m.do(req)
+	m.msgCursor = from
+	if rows := m.taskRowsShown(); to < len(rows) && rows[to] == item {
+		m.msgCursor = to
+	}
+	return cmd
 }
 
 // putIn types message i into t's agent, as a paste and without enter, and
@@ -273,6 +293,7 @@ func (m *Model) messagesBody(o *core.Tab, w, h int) []string {
 	sel := lipgloss.NewStyle().Foreground(accent).Bold(true)
 	lines := []string{m.f3Views(o), ""}
 	refs := f3Refs(o, m.f3)
+	drag := rowDrag{list: rowsTasks, owner: o, view: m.f3, tasks: m.taskRowsShown()}
 	switch {
 	case len(refs) == 0 && m.f3 == f3Agents:
 		lines = append(lines, "", " "+dim("Nothing from agents."), "",
@@ -296,9 +317,9 @@ func (m *Model) messagesBody(o *core.Tab, w, h int) []string {
 		}))
 	}
 	foot := []string{"",
-		" " + dim(core.Checkbox(true)+" sent by itself, in order, when the agent is idle"),
+		" " + m.dragNote(rowsTasks, core.Checkbox(true)+" sent by itself, in order, when the agent is idle"),
 	}
-	foot = append(foot, m.panelKeys(m.messagesKey, w, "↑↓", "choose", "enter", "put in", " ", "by itself", "n", "new", "e", "edit", "y", "copy", "d", "delete", "J/K", "move", "esc", "agent")...)
+	foot = append(foot, m.panelKeys(m.messagesKey, w, "↑↓", "choose", "enter", "put in", " ", "by itself", "n", "new", "e", "edit", "y", "copy", "d", "delete", "J", "move down", "K", "move up", "", "or drag", "esc", "agent")...)
 	room := max(h-len(foot), 1)
 	headed := len(o.ExtraAgents()) > 0 || len(o.Inactive) > 0
 	cursorAt, cursorRows := 0, 0
@@ -347,6 +368,7 @@ func (m *Model) messagesBody(o *core.Tab, w, h int) []string {
 		if on {
 			mark = sel.Render("❯ ")
 		}
+		m.markRow(rowsTasks, n)
 		box := m.onClick(core.Checkbox(msg.Auto), func(m *Model) tea.Cmd {
 			m.msgCursor = n
 			return m.messagesKey(keyMsg(" "))
@@ -361,15 +383,18 @@ func (m *Model) messagesBody(o *core.Tab, w, h int) []string {
 			case r.A == nil:
 				row = dim(row)
 			}
-			text := m.onClick(row, func(m *Model) tea.Cmd {
-				m.msgCursor = n
-				m.setFocus(core.FocusReview)
-				return nil
-			})
+			text := m.dragRow(drag, n, row)
+			before, moving := "  ", m.dragMark(rowsTasks, n, j, len(rows))
 			if j == 0 {
-				lines = append(lines, mark+box+" "+text)
+				before = mark
+			}
+			if moving != "" {
+				before = moving
+			}
+			if j == 0 {
+				lines = append(lines, before+box+" "+text)
 			} else {
-				lines = append(lines, "      "+text)
+				lines = append(lines, before+"    "+text)
 			}
 		}
 	}
