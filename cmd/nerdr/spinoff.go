@@ -111,11 +111,14 @@ func runSpinoff(args []string) int {
 		fmt.Fprintln(os.Stderr, "nerdr spinoff:", err)
 		return 1
 	}
-	// The id nerdr gave each part taken, a line each: "id\tbranch".
+	// The id nerdr gave each part taken, a line each: "id\tbranch"; a line
+	// with no tab is a note.
 	ids := map[string]string{}
 	for _, line := range strings.Split(answer, "\n") {
 		if id, branch, ok := strings.Cut(line, "\t"); ok {
 			ids[branch] = id
+		} else if line != "" {
+			notes = append(notes, line)
 		}
 	}
 	parts := "1 part"

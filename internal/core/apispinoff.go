@@ -191,6 +191,8 @@ func (m *Core) APISpinoffCreate(q APISpinoffMake, all []workspace.Repo) (Cmd, er
 		if c, err = pickSpinoffRepos(c, q.Repos, others); err != nil {
 			return nil, err
 		}
+	} else if asked := slices.Concat(c.Confined, c.Unknown); len(asked) > 0 && !slices.Contains(c.On, true) {
+		return nil, fmt.Errorf("the agent asked for %s, which nerdr does not pick for it: name the repositories to make the tab in, with repos", strings.Join(asked, ", "))
 	}
 	rewrite := q.Reuse != nil && !*q.Reuse
 	req, err := c.Create(t, m.Ref(t), pt, kind, name, rewrite)

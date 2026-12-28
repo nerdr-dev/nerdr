@@ -282,7 +282,8 @@ func (m *Core) TabRepos(t *Tab, name string, confined bool) ([]workspace.Repo, e
 		for _, r := range repos {
 			names = append(names, r.Name)
 		}
-		return nil, fmt.Errorf("you run in a sandbox, and %q is not in this tab's repositories (%s)", name, strings.Join(names, ", "))
+		return nil, fmt.Errorf("you run in a sandbox, and %q is not in this tab's repositories (%s). Do not make the tab in one of those instead: "+
+			"name it in the repos of a part sent with nerdr spinoff, and the user can pick it, or tell the user", name, strings.Join(names, ", "))
 	}
 	all, _ := workspace.ScanAll(m.Root, m.Cfg.WorktreesDir, m.Cfg.RepoDirs)
 	var names []string

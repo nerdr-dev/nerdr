@@ -428,3 +428,29 @@ func TestSpinoffFailureOnAnotherMachineIsKept(t *testing.T) {
 		t.Fatalf("messages %+v", tab.Messages)
 	}
 }
+
+// TestAPISpinoffAskedForAnother: a part whose agent, in a sandbox, asked
+// for another repository is not made in the tab's own in its place; named
+// in the request, it is made there.
+func TestAPISpinoffAskedForAnother(t *testing.T) {
+	m, tab, repo := spinoffCore(t)
+	docs := filepath.Join(filepath.Dir(repo), "docs")
+	if out, err := exec.Command("git", "clone", "-q", "-b", "main", repo, docs).CombinedOutput(); err != nil {
+		t.Fatalf("git clone: %v\n%s", err, out)
+	}
+	m.Cfg.Agents = map[agents.Kind]agents.Spec{agents.Claude: {Command: []string{"claude"}, Sandboxed: true}}
+	tab.Spinoff.Next[0].Sandboxed, tab.Spinoff.Next[0].Repos = true, []string{"docs"}
+	all := []workspace.Repo{{Name: "api", Path: repo}, {Name: "docs", Path: docs}}
+	q := APISpinoffMake{Tab: "t1", Part: "p1"}
+	if _, err := m.APISpinoffCreate(q, all); err == nil || !strings.Contains(err.Error(), "asked for docs") {
+		t.Fatalf("made elsewhere than asked: %v", err)
+	}
+	q.Repos = []string{"docs"}
+	cmd, err := m.APISpinoffCreate(q, all)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res := cmd().(SpinoffMsg); res.Err != nil || len(res.Wts) != 1 || res.Wts[0].Repo != docs {
+		t.Fatalf("made: %+v", res)
+	}
+}
