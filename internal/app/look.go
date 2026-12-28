@@ -35,12 +35,14 @@ type goalWrap struct {
 
 // paneLook is how the TUI shows a pane: small while it is minimised by hand,
 // used when it last had the keyboard, for which to fold first when room runs
-// out, and weight its share of the room beside the others shown, as its
-// divider was dragged to; 0 is an even share.
+// out, weight its share of the room beside the others shown, as its
+// divider was dragged to, and tall its part of the height of its column
+// while another pane is under it; 0 is an even share, for both.
 type paneLook struct {
 	small  bool
 	used   time.Time
 	weight float64
+	tall   float64
 }
 
 // tl is how t is shown, made the first time it is asked for.
@@ -108,14 +110,6 @@ func (m *Model) programOn(mc *fleet.Machine, r core.ProgramRef) core.Program {
 		return nil
 	}
 	return mc.Screens.Program(r)
-}
-
-// share is p's weight, 1 when it has none of its own.
-func (m *Model) share(p *core.PaneTab) float64 {
-	if w := m.pl(p).weight; w > 0 {
-		return w
-	}
-	return 1
 }
 
 // SetScreens has the TUI draw core's programs from the copies c keeps of

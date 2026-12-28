@@ -28,6 +28,7 @@ func paneModel(t *testing.T) *Model {
 	m := testModel(t)
 	m.home().Core.Cfg.Shell = "cat"
 	m.home().Core.Cfg.PaneMinWidth = 50
+	m.home().Core.Cfg.PaneMinHeight = 15
 	m.Cur().Dir = t.TempDir()
 	m.Update(tea.WindowSizeMsg{Width: 145, Height: 24})
 	t.Cleanup(m.Shutdown)
@@ -80,6 +81,225 @@ func TestPanesFoldTheOldestWhenNarrow(t *testing.T) {
 	m.runCommand("t c")
 	if !m.paneShown(tb, agent) || m.paneShown(tb, second) {
 		t.Fatal("beside the panel, the pane with the keyboard stays")
+	}
+}
+
+// stackModel is paneModel with rows enough for two panes in a column.
+func stackModel(t *testing.T) *Model {
+	t.Helper()
+	m := paneModel(t)
+	m.Update(tea.WindowSizeMsg{Width: 145, Height: 50})
+	return m
+}
+
+// TestPanesStackWhenNarrow: panes that do not fit side by side share a
+// column, the last ones first, each program the size of its half; past two
+// in each column the one used longest ago is minimised.
+func TestPanesStackWhenNarrow(t *testing.T) {
+	m := stackModel(t)
+	tb := m.Cur()
+	m.runCommand("t t")
+	m.runCommand("t t")
+	cols := m.paneCols(tb)
+	_, w, h := m.tabArea(tb)
+	if m.rowShown(tb) || len(cols) != 3 {
+		t.Fatalf("three panes should fit in two columns: %+v", cols)
+	}
+	if cols[0].H != h || cols[1].X != cols[2].X || cols[1].H+cols[2].H != h || cols[2].Y != cols[1].H {
+		t.Fatalf("the agent full height, the terminals sharing the last column: %+v", cols)
+	}
+	for _, c := range cols[1:] {
+		if gw, gh := c.P.Shell.Size(); gw != c.W-2-core.ShellMargin || gh != c.H-2 {
+			t.Fatalf("a terminal is %d×%d in a pane of %d×%d", gw, gh, c.W, c.H)
+		}
+	}
+	lines := strings.Split(ansi.Strip(m.View().Content), "\n")
+	if len(lines) != 50 {
+		t.Fatalf("%d lines on a screen of 50", len(lines))
+	}
+	for i, l := range lines {
+		if ansi.StringWidth(l) > 145 {
+			t.Fatalf("line %d is too wide: %q", i, l)
+		}
+	}
+	before := m.paneCols(tb)
+	m.goToPane(tb, tb.Panes()[0])
+	if !slices.Equal(before, m.paneCols(tb)) {
+		t.Fatal("going to another pane should not move them")
+	}
+	m.runCommand("t t")
+	if cols = m.paneCols(tb); len(cols) != 4 || cols[0].X != cols[1].X || cols[2].X != cols[3].X {
+		t.Fatalf("four panes, two in each column: %+v", cols)
+	}
+	m.runCommand("t t")
+	cols = m.paneCols(tb)
+	if len(cols) != 4 || !m.rowShown(tb) || cols[0].H+cols[1].H != h-1 || cols[3].X+cols[3].W != w {
+		t.Fatalf("the fifth folds one, the row taking a line: %+v", cols)
+	}
+	if v := ansi.Strip(m.View().Content); !strings.Contains(v, "1 minimised:") {
+		t.Fatalf("the row should say how many it has:\n%s", v)
+	}
+}
+
+// TestPaneStackOff: with pane_stack off, or too few rows, columns are
+// never split: the panes that do not fit are minimised at once.
+func TestPaneStackOff(t *testing.T) {
+	m := stackModel(t)
+	tb := m.Cur()
+	off := false
+	m.home().Core.Cfg.PaneStack = &off
+	m.runCommand("t t")
+	m.runCommand("t t")
+	if cols := m.paneCols(tb); len(cols) != 2 || !m.rowShown(tb) || cols[0].X == cols[1].X {
+		t.Fatalf("pane_stack off should minimise the third pane: %+v", cols)
+	}
+	m.home().Core.Cfg.PaneStack = nil
+	if len(m.paneCols(tb)) != 3 {
+		t.Fatal("on by default")
+	}
+	m.home().Core.Cfg.PaneMinHeight = 40
+	if len(m.paneCols(tb)) != 2 {
+		t.Fatal("no room for two of pane_min_height")
+	}
+}
+
+// TestMouseOnStackedPanes: a click goes to the pane under the pointer, the
+// edge between two panes in a column is dragged to share its height anew,
+// and a right-click shares it evenly again.
+func TestMouseOnStackedPanes(t *testing.T) {
+	m := stackModel(t)
+	tb := m.Cur()
+	m.runCommand("t t")
+	m.runCommand("t t")
+	ax, _, _ := m.tabArea(tb)
+	cols := m.paneCols(tb)
+	up, low := cols[1], cols[2]
+	at := func(y int, b tea.MouseButton) tea.Mouse {
+		return tea.Mouse{X: ax + up.X + 30, Y: m.barRows() + y, Button: b}
+	}
+	m.Update(tea.MouseClickMsg(at(up.Y+4, tea.MouseLeft)))
+	m.Update(tea.MouseReleaseMsg(at(up.Y+4, tea.MouseLeft)))
+	if m.focused(tb) != up.P {
+		t.Fatal("a click should go to the upper pane")
+	}
+	m.Update(tea.MouseClickMsg(at(low.Y, tea.MouseLeft)))
+	if m.focused(tb) != low.P {
+		t.Fatal("a click on the lower pane's edge should go to it")
+	}
+	m.Update(tea.MouseMotionMsg(at(low.Y-6, tea.MouseLeft)))
+	m.Update(tea.MouseReleaseMsg(at(low.Y-6, tea.MouseLeft)))
+	after := m.paneCols(tb)
+	if after[1].H != up.H-6 || after[2].H != low.H+6 {
+		t.Fatalf("heights %d and %d, want %d and %d", after[1].H, after[2].H, up.H-6, low.H+6)
+	}
+	if _, h := low.P.Shell.Size(); h != after[2].H-2 {
+		t.Fatalf("the lower terminal is %d rows in a pane of %d", h, after[2].H)
+	}
+	m.Update(tea.MouseClickMsg(at(after[2].Y-1, tea.MouseRight)))
+	if again := m.paneCols(tb); again[1].H != up.H {
+		t.Fatal("a right-click should share the height evenly")
+	}
+}
+
+// TestDragAReviewPaneToItsLowest: a review pane with its reviewer running,
+// dragged as low as it goes, over another pane or under it, still has a
+// row of the reviewer inside its frame.
+func TestDragAReviewPaneToItsLowest(t *testing.T) {
+	m := stackModel(t)
+	fakeAgent(m, agents.Gemini)
+	tb := m.Cur()
+	m.runCommand("t t")
+	m.goToPane(tb, tb.Panes()[0])
+	m.runCommand("t r")
+	p := m.focused(tb)
+	tb.Light = core.StIdle
+	m.home().Core.OnTree(core.TreeMsg{T: tb, Why: core.TreeHand, Changed: true, Tree: "t1", By: core.Reviewer{Kind: agents.Gemini}})
+	if p.Kind != core.PaneReview || p.A == nil {
+		t.Fatalf("no reviewer in the pane: %+v", p)
+	}
+	check := func(to int) {
+		t.Helper()
+		cols := m.paneCols(tb)
+		if len(cols) != 3 || cols[1].X != cols[2].X {
+			t.Fatalf("want two panes in the last column: %+v", cols)
+		}
+		m.dragDivider(tb, paneDiv{a: cols[1].P, b: cols[2].P, row: true}, 0, to)
+		m.View()
+		cols = m.paneCols(tb)
+		c := cols[slices.IndexFunc(cols, func(c paneCol) bool { return c.P == p })]
+		if c.H != core.PaneMinShareH {
+			t.Fatalf("the review pane is %d rows, want the lowest, %d", c.H, core.PaneMinShareH)
+		}
+		_, y, _, h := m.paneRect(tb, p)
+		bottom := m.barRows() + m.rowH(tb) + c.Y + c.H - 1
+		if h < 1 || y+h > bottom {
+			t.Fatalf("the reviewer, %d rows at %d, is not over its frame's edge at %d", h, y, bottom)
+		}
+		if n := len(m.reviewPaneLines(tb, p, c.W-2, c.H-2)); n > c.H-2 {
+			t.Fatalf("%d rows drawn in a frame of %d", n, c.H-2)
+		}
+	}
+	check(1000) // the review pane, last, is the lower one
+	i := slices.Index(tb.Panes(), p)
+	tb.PaneList[i], tb.PaneList[i-1] = tb.PaneList[i-1], tb.PaneList[i]
+	check(-1000)
+}
+
+// TestMouseOnAStackedView: the top edge of a view pane under another pane
+// is its own, a click there going to it, and the row above it drags the
+// divider; also with the row of minimised panes over them.
+func TestMouseOnAStackedView(t *testing.T) {
+	for _, row := range []bool{false, true} {
+		m := stackModel(t)
+		tb := m.Cur()
+		m.runCommand("t t")
+		if row {
+			m.runCommand("t t")
+			m.runCommand("t m")
+		}
+		m.newView(core.ViewChanges)
+		m.View()
+		cols := m.paneCols(tb)
+		if m.rowShown(tb) != row || len(cols) != 3 || cols[2].P.Kind != core.PaneView || cols[1].X != cols[2].X {
+			t.Fatalf("want a terminal over the changes, row %v: %+v", row, cols)
+		}
+		up, view := cols[1], cols[2]
+		ax, _, _ := m.tabArea(tb)
+		at := func(y int) tea.Mouse {
+			return tea.Mouse{X: ax + up.X + 30, Y: m.barRows() + m.rowH(tb) + y, Button: tea.MouseLeft}
+		}
+		m.goToPane(tb, up.P)
+		m.Update(tea.MouseClickMsg(at(view.Y)))
+		if m.focused(tb) != view.P || m.drag == dragPanes {
+			t.Fatalf("row %v: a click on the view's top edge should go to it, not take the divider", row)
+		}
+		m.Update(tea.MouseReleaseMsg(at(view.Y)))
+		m.Update(tea.MouseClickMsg(at(view.Y - 1)))
+		if m.drag != dragPanes {
+			t.Fatalf("row %v: the row above the view should take the divider", row)
+		}
+		m.Update(tea.MouseMotionMsg(at(view.Y - 5)))
+		m.Update(tea.MouseReleaseMsg(at(view.Y - 5)))
+		if after := m.paneCols(tb); after[1].H != up.H-4 || after[2].H != view.H+4 {
+			t.Fatalf("row %v: heights %d and %d, want %d and %d", row, after[1].H, after[2].H, up.H-4, view.H+4)
+		}
+	}
+}
+
+// TestShowAllPanes: t M brings back every pane minimised by hand.
+func TestShowAllPanes(t *testing.T) {
+	m := stackModel(t)
+	tb := m.Cur()
+	m.runCommand("t t")
+	m.runCommand("t m")
+	m.runCommand("t t")
+	m.runCommand("t m")
+	if len(m.paneCols(tb)) != 1 {
+		t.Fatal("both terminals should be minimised")
+	}
+	m.runCommand("t M")
+	if len(m.paneCols(tb)) != 3 || m.rowShown(tb) {
+		t.Fatal("t M should show them all")
 	}
 }
 
@@ -789,8 +1009,8 @@ func TestDragTheDividerBetweenPanes(t *testing.T) {
 	m := paneModel(t)
 	tb := m.Cur()
 	m.runCommand("t t")
-	ax, aw, _ := m.tabArea(tb)
-	cols := m.paneCols(tb, aw)
+	ax, _, _ := m.tabArea(tb)
+	cols := m.paneCols(tb)
 	if len(cols) != 2 {
 		t.Fatalf("want the agent and the terminal side by side, got %d panes", len(cols))
 	}
@@ -801,7 +1021,7 @@ func TestDragTheDividerBetweenPanes(t *testing.T) {
 	m.Update(tea.MouseMotionMsg(mouse(gap-20, tea.MouseLeft)))
 	m.Update(tea.MouseReleaseMsg(mouse(gap-20, tea.MouseLeft)))
 
-	after := m.paneCols(tb, aw)
+	after := m.paneCols(tb)
 	if after[0].W != cols[0].W-20 || after[1].W != cols[1].W+20 {
 		t.Fatalf("widths %d and %d, want %d and %d", after[0].W, after[1].W, cols[0].W-20, cols[1].W+20)
 	}
@@ -811,7 +1031,7 @@ func TestDragTheDividerBetweenPanes(t *testing.T) {
 	}
 
 	m.Update(tea.MouseClickMsg(mouse(ax+after[0].X+after[0].W, tea.MouseRight)))
-	if again := m.paneCols(tb, aw); again[0].W != cols[0].W {
+	if again := m.paneCols(tb); again[0].W != cols[0].W {
 		t.Fatalf("a right-click should share the room evenly: %d, want %d", again[0].W, cols[0].W)
 	}
 }

@@ -325,10 +325,9 @@ func (m *Model) sizeViews() tea.Cmd {
 		if t == nil || (t == m.splitTab() && !m.splitShown()) {
 			continue
 		}
-		_, aw, ah := m.tabArea(t)
-		for _, c := range m.paneCols(t, aw) {
+		for _, c := range m.paneCols(t) {
 			if c.P.Kind == core.PaneView {
-				cmds = append(cmds, m.sizeView(t, c.P, c.W, max(ah-m.rowH(t), 3)))
+				cmds = append(cmds, m.sizeView(t, c.P, c.W, c.H))
 			}
 		}
 	}

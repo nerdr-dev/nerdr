@@ -84,19 +84,30 @@ has the keyboard.
 | `tab` | Next pane, then the review panel |
 | `t ←` / `t →` | The pane on the left / right |
 | `t ⇧←` / `t ⇧→` | Move the pane one place left / right; more arrows move it on, `enter` ends |
-| `t m` | Minimise the pane, or show it again |
+| `t m` | Minimise the pane |
+| `t M` | Show every pane you minimised, as far as there is room |
 | `t x` | Close the pane; asks first if its agent is working |
 
-Click a pane to give it the keyboard. Drag the column between two panes
-to share the room between them, and right-click it to share it evenly
-again.
+Panes are counted down each column, then on to the next: `t →` goes from
+the upper pane of a split column to the lower one.
+
+Click a pane to give it the keyboard. Drag the column between two panes,
+or the edge where one is over the other, to share the room between them,
+and right-click it to share it evenly again.
 
 ### When the panes do not fit
 
 Panes stay side by side while each is at least `pane_min_width` columns
-wide (60 by default). When one more does not fit, the pane used longest ago
-is minimised: it goes to a row above the others, marked `▸` with its
-light (terminals show `$`), and keeps running. The pane with the keyboard
+wide (60 by default). When one more does not fit, columns are split in
+two, one pane over the other: the ones to the right first, so the tab's
+own agent keeps its full height the longest. Each pane gets at least
+`pane_min_height` rows (15 by default); on a lower screen, columns are not
+split. Set `pane_stack = false` to never split them.
+
+When there is no room that way either, the pane used longest ago
+is minimised: it goes to a row above the others, marked `□` with its
+light (terminals show `$`), and keeps running. One whose agent waits for
+you is red. The pane with the keyboard
 is always shown. Click a pane in the row, or move to it with `ctrl+q t ←`
 / `t →`, to bring it back.
 

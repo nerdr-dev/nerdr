@@ -22,7 +22,10 @@ import (
 // one of them that most wants a look.
 //
 // The panes are shown as columns, each in its frame. When there are more
-// than the tab has room for at pane_min_width columns each, the ones used
+// than the tab has room for at pane_min_width columns each, the columns
+// are split in two, one pane over the other, from the right, where each
+// half gets pane_min_height rows; pane_stack off, they never are. When
+// that is not room enough either, the ones used
 // longest ago are folded into a row over the others (shown "minimised"),
 // and the one the keyboard is in is always shown. A pane can be minimised
 // by hand too; a click on it in the row, or the keyboard going to it,
@@ -39,8 +42,7 @@ import (
 // rowShown reports whether t has the row over its panes: while one of
 // them is minimised, there to be brought back.
 func (m *Model) rowShown(t *core.Tab) bool {
-	_, w, _ := m.tabArea(t)
-	return len(m.paneCols(t, w)) < len(t.Panes())
+	return len(m.paneCols(t)) < len(t.Panes())
 }
 
 // rowH is the rows the pane row takes over t's panes.
@@ -51,50 +53,104 @@ func (m *Model) rowH(t *core.Tab) int {
 	return 0
 }
 
-// dividerAt is which divider between t's panes is at (x, y) of its area —
-// the column between two panes, or the frame either side of it — as the
-// number of the pane before it; -1 for none.
-func (m *Model) dividerAt(t *core.Tab, x, y int) int {
-	_, aw, ah := m.tabArea(t)
-	if y < m.rowH(t) || y >= ah {
-		return -1
-	}
-	cols := m.paneCols(t, aw)
-	for i := 0; i+1 < len(cols); i++ {
-		if gap := cols[i].X + cols[i].W; x >= gap-1 && x <= gap+1 {
-			return i
-		}
-	}
-	return -1
+// paneDiv is a divider between t's panes: the one between two columns, or
+// with row the one between the two panes of a column.
+type paneDiv struct {
+	a, b *core.PaneTab // the top panes of the columns, or the upper and the lower
+	row  bool
+	off  int // how far from the edge of a the press on it was
 }
 
-// dragDivider moves the divider after t's i'th pane shown to column x of
-// its area: the two panes either side of it share their room anew, and
-// the others keep theirs.
-func (m *Model) dragDivider(t *core.Tab, i, x int) tea.Cmd {
-	_, aw, _ := m.tabArea(t)
-	cols := m.paneCols(t, aw)
-	if i < 0 || i+1 >= len(cols) {
+// dividerAt is the divider between t's panes at (x, y) of its area: the
+// column between two of theirs, or the frame either side of it; or the
+// edges of two panes where they meet, one over the other. The upper edge
+// of a view pane is its own.
+func (m *Model) dividerAt(t *core.Tab, x, y int) (paneDiv, bool) {
+	_, _, ah := m.tabArea(t)
+	if y < m.rowH(t) || y >= ah {
+		return paneDiv{}, false
+	}
+	y -= m.rowH(t)
+	cols := m.paneCols(t)
+	tops := topPanes(cols)
+	for i := 0; i+1 < len(tops); i++ {
+		if gap := tops[i].X + tops[i].W; x >= gap-1 && x <= gap+1 {
+			return paneDiv{a: tops[i].P, b: tops[i+1].P, off: x - gap}, true
+		}
+	}
+	for i := 0; i+1 < len(cols); i++ {
+		a, b := cols[i], cols[i+1]
+		if a.X != b.X || x < a.X || x >= a.X+a.W {
+			continue
+		}
+		if y == b.Y-1 || y == b.Y && b.P.Kind != core.PaneView {
+			return paneDiv{a: a.P, b: b.P, row: true, off: y - b.Y}, true
+		}
+	}
+	return paneDiv{}, false
+}
+
+// dragDivider moves divider d of t's to (x, y) of its area: the two
+// columns, or panes, either side of it share their room anew, and the
+// others keep theirs.
+func (m *Model) dragDivider(t *core.Tab, d paneDiv, x, y int) tea.Cmd {
+	cols := m.paneCols(t)
+	find := func(p *core.PaneTab) int {
+		return slices.IndexFunc(cols, func(c paneCol) bool { return c.P == p })
+	}
+	i, j := find(d.a), find(d.b)
+	if i < 0 || j < 0 {
 		return nil
 	}
-	a, b := cols[i], cols[i+1]
+	a, b := cols[i], cols[j]
+	if d.row {
+		if a.X != b.X {
+			return nil // no longer one over the other
+		}
+		both := a.H + b.H
+		h := min(max(y-m.rowH(t)-d.off-a.Y, core.PaneMinShareH), both-core.PaneMinShareH)
+		if h == a.H {
+			return nil
+		}
+		m.pl(a.P).tall = float64(h) / float64(both)
+		m.resizePanes()
+		return nil
+	}
 	both := a.W + b.W
-	aw2 := min(max(x-a.X, core.PaneMinShare), both-core.PaneMinShare)
-	if aw2 == a.W {
+	w := min(max(x-d.off-a.X, core.PaneMinShare), both-core.PaneMinShare)
+	if w == a.W || a.X == b.X {
 		return nil
 	}
 	for _, c := range cols {
-		m.pl(c.P).weight = float64(c.W)
+		switch c.X {
+		case a.X:
+			m.pl(c.P).weight = float64(w)
+		case b.X:
+			m.pl(c.P).weight = float64(both - w)
+		default:
+			m.pl(c.P).weight = float64(c.W)
+		}
 	}
-	m.pl(a.P).weight, m.pl(b.P).weight = float64(aw2), float64(both-aw2)
 	m.resizePanes()
 	return nil
 }
 
+// evenDivider has the panes either side of divider d of t's share the
+// room evenly again: all the columns, or the two panes of one.
+func (m *Model) evenDivider(t *core.Tab, d paneDiv) {
+	if d.row {
+		m.pl(d.a).tall = 0
+	} else {
+		for _, p := range t.Panes() {
+			m.pl(p).weight = 0
+		}
+	}
+	m.resizePanes()
+}
+
 // paneShown reports whether p, one of t's panes, is on screen when t is.
 func (m *Model) paneShown(t *core.Tab, p *core.PaneTab) bool {
-	_, w, _ := m.tabArea(t)
-	for _, c := range m.paneCols(t, w) {
+	for _, c := range m.paneCols(t) {
 		if c.P == p {
 			return true
 		}
@@ -134,18 +190,17 @@ func (m *Model) paneTop(p *core.PaneTab, w, h int) int {
 // top-left corner and its size. One not on screen is given the size it
 // would have in place of the pane with the keyboard.
 func (m *Model) paneRect(t *core.Tab, p *core.PaneTab) (x, y, w, h int) {
-	ax, aw, ah := m.tabArea(t)
-	ch := max(ah-m.rowH(t), 3)
-	cols := m.paneCols(t, aw)
+	ax, _, _ := m.tabArea(t)
+	cols := m.paneCols(t)
 	c := cols[0]
 	if i := slices.IndexFunc(cols, func(o paneCol) bool { return o.P == p }); i >= 0 {
 		c = cols[i]
 	} else if i := slices.IndexFunc(cols, func(o paneCol) bool { return o.P == m.focused(t) }); i >= 0 {
 		c = cols[i]
 	}
-	iw, ih := max(c.W-2, 1), max(ch-2, 1)
+	iw, ih := max(c.W-2, 1), max(c.H-2, 1)
 	top := m.paneTop(p, iw, ih)
-	return ax + c.X + 1, m.barRows() + m.rowH(t) + 1 + top, iw, max(ih-top, 1)
+	return ax + c.X + 1, m.barRows() + m.rowH(t) + c.Y + 1 + top, iw, max(ih-top, 1)
 }
 
 // paneSize is the size of the program in agent a's pane.
@@ -233,8 +288,7 @@ func (m *Model) minimisePane(t *core.Tab, p *core.PaneTab) tea.Cmd {
 		return m.focusPane(t, p)
 	}
 	var other *core.PaneTab
-	_, w, _ := m.tabArea(t)
-	for _, c := range m.paneCols(t, w) {
+	for _, c := range m.paneCols(t) {
 		if c.P != p {
 			other = c.P
 		}
@@ -253,6 +307,22 @@ func (m *Model) minimisePane(t *core.Tab, p *core.PaneTab) tea.Cmd {
 	m.pl(p).small = true
 	if m.focused(t) == p {
 		return m.focusPane(t, other)
+	}
+	return m.resize()
+}
+
+// showAllPanes brings back the panes of the active tab minimised by hand.
+// Those there is no room for stay in the row, which it says.
+func (m *Model) showAllPanes() tea.Cmd {
+	t := m.Cur()
+	if t == nil {
+		return nil
+	}
+	for _, p := range t.Panes() {
+		m.pl(p).small = false
+	}
+	if n := len(t.Panes()) - len(m.paneCols(t)); n > 0 {
+		m.toast("no room for " + strconv.Itoa(n) + " more: the panes used longest ago stay minimised")
 	}
 	return m.resize()
 }
@@ -317,15 +387,14 @@ func (m *Model) openNewAgent() tea.Cmd {
 	return nil
 }
 
-// paneRow is the row over t's panes, w wide: the minimised ones, each
-// with its light, to be brought back, set off from the row as chips with
-// □ on them; and the buttons for new panes on the right, if the last
-// pane's frame has no room for them. The panes shown are named in their
-// frames.
+// paneRow is the row over t's panes, w wide: how many are minimised, and
+// each of them with its light, to be brought back, set off from the row as
+// chips with □ on them, red when its agent waits for you; and the buttons
+// for new panes on the right, if the frame in the top right corner has no
+// room for them. The panes shown are named in their frames.
 func (m *Model) paneRow(t *core.Tab, w int) string {
 	bar := lipgloss.NewStyle().Background(tabBarBg)
-	_, aw, _ := m.tabArea(t)
-	cols := m.paneCols(t, aw)
+	cols := m.paneCols(t)
 	var small []*core.PaneTab
 	for _, p := range t.Panes() {
 		if !slices.ContainsFunc(cols, func(c paneCol) bool { return c.P == p }) {
@@ -334,11 +403,14 @@ func (m *Model) paneRow(t *core.Tab, w int) string {
 	}
 	var items []barItem
 	for _, p := range small {
+		s, ok := p.Status()
 		bg := minChipBg
-		st := lipgloss.NewStyle().Background(bg).Foreground(lipgloss.Color("252"))
+		if ok && s == core.StBlocked {
+			bg = minChipWaitBg
+		}
+		st := lipgloss.NewStyle().Background(bg).Foreground(lipgloss.Color("255")).Bold(true)
 		tip := m.machineOf(t).Core.PaneName(t, p) + " · minimised"
 		part := st.Render(" ")
-		s, ok := p.Status()
 		switch {
 		case ok:
 			part += m.lightTip(s, bg, "") + st.Render(" ")
@@ -361,7 +433,11 @@ func (m *Model) paneRow(t *core.Tab, w int) string {
 	if m.mouseOn() && m.btnsOut {
 		right = m.newPaneButtons(t, tabBarBg)
 	}
-	left := m.scrollBar(items, 0, row, w-lipgloss.Width(right), "pane", func(m *Model, i int) tea.Cmd {
+	head := bar.Foreground(lipgloss.Color("250")).Render(" " + strconv.Itoa(len(small)) + " minimised: ")
+	if w-lipgloss.Width(right)-lipgloss.Width(head) < 30 {
+		head = "" // the panes themselves need the room
+	}
+	left := head + m.scrollBar(items, 0, row, w-lipgloss.Width(right)-lipgloss.Width(head), "pane", func(m *Model, i int) tea.Cmd {
 		if i < len(small) {
 			return m.goToPane(t, small[i])
 		}
@@ -456,7 +532,7 @@ func (m *Model) openPaneMenu(t *core.Tab, p *core.PaneTab, x, y int) {
 
 // paneEnd is the buttons at the right of pane p's frame, room wide at
 // most: minimise and close, but on a tab's only pane; and those for new
-// panes on the last pane shown, where they fit.
+// panes on the pane in the top right corner, where they fit.
 func (m *Model) paneEnd(t *core.Tab, p *core.PaneTab, room int) string {
 	if !m.mouseOn() {
 		return ""
@@ -465,7 +541,7 @@ func (m *Model) paneEnd(t *core.Tab, p *core.PaneTab, room int) string {
 		return m.newPaneButtons(t, lipgloss.NoColor{})
 	}
 	ctl := m.paneControls(t, p)
-	if _, w, _ := m.tabArea(t); m.paneCols(t, w)[len(m.paneCols(t, w))-1].P == p {
+	if tops := topPanes(m.paneCols(t)); tops[len(tops)-1].P == p {
 		// the buttons for new panes, where they fit beside − and ×; else
 		// in the row over the panes, while there is one
 		if b := m.newPaneButtons(t, lipgloss.NoColor{}) + " " + ctl; lipgloss.Width(b) <= room {
@@ -510,13 +586,20 @@ func (m *Model) tabLines(t *core.Tab, w, h int) []string {
 	return append([]string{m.paneRow(t, w)}, body...)
 }
 
-// tabBody is tab t's panes side by side, w×ch, under the row over them.
+// tabBody is tab t's panes, w×ch, under the row over them: side by side,
+// and in a column split in two one over the other.
 func (m *Model) tabBody(t *core.Tab, w, ch int) []string {
-	cols := m.paneCols(t, w)
+	cols := m.paneCols(t)
 	var body []string
-	for i, c := range cols {
-		lines := m.paneColumn(t, c.P, c.W, ch)
-		if i == 0 {
+	for i := 0; i < len(cols); i++ {
+		c := cols[i]
+		var lines []string
+		if i+1 < len(cols) && cols[i+1].X == c.X {
+			lines = m.paneColumn(t, c.P, c.W, c.H)
+			i++
+		}
+		lines = append(lines, m.paneColumn(t, cols[i].P, c.W, ch-len(lines))...)
+		if body == nil {
 			body = lines
 			continue
 		}
@@ -644,12 +727,12 @@ func (m *Model) paneLines(t *core.Tab, p *core.PaneTab, w, h int) []string {
 // whether (x, y) is on its program rather than its frame or the rows
 // above it, with (x, y) then in the program.
 func (m *Model) paneAt(t *core.Tab, x, y int) (p *core.PaneTab, px, py int, inside bool) {
-	ax, aw, _ := m.tabArea(t)
+	ax, _, _ := m.tabArea(t)
 	if y < m.rowH(t) {
 		return nil, 0, 0, false
 	}
-	for _, c := range m.paneCols(t, aw) {
-		if x >= c.X && x < c.X+c.W {
+	for _, c := range m.paneCols(t) {
+		if cy := y - m.rowH(t); x >= c.X && x < c.X+c.W && cy >= c.Y && cy < c.Y+c.H {
 			p = c.P
 		}
 	}
@@ -734,10 +817,14 @@ func (m *Model) newShell() tea.Cmd {
 	return m.do(core.NewShell{T: m.fleet.Ref(t)})
 }
 
-// paneCols are the panes of t shown in w columns: the one with the
-// keyboard, and as many of the others not minimised as there is room for,
-// those used last first, in the order of the row.
-func (m *Model) paneCols(t *core.Tab, w int) []paneCol {
+// paneCols are the panes of t shown: the one with the keyboard, and as
+// many of the others not minimised as there is room for, those used last
+// first. They are in the order of the tab's panes, down each column and
+// then the next. The columns split in two are the last ones, so the tab's
+// own agent keeps its full height the longest.
+func (m *Model) paneCols(t *core.Tab) []paneCol {
+	_, w, h := m.tabArea(t)
+	mc := &m.machineOf(t).Core
 	ps := t.Panes()
 	f := m.focused(t)
 	open := []*core.PaneTab{f}
@@ -747,40 +834,102 @@ func (m *Model) paneCols(t *core.Tab, w int) []paneCol {
 		}
 	}
 	slices.SortStableFunc(open[1:], func(a, b *core.PaneTab) int { return m.pl(b).used.Compare(m.pl(a).used) })
-	n := min(len(open), max((w+1)/(m.machineOf(t).Core.PaneMinW()+1), 1))
-	shown := open[:n]
-	var out []paneCol
-	for _, p := range ps {
-		if slices.Contains(shown, p) {
-			out = append(out, paneCol{P: p})
+	nc := min(len(open), max((w+1)/(mc.PaneMinW()+1), 1)) // columns
+	// The row over the panes takes one of the rows, when it is there.
+	fits := func(h int) int {
+		if mc.PaneStack() && h >= 2*mc.PaneMinH() {
+			return min(len(open), 2*nc)
 		}
+		return nc
+	}
+	n := fits(h)
+	if n < len(ps) {
+		h--
+		n = fits(h)
+	}
+	h = max(h, 3)
+	var shown []*core.PaneTab
+	for _, p := range ps {
+		if slices.Contains(open[:n], p) {
+			shown = append(shown, p)
+		}
+	}
+	// The panes of each column: one, or two in the last n-nc.
+	var cols [][]*core.PaneTab
+	for i := range nc {
+		k := 1
+		if i >= nc-(n-nc) {
+			k = 2
+		}
+		cols = append(cols, shown[:k])
+		shown = shown[k:]
 	}
 	// The room left by the columns between them, shared by weight; each
-	// at least paneMinShare wide.
-	room := w - (len(out) - 1)
-	sum := 0.0
-	for _, c := range out {
-		sum += m.share(c.P)
+	// at least PaneMinShare wide. One of no weight yet, new since a
+	// divider was dragged, counts as the average of the others.
+	weights := make([]float64, nc)
+	sum, set := 0.0, 0
+	for i, col := range cols {
+		for _, p := range col {
+			weights[i] = max(weights[i], m.pl(p).weight)
+		}
+		if weights[i] > 0 {
+			sum += weights[i]
+			set++
+		}
 	}
+	even := 1.0
+	if set > 0 {
+		even = sum / float64(set)
+	}
+	for i := range weights {
+		if weights[i] == 0 {
+			weights[i] = even
+			sum += even
+		}
+	}
+	room := w - (nc - 1)
+	var out []paneCol
 	x := 0
-	for i := range out {
-		left := len(out) - 1 - i // panes after this one
-		cw := int(float64(room)*m.share(out[i].P)/sum + 0.5)
+	for i, col := range cols {
+		left := nc - 1 - i // columns after this one
+		cw := int(float64(room)*weights[i]/sum + 0.5)
 		cw = min(max(cw, core.PaneMinShare), w-x-left*(core.PaneMinShare+1))
-		if i == len(out)-1 {
+		if left == 0 {
 			cw = w - x
 		}
-		out[i].X, out[i].W = x, cw
+		if len(col) == 2 {
+			tall := m.pl(col[0]).tall
+			if tall == 0 {
+				tall = 0.5
+			}
+			top := min(max(int(float64(h)*tall+0.5), core.PaneMinShareH), h-core.PaneMinShareH)
+			out = append(out, paneCol{P: col[0], X: x, W: cw, H: top},
+				paneCol{P: col[1], X: x, Y: top, W: cw, H: h - top})
+		} else {
+			out = append(out, paneCol{P: col[0], X: x, W: cw, H: h})
+		}
 		x += cw + 1
 	}
 	return out
 }
 
-// paneCol is one pane on screen: x and w its columns in the tab's area,
-// its frame included.
+// paneCol is one pane on screen: where it is in the tab's area, under the
+// row over the panes, and its size, its frame included.
 type paneCol struct {
-	P    *core.PaneTab
-	X, W int
+	P          *core.PaneTab
+	X, Y, W, H int
+}
+
+// topPanes are the panes at the top of their columns, one for each.
+func topPanes(cols []paneCol) []paneCol {
+	var out []paneCol
+	for _, c := range cols {
+		if c.Y == 0 {
+			out = append(out, c)
+		}
+	}
+	return out
 }
 
 // Cur is the active tab, or nil when there are none.
@@ -807,6 +956,9 @@ func (m *Model) CurAgent() *core.Tab {
 // minChipBg is the background of a minimised pane in the row over the
 // panes: lighter than the row, so it stands out as a thing put away.
 var minChipBg = lipgloss.Color("238")
+
+// minChipWaitBg is minChipBg for one whose agent waits for you.
+var minChipWaitBg = lipgloss.Color("88")
 
 // minChipIcon is the □ on a minimised pane's chip, that brings it back.
 func minChipIcon(bg color.Color) string {

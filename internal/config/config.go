@@ -87,9 +87,17 @@ type Config struct {
 	// keys after the prefix, when nerdr has waited a moment for the next.
 	PrefixHint *bool `toml:"prefix_hint" scope:"client"`
 	// PaneMinWidth is the narrowest, in columns, a tab's panes are shown
-	// side by side: past it, the ones used longest ago are minimised to
-	// the row over them.
+	// side by side: past it, two share a column (PaneStack), and when that
+	// is not enough the ones used longest ago are minimised to the row
+	// over them.
 	PaneMinWidth int `toml:"pane_min_width" scope:"client"`
+	// PaneStack is whether two panes share a column, one over the other,
+	// when they do not all fit side by side; off, those that do not fit
+	// are minimised at once.
+	PaneStack *bool `toml:"pane_stack" scope:"client"`
+	// PaneMinHeight is the lowest, in rows, each of two panes in a column
+	// is shown.
+	PaneMinHeight int `toml:"pane_min_height" scope:"client"`
 	// DiffColors is the colour scheme F1 shows changes in: "github",
 	// GitHub's dark diff, layout and syntax colours, or "nerdr", its own
 	// soft tints.
@@ -321,6 +329,9 @@ const (
 
 // DefaultPaneMinWidth is pane_min_width when the file does not say.
 const DefaultPaneMinWidth = 60
+
+// DefaultPaneMinHeight is pane_min_height when the file does not say.
+const DefaultPaneMinHeight = 15
 
 // DefaultGitHubRefresh is GitHubRefresh when the config file does not
 // set it, and what the intervals it scales are written for.
@@ -602,7 +613,10 @@ func defaults(c Config) Config {
 	if c.PaneMinWidth <= 0 {
 		c.PaneMinWidth = DefaultPaneMinWidth
 	}
-	for _, b := range []**bool{&c.CloseMerged, &c.PRNotify, &c.IssueNotify, &c.FunctionKeys, &c.PrefixHint, &c.ClaudeStatusLine, &c.OpenGlobalPlugins, &c.ConfirmNewTabAgent} {
+	if c.PaneMinHeight <= 0 {
+		c.PaneMinHeight = DefaultPaneMinHeight
+	}
+	for _, b := range []**bool{&c.CloseMerged, &c.PRNotify, &c.IssueNotify, &c.FunctionKeys, &c.PrefixHint, &c.PaneStack, &c.ClaudeStatusLine, &c.OpenGlobalPlugins, &c.ConfirmNewTabAgent} {
 		if *b == nil {
 			t := true
 			*b = &t

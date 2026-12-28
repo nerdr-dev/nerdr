@@ -38,7 +38,7 @@ const (
 	dragReview          // a press in the review panel's dialog: a scrollbar may be dragged
 	dragView            // the same in a view pane's panel (dragView)
 	dragSide            // the sidebar's edge, setting its width
-	dragPanes           // the divider between two panes side by side
+	dragPanes           // the divider between two panes
 	dragText            // selecting text in a dialog
 	dragRows            // a row of a list, to another place in it (rowdrag.go)
 )
@@ -229,16 +229,17 @@ func (m *Model) sideMouse(t *core.Tab, ev tea.MouseMsg, x, y int) tea.Cmd {
 	if t == nil {
 		return nil
 	}
-	if i := m.dividerAt(t, x, y); i >= 0 && pressed(ev) {
+	if d, ok := m.dividerAt(t, x, y); ok && pressed(ev) && !isWheel(ev) {
 		switch ev.Mouse().Button {
 		case tea.MouseLeft:
-			m.drag, m.dragTab, m.dragDiv = dragPanes, t, i
-		case tea.MouseRight:
-			// Back to sharing the room evenly.
-			for _, p := range t.Panes() {
-				m.pl(p).weight = 0
+			m.drag, m.dragTab, m.dragDiv = dragPanes, t, d
+			if p, _, _, _ := m.paneAt(t, x, y); d.row && p == d.b {
+				// The lower pane's edge has its name: a click there
+				// goes to it too, as on any other.
+				return m.goToPane(t, p)
 			}
-			m.resizePanes()
+		case tea.MouseRight:
+			m.evenDivider(t, d)
 		}
 		return nil
 	}
@@ -355,7 +356,7 @@ func (m *Model) dragMouse(ev tea.MouseMsg) tea.Cmd {
 			return nil
 		}
 		ax, _, _ := m.tabArea(m.dragTab)
-		return m.dragDivider(m.dragTab, m.dragDiv, ev.Mouse().X-ax)
+		return m.dragDivider(m.dragTab, m.dragDiv, ev.Mouse().X-ax, ev.Mouse().Y-m.barRows())
 
 	case dragAgent:
 		if release {

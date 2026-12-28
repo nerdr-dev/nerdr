@@ -62,7 +62,7 @@ servers'. See [Other machines](../../use/remote/).
 - **Tab.** One task. A tab has a branch, a worktree for that branch in each of its repositories, and an agent working there. See [Tabs, branches and worktrees](../../use/tabs/).
 - **Group.** Tabs are grouped by repository. A tab spanning several repositories belongs to a group whose name you choose, `multi` by default.
 - **Worktree.** A second checkout of a repository, on its own branch, in its own folder. Git lets one repository have many. nerdr puts them in `~/worktrees-nerdr`, so your main checkout stays untouched.
-- **Pane.** A part of the workbench: the tab's agent, a terminal, another agent or a code review. Panes are side by side; those used longest ago fold into a row above when there is no room.
+- **Pane.** A part of the workbench: the tab's agent, a terminal, another agent or a code review. Panes are side by side, and two to a column when there is no room for that; past it, those used longest ago fold into a row above.
 - **Agent number.** Each agent in a tab has a number, shown as `1:claude`, `2:codex`. Agents use it to send each other messages.
 - **Status light.** <span class="light-working">●</span> working, <span class="light-background">●</span> a background process runs, <span class="light-input">●</span> needs your input, <span class="light-done">●</span> done and not yet seen, ○ seen or idle, `z` asleep. See [Progress and notifications](../../use/progress/).
 - **Prefix.** `ctrl+q`. Everything you type goes to the agent, except after the prefix, when the next key is a nerdr command. The prefix can be changed.
