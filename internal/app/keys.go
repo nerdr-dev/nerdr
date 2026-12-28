@@ -19,6 +19,13 @@ import (
 // for an open dialog or the review panel, or — when it slipped past the
 // input router while focus was changing — a key meant for the agent.
 func (m *Model) handleKey(msg tea.KeyPressMsg) tea.Cmd {
+	if m.drag == dragRows {
+		// A key leaves the row where it was; esc does only that.
+		m.endRowDrag()
+		if msg.String() == "esc" {
+			return nil
+		}
+	}
 	if m.prefix && (msg.String() == "pgdown" || msg.String() == "pgup") {
 		if m.railShown() {
 			page := max(m.bodyH()-4, 1)

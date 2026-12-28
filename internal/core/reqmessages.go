@@ -10,7 +10,7 @@ import (
 // The requests about the messages waiting for the agents: F3's tasks.
 
 func init() {
-	registerRequests(MoveMessage{}, ToggleAuto{}, DropMessage{}, PutIn{}, TypeIn{}, PromptEnter{}, EditMessage{}, AddMessages{})
+	registerRequests(MoveMessage{}, MoveMessagePast{}, ToggleAuto{}, DropMessage{}, PutIn{}, TypeIn{}, PromptEnter{}, EditMessage{}, AddMessages{})
 }
 
 // MsgRef names a message waiting for an agent: in agent A's list, or, with
@@ -115,6 +115,52 @@ func (q MoveMessage) Do(m *Core) Cmd {
 	}
 	l := *list
 	l[i], l[j] = l[j], l[i]
+	m.SaveSession()
+	return nil
+}
+
+// MoveMessagePast has message M go past those of Past, all below it or all
+// above it, nearest first, to the place of the last: each takes the place
+// of the one before it, and the messages between them that are not named,
+// not shown to the user beside it, stay where they are. It is done whole or
+// not at all: with any of them not where the client saw it, nothing moves,
+// and the user is told.
+type MoveMessagePast struct {
+	M    MsgRef
+	Past []MessageAt
+}
+
+// MessageAt is a message, and where in its list the client saw it.
+type MessageAt struct {
+	I   int
+	Msg state.Message
+}
+
+func (q MoveMessagePast) Do(m *Core) Cmd {
+	a := m.ByRef(q.M.A)
+	if a == nil || len(q.Past) == 0 {
+		return nil
+	}
+	l := a.Messages
+	if q.M.Inactive {
+		l = a.Inactive
+	}
+	there := func(i int, msg state.Message) bool { return i >= 0 && i < len(l) && l[i] == msg }
+	ok := there(q.M.I, q.M.Msg)
+	down, at := q.Past[0].I > q.M.I, q.M.I
+	for _, p := range q.Past {
+		ok = ok && there(p.I, p.Msg) && p.I != at && (p.I > at) == down
+		at = p.I
+	}
+	if !ok {
+		m.Toast("not moved: the tasks have changed meanwhile")
+		return nil
+	}
+	at = q.M.I
+	for _, p := range q.Past {
+		l[at], l[p.I] = l[p.I], l[at]
+		at = p.I
+	}
 	m.SaveSession()
 	return nil
 }

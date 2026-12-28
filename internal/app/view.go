@@ -152,6 +152,7 @@ func (m *Model) render() string {
 	m.frameGen = m.fleet.Gen()
 	term.NextFrame()
 	m.zoneFns, m.zoneTips, m.zoneAreas = m.zoneFns[:0], m.zoneTips[:0], m.zoneAreas[:0]
+	clear(m.rowZones)
 	m.dialogZones, m.hintZones = noZones, noZones
 	m.underZones, m.panelZones = 0, 0
 	m.uiKeyFocused = m.focusedPluginKey()

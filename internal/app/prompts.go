@@ -78,6 +78,32 @@ func (m *Model) findPrompt(i int, p prompts.Prompt) int {
 	return at
 }
 
+// movePrompt moves saved prompt from to the place of prompt to, those
+// between them making room, and returns where it is now. The file is read
+// anew first: changed so that they are not as shown, nothing is moved.
+func (m *Model) movePrompt(from, to int) int {
+	p, over := m.saved.list[from], m.saved.list[to]
+	i := m.findPrompt(from, p)
+	if i < 0 {
+		return max(min(from, len(m.saved.list)-1), 0) // it may be shorter now
+	}
+	to += i - from
+	if to < 0 || to >= len(m.saved.list) || m.saved.list[to] != over {
+		m.toast("not moved: " + core.TildePath(prompts.Path(), core.HomeDir()) + " has changed")
+		return i
+	}
+	m.placePrompt(i, to)
+	return to
+}
+
+// placePrompt moves saved prompt from of the list just read to place to,
+// and saves them.
+func (m *Model) placePrompt(from, to int) {
+	p := m.saved.list[from]
+	m.saved.list = slices.Insert(slices.Delete(m.saved.list, from, from+1), to, p)
+	m.savePrompts()
+}
+
 // savePrompts writes the saved prompts, saying so when it cannot.
 func (m *Model) savePrompts() {
 	if err := prompts.Save(m.saved.list); err != nil {
@@ -176,6 +202,19 @@ func (d *promptPicker) key(m *Model, msg tea.KeyPressMsg) tea.Cmd {
 	case "down", "ctrl+j", "tab":
 		d.cursor = min(d.cursor+1, max(len(hits)-1, 0))
 		return nil
+	case "shift+up", "shift+down":
+		to := d.cursor - 1
+		if k == "shift+down" {
+			to = d.cursor + 1
+		}
+		switch {
+		case d.filtered():
+			// In the order they match in, not the list's own.
+			m.toast("clear the filter to move a prompt")
+		case d.cursor < len(hits) && to >= 0 && to < len(hits):
+			d.cursor = m.movePrompt(d.cursor, to)
+		}
+		return nil
 	case "ctrl+n":
 		return m.openPromptEdit(-1, d.reopen)
 	case "ctrl+e":
@@ -204,6 +243,9 @@ func (d *promptPicker) key(m *Model, msg tea.KeyPressMsg) tea.Cmd {
 	d.cursor = 0
 	return cmd
 }
+
+// filtered reports whether something is typed to find a prompt by.
+func (d *promptPicker) filtered() bool { return strings.TrimSpace(d.input.Value()) != "" }
 
 // use types saved prompt i into the picker's agent.
 func (d *promptPicker) use(m *Model, i int) tea.Cmd {
@@ -236,9 +278,10 @@ func (d *promptPicker) view(m *Model, w, h int) string {
 	case len(hits) == 0:
 		lines = append(lines, dim("  no prompt matches"))
 	}
-	room := max(h-12, 3)
+	room := max(h-13, 3)
 	top := max(0, d.cursor-room+1)
 	lineW := max(w-12, 30)
+	drag := rowDrag{list: rowsPicker, picker: d, prompts: slices.Clone(m.saved.list)}
 	for n, i := range hits {
 		if n < top || n >= top+room {
 			continue
@@ -250,13 +293,25 @@ func (d *promptPicker) view(m *Model, w, h int) string {
 		}
 		line := num + promptMark(p) + " " + strings.Join(strings.Fields(p.Text), " ")
 		line = ansi.Truncate(line, lineW, "…")
-		lines = append(lines, m.onClick(cursorLine(n == d.cursor, line, sel), func(m *Model) tea.Cmd {
-			d.cursor = n
-			return d.key(m, keyMsg("enter"))
-		}))
+		if d.filtered() {
+			lines = append(lines, m.onClick(cursorLine(n == d.cursor, line, sel), func(m *Model) tea.Cmd {
+				d.cursor = n
+				return d.key(m, keyMsg("enter"))
+			}))
+			continue
+		}
+		row := cursorLine(n == d.cursor, line, sel)
+		if mark := m.dragMark(rowsPicker, n, 0, 1); mark != "" {
+			row = mark + line
+		}
+		lines = append(lines, m.dragRow(drag, n, row))
 	}
-	lines = append(lines, "", dim("  ⏎ sent with enter   ✎ put in for you to send"), "",
-		m.withMachineKey(m.keys("enter", "use", "", "1-9 pick", "ctrl+n", "new", "ctrl+e", "edit", "esc", "cancel")))
+	move := m.keys("shift+↓", "move down", "shift+↑", "move up", "", "or drag")
+	if d.filtered() {
+		move = dim("clear the filter to move prompts")
+	}
+	lines = append(lines, "", "  "+m.dragNote(rowsPicker, "⏎ sent with enter   ✎ put in for you to send"), "",
+		move, m.withMachineKey(m.keys("enter", "use", "", "1-9 pick", "ctrl+n", "new", "ctrl+e", "edit", "esc", "cancel")))
 	return box("Saved prompts", lines, w)
 }
 
@@ -389,19 +444,11 @@ func (m *Model) savedKey(msg tea.KeyPressMsg) tea.Cmd {
 		s.cursor = min(i+1, max(len(s.list)-1, 0))
 	case "K", "shift+up":
 		if has && i > 0 {
-			if i = m.findPrompt(i, s.list[i]); i > 0 {
-				s.list[i-1], s.list[i] = s.list[i], s.list[i-1]
-				s.cursor = i - 1
-				m.savePrompts()
-			}
+			s.cursor = m.movePrompt(i, i-1)
 		}
 	case "J", "shift+down":
 		if has && i+1 < len(s.list) {
-			if i = m.findPrompt(i, s.list[i]); i >= 0 && i+1 < len(s.list) {
-				s.list[i+1], s.list[i] = s.list[i], s.list[i+1]
-				s.cursor = i + 1
-				m.savePrompts()
-			}
+			s.cursor = m.movePrompt(i, i+1)
 		}
 	case "space", "x":
 		if has {
@@ -492,11 +539,12 @@ func (m *Model) savedBody(w, h int) []string {
 	}
 	s.cursor = min(max(s.cursor, 0), max(len(s.list)-1, 0))
 	foot := []string{"",
-		" " + dim("⏎ sent with enter   ✎ put in for you to send · "+core.TildePath(prompts.Path(), core.HomeDir())),
+		" " + m.dragNote(rowsSaved, "⏎ sent with enter   ✎ put in for you to send · "+core.TildePath(prompts.Path(), core.HomeDir())),
 	}
-	foot = append(foot, m.panelKeys(m.messagesKey, w, "↑↓", "choose", "enter", "use", " ", "enter on/off", "n", "new", "e", "edit", "y", "copy", "d", "delete", "J/K", "move", "esc", "agent")...)
+	foot = append(foot, m.panelKeys(m.messagesKey, w, "↑↓", "choose", "enter", "use", " ", "enter on/off", "n", "new", "e", "edit", "y", "copy", "d", "delete", "J", "move down", "K", "move up", "", "or drag", "esc", "agent")...)
 	room := max(h-len(foot), 1)
 	cursorAt, cursorRows := 0, 0
+	drag := rowDrag{list: rowsSaved, prompts: slices.Clone(s.list)}
 	for i, p := range s.list {
 		rows := wrapRows(p.Text, textW, core.MessageRows)
 		if i == s.cursor {
@@ -509,6 +557,7 @@ func (m *Model) savedBody(w, h int) []string {
 		if on {
 			mark = sel.Render("❯ ")
 		}
+		m.markRow(rowsSaved, i)
 		box := m.onClick(promptMark(p), func(m *Model) tea.Cmd {
 			m.saved.cursor = i
 			return m.savedKey(keyMsg(" "))
@@ -517,15 +566,18 @@ func (m *Model) savedBody(w, h int) []string {
 			if on {
 				r = sel.Render(r)
 			}
-			text := m.onClick(r, func(m *Model) tea.Cmd {
-				m.saved.cursor = i
-				m.setFocus(core.FocusReview)
-				return nil
-			})
+			text := m.dragRow(drag, i, r)
+			before, moving := "  ", m.dragMark(rowsSaved, i, j, len(rows))
 			if j == 0 {
-				lines = append(lines, mark+box+" "+text)
+				before = mark
+			}
+			if moving != "" {
+				before = moving
+			}
+			if j == 0 {
+				lines = append(lines, before+box+" "+text)
 			} else {
-				lines = append(lines, "    "+text)
+				lines = append(lines, before+"  "+text)
 			}
 		}
 	}

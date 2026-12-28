@@ -77,7 +77,10 @@ the queue (`✉n⏸`) until you visit the tab, so the order is kept.
 | `e` | Edit, and change who it is for |
 | `y` | Copy |
 | `d` | Delete |
-| `J` / `K` | Move down / up, among the same agent's tasks in the view |
+| `J` / `K`, or `shift+↓` / `shift+↑` | Move down / up, among the same agent's tasks in the view |
+
+You can also drag a task to its new place with the mouse: `▲` or `▼` shows
+where it will go, and `esc` leaves it where it was.
 
 The selected task is shown in full, the others in two rows. Tasks survive
 restarts.
@@ -130,7 +133,9 @@ number. It is typed into the agent whose pane has the keyboard, and
 nerdr either presses enter after it to send it (`⏎`) or leaves it in the
 prompt for you to change or send (`✎`). Each prompt has its own setting;
 `tab` turns it on and off while you write one. `ctrl+n` saves a new
-prompt, `ctrl+e` changes the one selected.
+prompt, `ctrl+e` changes the one selected. `shift+↓` and `shift+↑` move the
+selected prompt down and up, and you can drag one with the mouse, while
+nothing is typed in the filter.
 
 F3's last view shows the same list (`tab` and `shift+tab` step through the
 views too):
@@ -143,7 +148,7 @@ views too):
 | `e` | Edit |
 | `y` | Copy |
 | `d` | Delete |
-| `J` / `K` | Move down / up |
+| `J` / `K`, or `shift+↓` / `shift+↑` | Move down / up; dragging works too |
 
 The prompts are the same in every repository. They are kept in
 `~/.config/nerdr/prompts.toml`, which you can also edit by hand:

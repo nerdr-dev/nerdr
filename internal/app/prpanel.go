@@ -329,7 +329,9 @@ func (m *Model) panelKeys(do func(tea.KeyPressMsg) tea.Cmd, w int, pairs ...stri
 			label = "space"
 		}
 		b := keyHint(label) + " " + dim(what)
-		if k != "J/K" { // moves either way: no button
+		if k == "" { // a note, as in keys
+			b = dim(what)
+		} else {
 			b = m.onClick(b, func(*Model) tea.Cmd { return do(keyMsg(k)) })
 		}
 		switch {
