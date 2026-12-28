@@ -107,16 +107,6 @@ func (s countingSource) WalkthroughPage(wt, branch string) ([]byte, bool, error)
 	return s.Local.WalkthroughPage(wt, branch)
 }
 
-func (s countingSource) LoadProject(wt string) int {
-	s.n.Add(1)
-	return s.Local.LoadProject(wt)
-}
-
-func (s countingSource) Imports(wt string, paths []string) map[string][]string {
-	s.n.Add(1)
-	return s.Local.Imports(wt, paths)
-}
-
 func (s countingSource) Find(wt, file, name string) (analysis.Found, error) {
 	s.n.Add(1)
 	return s.Local.Find(wt, file, name)

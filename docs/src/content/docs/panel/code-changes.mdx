@@ -1,6 +1,6 @@
 ---
 title: Code changes (F1)
-description: Word-level diffs, the agent's notes on why, a suggested reading order, a guided walkthrough, and questions on any line.
+description: Word-level diffs, the agent's notes on why, a guided walkthrough, and questions on any line.
 head:
   - tag: title
     content: "Code changes (F1): diffs, notes and walkthroughs | nerdr"
@@ -9,11 +9,11 @@ head:
 import { Aside } from '@astrojs/starlight/components';
 
 F1 shows what the agent changed, against main or against the branch the
-tab was stacked on: a list of files, and the diff of the one selected,
+tab was stacked on: the files in their folders, and the diff of the one selected,
 with the changed words marked. It follows the worktree live, so you can
 watch the change take shape while the agent works.
 
-![Code changes: the files in reading order beside a word-level diff](../../../assets/review.png)
+![Code changes: the changed files beside a word-level diff](../../../assets/review.png)
 
 ## The file list
 
@@ -21,8 +21,7 @@ watch the change take shape while the agent works.
 |---|---|
 | `↑` / `↓` | Select a file |
 | `b` | Compare the whole branch with main |
-| `t` | Order by reading order, import groups or folders |
-| `d` | Show / hide explanations and folder paths |
+| `d` | Show / hide the explanations |
 | `e` | Show the full explanation and notes |
 | `/` | Filter the files |
 | `L` | Put the list beside the diff, or back above it |
@@ -152,8 +151,7 @@ in Claude, or press `E` in the file list to prepare the request. The
 agent then adds:
 
 - **A one-line summary** above the file list.
-- **A line on each file** beside its name, saying the part it plays. The
-  main changes come first; mechanical edits come last, folded.
+- **A line on each file** beside its name, saying the part it plays.
 - **Notes above the changes that need them**, such as a constraint or a
   subtle effect, which the diff alone does not tell you.
 

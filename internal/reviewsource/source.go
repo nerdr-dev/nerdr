@@ -10,7 +10,6 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
-	"sync"
 
 	"github.com/nerdr-dev/nerdr/internal/analysis"
 	"github.com/nerdr-dev/nerdr/internal/codereview"
@@ -79,13 +78,6 @@ type Source interface {
 	// walkthrough.
 	WalkthroughPage(wt, branch string) (page []byte, ok bool, err error)
 
-	// LoadProject reads worktree wt's code anew, for Imports, and gives
-	// its version: another once the code has changed. It walks the whole
-	// tree: the slow part.
-	LoadProject(wt string) (version int)
-	// Imports is the import graph among paths in wt's code, as
-	// LoadProject last read it (see analysis.Project.Imports); nil before.
-	Imports(wt string, paths []string) map[string][]string
 	// Find is where name is in wt's files as they are now, in any
 	// language: the lines that define it, and those that use it, the ones
 	// in file first.
@@ -176,72 +168,6 @@ func (Local) WalkthroughPage(wt, branch string) ([]byte, bool, error) {
 	}
 	page, err := walkthrough.Render(wt, w)
 	return page, true, err
-}
-
-// projects are the worktrees' code as LoadProject last read it, the
-// worktrees read last kept.
-var projects struct {
-	sync.Mutex
-	byWt map[string]*loaded
-	used []string // the worktrees, the one read last at the end
-	next int      // the version the next new read gets
-}
-
-// projectsKept is how many worktrees' code is kept.
-const projectsKept = 4
-
-// loaded is a worktree's code as read; mu is held while it is used, as a
-// project fills in what it reads as it goes.
-type loaded struct {
-	mu      sync.Mutex
-	p       *analysis.Project
-	version int
-}
-
-func (Local) LoadProject(wt string) int {
-	p := analysis.LoadProject(wt)
-	projects.Lock()
-	defer projects.Unlock()
-	if projects.byWt == nil {
-		projects.byWt = map[string]*loaded{}
-	}
-	projects.used = append(slices.DeleteFunc(projects.used, func(w string) bool { return w == wt }), wt)
-	for len(projects.used) > projectsKept {
-		delete(projects.byWt, projects.used[0])
-		projects.used = projects.used[1:]
-	}
-	// Same reads only what loading set, which Imports does not change, so
-	// the project's own mu is not needed for it.
-	if was := projects.byWt[wt]; was != nil && was.p.Same(p) {
-		return was.version
-	}
-	projects.next++
-	projects.byWt[wt] = &loaded{p: p, version: projects.next}
-	return projects.next
-}
-
-// project is wt's code as LoadProject last read it, held for use (its mu
-// to be let go), or nil.
-func project(wt string) *loaded {
-	projects.Lock()
-	l := projects.byWt[wt]
-	projects.Unlock()
-	if l != nil {
-		l.mu.Lock()
-	}
-	return l
-}
-
-func (Local) Imports(wt string, paths []string) map[string][]string {
-	l := project(wt)
-	if l == nil {
-		return nil
-	}
-	defer l.mu.Unlock()
-	if len(paths) == 0 {
-		return nil
-	}
-	return l.p.Imports(paths)
 }
 
 // maxUses is how many of the lines that use a name Find gives, and

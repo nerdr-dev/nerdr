@@ -181,6 +181,15 @@ func (m *Model) clearPeek() {
 	m.rebuildTree("")
 }
 
+// stepOffPeek is clearPeek for a move from where the cursor is: the peeked
+// file stood above the tree, so the move counts from before its first row.
+func (m *Model) stepOffPeek() {
+	if m.peek != nil {
+		m.clearPeek()
+		m.cursor = -1
+	}
+}
+
 // diffRowForLine returns the index in m.diffLines whose tracked "new" line
 // number matches line — not simply line-1, since the currently loaded diff
 // (a synthetic full-file diff, in diffModeNewFull) has header/hunk rows
@@ -214,7 +223,7 @@ func (m *Model) currentNewLine() int {
 }
 
 // rowForFile returns the flat-tree row index of path, expanding any
-// collapsed ancestor directories/groups so it becomes visible.
+// collapsed ancestor directories so it becomes visible.
 func (m *Model) rowForFile(path string) (int, bool) {
 	found := false
 	for _, f := range m.files {
@@ -235,7 +244,7 @@ func (m *Model) rowForFile(path string) (int, bool) {
 	return 0, false
 }
 
-// expandAncestors marks every directory/group node on the path to target as
+// expandAncestors marks every directory node on the path to target as
 // expanded, so it becomes reachable in the flattened tree.
 func (m *Model) expandAncestors(target string) {
 	var walk func(nodes []*treeNode) bool

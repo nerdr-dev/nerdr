@@ -7,7 +7,6 @@ import (
 	"testing"
 	"time"
 
-	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 
 	"github.com/nerdr-dev/nerdr/internal/git"
@@ -24,93 +23,9 @@ func orderModel(t *testing.T) Model {
 		{Path: "internal/cache/cache_test.go", Code: "??"},
 		{Path: "internal/ui/view.go", Code: " M"},
 	}
-	m := Model{src: Local{}, height: 40, width: 120, showOrder: true, expanded: map[string]bool{}, recent: map[string]int{}}
+	m := Model{src: Local{}, height: 40, width: 120, expanded: map[string]bool{}, recent: map[string]int{}}
 	m.files = files
 	return m
-}
-
-// TestReadingOrderPutsTheChangeFirstAndFoldsTheRepetition covers what the
-// order is for: the file carrying the change comes first, the same edit
-// repeated is last and collapsed, and files nobody described are still
-// listed rather than quietly dropped.
-func TestReadingOrderPutsTheChangeFirstAndFoldsTheRepetition(t *testing.T) {
-	m := orderModel(t)
-	ix := indexFrom(t,
-		order.Entry{File: "internal/cache/cache.go", Role: order.RoleCore, Short: "the new cache"},
-		order.Entry{File: "internal/cache/cache_test.go", Role: order.RoleTest, Short: "pins the eviction rule"},
-		order.Entry{File: "internal/api/handler.go", Role: order.RoleMechanical, Short: "call sites"},
-	)
-	m.orderIndex = ix
-	m.rebuildTree("")
-
-	var sections, files []string
-	for _, r := range m.flatRows() {
-		if r.node.isDir {
-			sections = append(sections, r.node.name)
-		} else {
-			files = append(files, r.node.path)
-		}
-	}
-	wantSections := "the change itself | tests | mechanical | not described"
-	if got := strings.Join(sections, " | "); got != wantSections {
-		t.Fatalf("sections %q, want %q", got, wantSections)
-	}
-	wantFiles := "internal/cache/cache.go internal/cache/cache_test.go internal/ui/view.go"
-	if got := strings.Join(files, " "); got != wantFiles {
-		t.Fatalf("visible files %q, want %q (mechanical stays collapsed)", got, wantFiles)
-	}
-
-	// The one-line description of each file is on its row.
-	if rows := strings.Join(m.treeItems(100), "\n"); !strings.Contains(rows, "the new cache") {
-		t.Errorf("expected each file's description on its row:\n%s", rows)
-	}
-}
-
-// TestTCyclesTheFileList covers t: from the reading order to the list
-// as it is without one, to the folders, and back to the reading order.
-func TestTCyclesTheFileList(t *testing.T) {
-	m := orderModel(t)
-	m.orderIndex = indexFrom(t, order.Entry{
-		File: "internal/cache/cache.go", Role: order.RoleCore, Short: "the new cache"})
-	m.rebuildTree("")
-	m.focus = focusFiles
-
-	press := func() {
-		m = m.send(tea.KeyPressMsg{Code: 't', Text: "t"})
-	}
-	press()
-	if m.showOrder || m.folderTree {
-		t.Fatal("t should go from the reading order to the ordinary list")
-	}
-	for _, r := range m.flatRows() {
-		if r.node.isDir && strings.Contains(r.node.name, "the change itself") {
-			t.Fatal("the ordinary list should not carry the order's sections")
-		}
-	}
-	press()
-	if !m.folderTree {
-		t.Fatal("t should go on to the folders")
-	}
-	press()
-	if !m.showOrder || m.folderTree {
-		t.Fatal("t should come round to the reading order")
-	}
-
-	// Without a reading order, t goes between the other two.
-	m.orderIndex = order.Index{}
-	press()
-	press()
-	if m.folderTree {
-		t.Fatal("without a reading order, the folders lead back to the ordinary list")
-	}
-}
-
-func TestToggleSaysSoWhenNothingHasBeenRecorded(t *testing.T) {
-	m := orderModel(t)
-	m.toggleOrder()
-	if m.showOrder != true || !strings.Contains(m.toast, "no reading order") {
-		t.Fatalf("expected an explanation, got toast %q", m.toast)
-	}
 }
 
 // indexFrom builds an Index the way Load does, without a git repository.
@@ -125,14 +40,13 @@ func indexFrom(t *testing.T, entries ...order.Entry) order.Index {
 	return order.LoadFile(path, "")
 }
 
-// TestFolderTreeListsFilesWhereTheyLive covers t: folders before files,
+// TestFolderTreeListsFilesWhereTheyLive covers the file list: folders before files,
 // each by name, a folder holding only a folder joined with it, and no
 // folder repeated behind a file's name.
 func TestFolderTreeListsFilesWhereTheyLive(t *testing.T) {
 	m := orderModel(t)
 	m.files = append(m.files, git.FileStatus{Path: "README.md", Code: " M"})
 	m.rebuildTree("")
-	m.toggleFolderTree()
 
 	var rows []string
 	for _, r := range m.flatRows() {
@@ -141,6 +55,11 @@ func TestFolderTreeListsFilesWhereTheyLive(t *testing.T) {
 	want := "internal >api >>handler.go >cache >>cache.go >>cache_test.go >ui >>view.go README.md"
 	if got := strings.Join(rows, " "); got != want {
 		t.Fatalf("rows\n %q, want\n %q", got, want)
+	}
+
+	// The first file is selected, not the folder above it.
+	if path, _ := m.currentFile(); path != "internal/api/handler.go" {
+		t.Fatalf("starts at %q, want the first file", path)
 	}
 
 	// A folder with one folder in it shares its row.
@@ -152,16 +71,11 @@ func TestFolderTreeListsFilesWhereTheyLive(t *testing.T) {
 	if items := strings.Join(m.treeItems(100), "\n"); strings.Count(items, "internal/review") != 1 {
 		t.Fatalf("the folder is above the file, not behind it too:\n%s", items)
 	}
-
-	m.toggleFolderTree()
-	if m.folderTree {
-		t.Fatal("t goes back")
-	}
 }
 
-// TestDSwitchesBetweenExplanationAndFolder covers d: the explanation
-// behind the name, or the folder, in any view; e asks for it whole.
-func TestDSwitchesBetweenExplanationAndFolder(t *testing.T) {
+// TestDHidesTheExplanation covers d: the explanation behind the name, or
+// not; e asks for it whole.
+func TestDHidesTheExplanation(t *testing.T) {
 	m := orderModel(t)
 	m.orderIndex = indexFrom(t, order.Entry{File: "internal/cache/cache.go", Role: order.RoleCore, Short: "the new cache"})
 	m.rebuildTree("internal/cache/cache.go")
@@ -177,14 +91,13 @@ func TestDSwitchesBetweenExplanationAndFolder(t *testing.T) {
 	if r := row(); !strings.Contains(r, "the new cache") || strings.Contains(r, "internal/cache") {
 		t.Fatalf("expected the explanation behind the name: %q", r)
 	}
-	m.toggleFolderNote()
-	if r := row(); strings.Contains(r, "the new cache") || !strings.Contains(r, "internal/cache") {
-		t.Fatalf("d puts the folder there: %q", r)
+	m.toggleNotes()
+	if r := row(); strings.Contains(r, "the new cache") {
+		t.Fatalf("d hides the explanation: %q", r)
 	}
-	m.toggleFolderNote()
-	m.toggleOrder() // the import view keeps the explanation too
+	m.toggleNotes()
 	if r := row(); !strings.Contains(r, "the new cache") {
-		t.Fatalf("expected the explanation in the import view: %q", r)
+		t.Fatalf("d shows the explanation again: %q", r)
 	}
 
 	m.wtIdx = -1
@@ -243,11 +156,6 @@ func TestFilesHintButtons(t *testing.T) {
 
 	if h := m.filesHint(); !strings.Contains(h, "E agent, explain") {
 		t.Fatalf("expected E beside an agent: %q", h)
-	}
-	wasOrder := m.showOrder && m.orderIndex.Len() > 0
-	m.clickFilesHint(lipgloss.Width("/ filter · ")+1, 100)
-	if wasOrder && m.showOrder || !wasOrder && !m.folderTree {
-		t.Fatal("clicking t steps the file list on")
 	}
 }
 

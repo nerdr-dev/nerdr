@@ -6,6 +6,8 @@ import (
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
+
+	"github.com/nerdr-dev/nerdr/internal/git"
 )
 
 // onCode puts the diff cursor on the first line with text on it.
@@ -299,5 +301,29 @@ func TestLeavingTheReviewLayoutEndsThePeek(t *testing.T) {
 	}
 	if path, ok := m.currentFile(); !ok || path != "lib.ts" {
 		t.Fatalf("expected to be back on lib.ts, got %q ok=%v", path, ok)
+	}
+}
+
+// Moving on from a file outside the change counts from above the tree: n
+// is its first file, p its last, and the arrows its first row.
+func TestMovingOnFromAPeekedFile(t *testing.T) {
+	files := []git.FileStatus{{Path: "src/a.go", Code: " M"}, {Path: "src/b.go", Code: " M"}}
+	for _, c := range []struct {
+		name string
+		move func(m *Model)
+		want string
+	}{
+		{"n", func(m *Model) { m.moveToNextFile(1) }, "src/a.go"},
+		{"p", func(m *Model) { m.moveToNextFile(-1) }, "src/b.go"},
+		{"down", func(m *Model) { m.moveCursor(1) }, "#folder/src"},
+		{"up", func(m *Model) { m.moveCursor(-1) }, "#folder/src"},
+	} {
+		m := Model{src: Local{}, expanded: map[string]bool{}, files: files}
+		m.peek = &peekTarget{file: "lib/x.go"}
+		m.rebuildTree("lib/x.go")
+		c.move(&m)
+		if got := m.flatRows()[m.cursor].node.path; m.peek != nil || got != c.want {
+			t.Errorf("%s: at %q, want %q", c.name, got, c.want)
+		}
 	}
 }

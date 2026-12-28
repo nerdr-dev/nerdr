@@ -55,9 +55,9 @@ func (m Model) render() string {
 	if m.showBase {
 		filesTitle = fmt.Sprintf("changed files (%d) vs %s", len(m.files), m.baseRef)
 	}
-	// The pane is showing the change in the order it was made, so its title
-	// says what the change is rather than only how many files it touches.
-	if (m.showOrder || m.folderTree) && m.orderIndex.Summary() != "" {
+	// Once an agent explained the change, the title says what it is rather
+	// than only how many files it touches.
+	if m.orderIndex.Summary() != "" {
 		filesTitle += " · " + m.orderIndex.Summary()
 	}
 	if m.name != "" {
@@ -576,25 +576,14 @@ const setupMark = "⚙"
 
 func (m Model) treeItems(width int) []string {
 	rows := m.flatRows()
-	// note is what stands behind a file's name in place of its folder:
-	// what the reading order says the file is for, unless d asked for the
-	// folder.
+	// note is what stands behind a file's name: what the reading order
+	// says the file is for, unless d hid it.
 	note := func(path string) string {
-		if m.showFolder {
+		if m.hideNotes {
 			return ""
 		}
 		e, _ := m.orderIndex.For(path)
 		return e.Short
-	}
-	// Where a sentence replaces the folder, two files called the same
-	// thing in different packages would read as one row twice. Those, and
-	// only those, keep a folder in front of them. In the folder tree the
-	// folder is above them already.
-	sameName := map[string]int{}
-	for _, r := range rows {
-		if !r.node.isDir && !m.folderTree {
-			sameName[baseName(r.node.path)]++
-		}
 	}
 	withWhy := map[string]bool{}
 	for _, note := range m.whyIndex.All() {
@@ -623,15 +612,8 @@ func (m Model) treeItems(width int) []string {
 		} else if m.recent[n.path] > 0 {
 			check = " " + recentStyle.Render("●")
 		}
-		// Filename first, folder after it and dimmed: the pane truncates
-		// from the right, and a path long enough to be cut is exactly the
-		// one whose filename must not be what disappears.
 		about := note(n.path)
-		name := baseName(n.path)
-		if about != "" && sameName[name] > 1 {
-			name = baseName(dirOf(n.path)) + "/" + name
-		}
-		name = printableLine(name)
+		name := printableLine(baseName(n.path))
 		if ignoredPath(n.path) {
 			name = dimStyle.Render(name)
 		}
@@ -641,8 +623,8 @@ func (m Model) treeItems(width int) []string {
 		}
 		row := indent + "  " + statusColor(n.status).Render(statusMark(n.status)) + " " + name + check +
 			m.fileMarks(n.path, withWhy[n.path]) + commentsMark(comments[n.path])
-		// What the reading order says this file is for takes the place of
-		// the folder; e shows it whole when the pane cuts it.
+		// What the reading order says this file is for; e shows it whole
+		// when the pane cuts it.
 		if about != "" {
 			if avail := width - lipgloss.Width(row) - 2; avail > 6 {
 				row += dimStyle.Render("  " + truncate(printableLine(about), avail))
@@ -650,7 +632,9 @@ func (m Model) treeItems(width int) []string {
 			items[i] = row
 			continue
 		}
-		if dir := dirOf(n.path); dir != "" && !m.folderTree {
+		// A file peeked at is not in the tree, so no folder is above it: it
+		// stands after the name, as the pane truncates from the right.
+		if dir := dirOf(n.path); dir != "" && m.peek != nil && n.path == m.peek.file {
 			if avail := width - lipgloss.Width(row) - 2; avail > 3 {
 				row += dimStyle.Render("  " + elideLeft(printableLine(dir), avail))
 			}
@@ -710,7 +694,7 @@ func elideLeft(s string, max int) string {
 // Each pane advertises the keys that act on it; the status bar carries
 // only what works anywhere.
 const (
-	hintFiles = "/ filter · t order/tree"
+	hintFiles = "/ filter"
 	// n/p change the selected file without leaving the diff, which is
 	// where that is worth knowing — in the file pane the arrows already
 	// do it. The row only fits so many keys, so "u back" takes the

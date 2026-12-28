@@ -375,8 +375,6 @@ func (m *Model) clickFilesHint(x, w int) tea.Cmd {
 			switch h[0] {
 			case '/':
 				m.startFilter()
-			case 't':
-				return m.cycleFileList()
 			case 'e':
 				return m.explainFile()
 			case 'E':

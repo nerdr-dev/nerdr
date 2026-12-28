@@ -289,9 +289,7 @@ Optional JSONL metadata is read only from regular files of at most
 and each read stops at the file's initial size even if an agent keeps
 appending. Records longer than 4 MiB are skipped.
 
-Grouping files by their imports skips special files and sources larger
-than 512 KiB, and limits directory traversal, so groups may be incomplete
-in very large projects. Going to where a name is defined or used searches
+Going to where a name is defined or used searches
 the worktree with `git grep`, which follows no symbolic links, for at most
 20 seconds and 16 MiB of matches. The review panel says "at least" when a
 search stopped early, instead of treating what it did not see as proof

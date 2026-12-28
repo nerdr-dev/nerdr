@@ -98,9 +98,10 @@ about why rather than guess.
 | `core` | where the change really happens. Read this first, and read it properly. |
 | `follows` | had to change because core did — a signature, a caller with real work in it |
 | `test` | what pins the new behaviour down |
-| `mechanical` | the same edit repeated. nerdr collapses these. |
+| `mechanical` | the same edit repeated. |
 
-The role orders the file list; you number nothing.
+The role is shown with the file's explanation (`e`); the file list itself
+is by folder.
 
 Say what the file is **for in this change**, not what the diff shows, in
 one terminal line (aim for under ~80 characters):
