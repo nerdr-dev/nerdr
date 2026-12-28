@@ -327,3 +327,21 @@ func TestMovingOnFromAPeekedFile(t *testing.T) {
 		}
 	}
 }
+
+// With the peeked file folded away, a rebuilt tree leaves the cursor on its
+// heading: o would open a file of the change while the diff shows the
+// peeked one.
+func TestRebuildKeepsToAFoldedPeek(t *testing.T) {
+	m := Model{src: Local{}, expanded: map[string]bool{}, files: []git.FileStatus{{Path: "src/a.go", Code: " M"}}}
+	m.peek = &peekTarget{file: "lib/x.go"}
+	m.rebuildTree("lib/x.go")
+	if path, _ := m.currentFile(); path != "lib/x.go" {
+		t.Fatalf("setup: at %q", path)
+	}
+	m.expanded["#"+sectionPeek] = false
+	m.cursor = 0
+	m.rebuildTree("")
+	if path, ok := m.currentFile(); ok || m.flatRows()[m.cursor].node.path != "#"+sectionPeek {
+		t.Fatalf("at %q, want the heading of the peeked file", path)
+	}
+}
