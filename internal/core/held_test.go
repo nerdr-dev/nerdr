@@ -167,7 +167,9 @@ func TestANewCoreTakesUpWhatTheHolderKept(t *testing.T) {
 		t.Fatalf("no checkpoint: %d", pos)
 	}
 	tabA.Pane.Write([]byte("after\r"))
-	waitFor(t, "the line after the checkpoint", func() bool { return strings.Contains(tabA.Pane.Snapshot().Screen, "after") })
+	// Twice: the terminal's echo, and cat's own. With only the first here, the
+	// holder could get the second once this core is gone.
+	waitFor(t, "the line after the checkpoint", func() bool { return strings.Count(tabA.Pane.Snapshot().Screen, "after") >= 2 })
 	pid, shellPid, secret := tabA.Pane.Pid(), shell.Shell.Pid(), tabA.HookKey()
 	clA.Close() // the core is gone, its panes with it
 
