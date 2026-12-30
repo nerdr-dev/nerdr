@@ -503,6 +503,10 @@ type ScreenClient struct {
 	id    string
 	tell  func(any)
 	other func([]byte)
+	// quiet is set while core gives no sign of life (see slept.go): what
+	// the user types or does with the mouse is let go then, as with the
+	// connection closed, not to be done unseen should core answer later.
+	quiet *atomic.Bool
 
 	mu     sync.Mutex
 	copies map[ProgramRef]*term.Copy
@@ -516,17 +520,18 @@ type ScreenClient struct {
 // client ScreensMsg when one has changed, by tell, from a goroutine of its
 // own: tell must not wait for the client to take it.
 func NewScreenClient(conn *attach.Conn, tell func(any)) *ScreenClient {
-	return newScreenClient(conn, "", tell, nil)
+	return newScreenClient(conn, "", tell, nil, new(atomic.Bool))
 }
 
 // newScreenClient is NewScreenClient, giving other a message of another
 // kind, and nil once the connection has closed.
-func newScreenClient(conn *attach.Conn, id string, tell func(any), other func([]byte)) *ScreenClient {
+func newScreenClient(conn *attach.Conn, id string, tell func(any), other func([]byte), quiet *atomic.Bool) *ScreenClient {
 	c := &ScreenClient{
 		conn:   conn,
 		id:     id,
 		tell:   tell,
 		other:  other,
+		quiet:  quiet,
 		copies: map[ProgramRef]*term.Copy{},
 		reset:  map[ProgramRef]bool{},
 		asks:   map[int]func(int, [][]term.Cell){},
@@ -596,6 +601,12 @@ func (c *ScreenClient) Shown() {
 }
 
 func (c *ScreenClient) send(r Request) {
+	if c.quiet.Load() {
+		switch r.(type) {
+		case Type, WriteRaw, Mouse:
+			return
+		}
+	}
 	r, err := renamedRequest(r, c.id, "")
 	if err != nil {
 		Debugf("client: %v", err)

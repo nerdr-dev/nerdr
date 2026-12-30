@@ -75,7 +75,7 @@ func NewRemote(cfg config.Config, root string, router *input.Router, conn *attac
 // It is called with the fleet not locked, and returns what came of the
 // core telling the TUI as it connected, for the program to run. Before F4
 // no user has a way to it: tests show several machines so.
-func (m *Model) addMachine(name, host string, conn *attach.Conn, redial func() (*attach.Conn, error), tell func(any)) (tea.Cmd, error) {
+func (m *Model) addMachine(name, host string, conn *attach.Conn, redial func(attach.Again) (*attach.Conn, error), tell func(any)) (tea.Cmd, error) {
 	if m.tellFn == nil {
 		m.tellFn = tell
 	}
@@ -351,6 +351,18 @@ func (m *Model) coreGone(mc *fleet.Machine, why string) tea.Cmd {
 		return nil
 	}
 
+	if mc.TryUnderWay() && why != attach.ByeHolderGone {
+		// The old connection of a core that went quiet: closed at last,
+		// or taken over. The try knows which: by itself, when it
+		// connects, else by another nerdr, and it ends (coreTakenMsg).
+		for _, k := range m.askersOn(mc) {
+			k.FailAll("the connection to nerdr's core has closed")
+		}
+		mc.Away = true
+		m.fleet.Bump()
+		m.syncInput()
+		return nil
+	}
 	if why == attach.ByeTakenOver || why == attach.ByeHolderGone {
 		return m.goneFor(mc, why, why)
 	}
@@ -368,27 +380,100 @@ func (m *Model) coreGone(mc *fleet.Machine, why string) tea.Cmd {
 	return m.redialCore(mc)
 }
 
+// coreAnswer takes that the core of mc has gone quiet since this machine
+// slept, or answers again (see core.CoreAnswerMsg). While it is quiet the
+// TUI does without it, as when it is gone, and connects anew; its old
+// connection stays, to go on over should the core answer there first: a new
+// one may need a password.
+func (m *Model) coreAnswer(mc *fleet.Machine) tea.Cmd {
+	if m.closing || mc.Gone != "" || mc.Redial == nil {
+		return nil
+	}
+	switch {
+	case mc.Conn.Quiet() && !mc.Away:
+		mc.Away, mc.Err = true, ""
+		m.fleet.Bump()
+		m.syncInput()
+		m.toast("no answer from " + machineLabel(mc) + " after the sleep: connecting again…")
+		if mc.TryUnderWay() {
+			return nil
+		}
+		return m.redialCore(mc)
+	case mc.Conn.Answers() && mc.Away:
+		// A try under way goes on: it may have taken the core over from
+		// the old connection already, and is then gone on over.
+		mc.Away, mc.Err, mc.LoginWait = false, "", 0
+		mc.Said, m.keysTo = core.ClientState{}, keysTarget{}
+		m.fleet.Bump()
+		m.syncInput()
+		m.toast(machineLabel(mc) + " answers again")
+	}
+	return m.payOwed(mc)
+}
+
+// coreTakenMsg is a try to connect again ended as another nerdr took the
+// core over from the old connection.
+type coreTakenMsg struct{ try int64 }
+
+// coreAnswersMsg is a try to connect again ended with no connection, the
+// core answering over the old one.
+type coreAnswersMsg struct{ try int64 }
+
+// onCoreAnswers ends the try of msg: the TUI goes on over the old
+// connection, or tries again when that has closed meanwhile.
+func (m *Model) onCoreAnswers(mc *fleet.Machine, msg coreAnswersMsg) tea.Cmd {
+	if msg.try != mc.Tries.Load() {
+		return nil
+	}
+	mc.Trying = 0
+	if mc.Conn.Answers() {
+		return m.coreAnswer(mc)
+	}
+	if mc.Away {
+		return m.redialCore(mc)
+	}
+	return nil // gone quiet or closed just now: told of it next
+}
+
 // redialCore tries to connect to core again, for coreGoneWait. A core on
 // another machine is tried again after that, for as long as the TUI runs:
 // a network that is down is no reason to end, and the agents work on. One
-// that refuses the login is not tried until mc.LoginWait has passed.
+// that refuses the login is not tried until mc.LoginWait has passed. A core
+// that was only quiet may answer over its old connection meanwhile: the
+// tries end then.
 func (m *Model) redialCore(mc *fleet.Machine) tea.Cmd {
-	redial, name, login := mc.Redial, mc.Name, mc.LoginWait
+	redial, name, login, old := mc.Redial, mc.Name, mc.LoginWait, mc.Conn
 	try := mc.Tries.Add(1)
+	mc.Trying = try
+	takeBack := mc.TakeBack
+	// ended is what the try ends with, not to connect: given up, another
+	// nerdr having the core, or the core answering over the old connection.
+	ended := func() (tea.Msg, bool) {
+		switch {
+		case mc.Tries.Load() != try:
+			return nil, true // disconnected, removed, or tried anew
+		case !takeBack && old.TakenOver():
+			return fleet.Told{Machine: name, Msg: coreTakenMsg{try}}, true
+		case old.Answers():
+			return fleet.Told{Machine: name, Msg: coreAnswersMsg{try}}, true
+		}
+		return nil, false
+	}
 	return func() tea.Msg {
 		for until := time.Now().Add(login); time.Now().Before(until); {
-			if mc.Tries.Load() != try {
-				return nil
+			if msg, ok := ended(); ok {
+				return msg
 			}
 			time.Sleep(min(time.Until(until), time.Second))
 		}
 		wait := 100 * time.Millisecond
 		deadline := time.Now().Add(coreGoneWait)
 		for {
-			if mc.Tries.Load() != try {
-				return nil // given up: disconnected, removed, or tried anew
+			if msg, ok := ended(); ok {
+				return msg
 			}
-			conn, err := redial()
+			own := old.Quiet()
+			conn, err := redial(attach.Again{Anew: own, TakeBack: takeBack})
 			if err == nil {
 				if mc.Tries.Load() != try {
 					conn.Close("")
@@ -397,7 +482,27 @@ func (m *Model) redialCore(mc *fleet.Machine) tea.Cmd {
 				return fleet.Told{Machine: name, Msg: coreBackMsg{conn, try}}
 			}
 			core.Debugf("core: connecting again: %v", err)
+			if attach.TakenOver(err) {
+				// Another nerdr has the core: known only to the core when
+				// it took over as this try was under way.
+				return fleet.Told{Machine: name, Msg: coreTakenMsg{try}}
+			}
 			var refused *attach.LoginError
+			if errors.As(err, &refused) {
+				// The old connection is the only way back without the
+				// user: it answers yet, or closes.
+				for old.Quiet() && mc.Tries.Load() == try {
+					time.Sleep(100 * time.Millisecond)
+				}
+			}
+			if msg, ok := ended(); ok {
+				return msg
+			}
+			if own && refused != nil {
+				// Refused a connection of its own: one ssh shares may
+				// need no login.
+				continue
+			}
 			if time.Now().After(deadline) || errors.As(err, &refused) {
 				return fleet.Told{Machine: name, Msg: coreEndedMsg{err, try}}
 			}
@@ -422,13 +527,18 @@ type coreEndedMsg struct {
 // another machine is left, else the TUI ends. When it is on another
 // machine, it says why and tries again.
 func (m *Model) onCoreEnded(mc *fleet.Machine, msg coreEndedMsg) tea.Cmd {
-	if !mc.Away || msg.try != mc.Tries.Load() {
+	if msg.try != mc.Tries.Load() {
 		return nil // given up meanwhile
+	}
+	mc.Trying = 0
+	if !mc.Away {
+		return nil // answers over its old connection
 	}
 	if mc.Host == "" {
 		return m.goneFor(mc, "nerdr's core has ended and did not come back ("+msg.err.Error()+")",
 			"nerdr's core has ended and did not come back ("+msg.err.Error()+"): start nerdr again")
 	}
+	moved := m.letGo(mc)
 	mc.Err = msg.err.Error()
 	var refused *attach.LoginError
 	if errors.As(msg.err, &refused) {
@@ -438,7 +548,7 @@ func (m *Model) onCoreEnded(mc *fleet.Machine, msg coreEndedMsg) tea.Cmd {
 	}
 	m.fleet.Bump()
 	m.toast(mc.Host + ": " + msg.err.Error() + tryingAgain(mc))
-	return m.redialCore(mc)
+	return tea.Batch(moved, m.redialCore(mc))
 }
 
 // tryingAgain says when mc, not back, is tried again.
@@ -447,6 +557,17 @@ func tryingAgain(mc *fleet.Machine) string {
 		return " — trying again in " + strconv.Itoa(int(mc.LoginWait.Minutes())) + " minutes"
 	}
 	return " — trying again"
+}
+
+// letGo gives up what was asked of the core of mc over a connection the TUI
+// goes on from: it will not be answered. A move the core still takes to go
+// on, that connection having been taken over and not closed, it is told of
+// when it is there. Seen to already, this does nothing.
+func (m *Model) letGo(mc *fleet.Machine) tea.Cmd {
+	for _, k := range m.askersOn(mc) {
+		k.FailAll("the connection to nerdr's core has closed")
+	}
+	return tea.Batch(m.moveMachineGone(mc), m.spinoffMachineGone(mc))
 }
 
 // coreBackMsg is a connection to core again, once it was gone.
@@ -458,11 +579,13 @@ type coreBackMsg struct {
 // coreBack goes on over conn to the core of mc: core sends all of its
 // state afresh, into the same copy, and is told what the TUI shows.
 func (m *Model) coreBack(mc *fleet.Machine, conn *attach.Conn, try int64) tea.Cmd {
-	if !mc.Away || try != mc.Tries.Load() {
+	if !mc.Away && !mc.TryUnderWay() || try != mc.Tries.Load() {
 		// Given up meanwhile: the user connects again, when they will.
 		conn.Close("")
 		return nil
 	}
+	mc.Trying, mc.TakeBack = 0, false
+	mc.Conn.Drop()
 	if mc.Conn == nil {
 		// A server not connected to before.
 		mc.Conn = core.Connect(conn, &mc.Core, mc.Tell(m.tellFn))
@@ -484,13 +607,13 @@ func (m *Model) coreBack(mc *fleet.Machine, conn *attach.Conn, try int64) tea.Cm
 	} else {
 		m.toast("connected to " + machineLabel(mc) + " again")
 	}
-	return cmd
+	return tea.Batch(cmd, m.letGo(mc), m.payOwed(mc))
 }
 
 // SetRedial gives the TUI a way to connect again to the core NewRemote
 // connected to, should the connection close. Each machine has its own
 // (see addMachine).
-func (m *Model) SetRedial(f func() (*attach.Conn, error)) { m.home().Redial = f }
+func (m *Model) SetRedial(f func(attach.Again) (*attach.Conn, error)) { m.home().Redial = f }
 
 // GoneErr is why the TUI ended with its core gone, "" when it did not.
 func (m *Model) GoneErr() string { return m.goneErr }

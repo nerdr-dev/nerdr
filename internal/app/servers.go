@@ -24,10 +24,10 @@ import (
 // the Machines dialog, where they are added, disconnected, removed and
 // connected to again.
 
-// Dialer connects to the core of server s over ssh. again is a connection
-// that never asks for a password; tty, when it is not nil, is the
+// Dialer connects to the core of server s over ssh. again, when
+// it is not nil, is a connection made again, which never asks for a password; tty, when it is not nil, is the
 // terminal ssh asks on, the TUI paused meanwhile (see login).
-type Dialer func(s config.Server, again bool, tty *os.File) (*attach.Conn, error)
+type Dialer func(s config.Server, again *attach.Again, tty *os.File) (*attach.Conn, error)
 
 // SetDial gives the TUI its way to the servers' cores.
 func (m *Model) SetDial(d Dialer) { m.dial = d }
@@ -51,7 +51,7 @@ func (m *Model) AddServer(s config.Server, conn *attach.Conn, err error) tea.Cmd
 func (m *Model) serverMachine(s config.Server) *fleet.Machine {
 	mc := newMachine(s.Name, s.Host(), *m.cfg())
 	if dial := m.dial; dial != nil {
-		mc.Redial = func() (*attach.Conn, error) { return dial(s, true, nil) }
+		mc.Redial = func(again attach.Again) (*attach.Conn, error) { return dial(s, &again, nil) }
 	}
 	return mc
 }
@@ -202,7 +202,7 @@ func newLoginDialog(s config.Server, dial Dialer, w, h int) (*loginDialog, error
 // is a serverDialedMsg.
 func (d *loginDialog) dialCmd() tea.Cmd {
 	return func() tea.Msg {
-		conn, err := d.dial(d.s, false, d.tty)
+		conn, err := d.dial(d.s, nil, d.tty)
 		_ = d.tty.Close()
 		return serverDialedMsg{s: d.s, conn: conn, err: err, login: d}
 	}

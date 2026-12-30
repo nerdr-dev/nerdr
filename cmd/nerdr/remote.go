@@ -1,6 +1,7 @@
 package main
 
 import (
+	"crypto/rand"
 	"errors"
 	"fmt"
 	"net"
@@ -91,16 +92,32 @@ func (t *tail) String() string {
 	return strings.TrimSpace(string(t.b))
 }
 
+// clientName names this nerdr to the cores it connects to: see
+// attach.Hello.Client.
+var clientName = rand.Text()
+
 // dialRemote connects to the core of folder on host over ssh. again is a
-// connection after the first, which never asks for a password.
-func dialRemote(host, folder string, again bool) (*attach.Conn, error) {
+// connection after the first, which never asks for a password; nil is one
+// the user asked for.
+func dialRemote(host, folder string, again *attach.Again) (*attach.Conn, error) {
 	return dialRemoteTTY(host, folder, again, nil)
+}
+
+// sshAgainArgv is sshArgv for a connection again. One anew goes through
+// none that ssh shares (ControlMaster), which a sleep of this machine may
+// have left dead, all that goes through it waiting.
+func sshAgainArgv(host, folder string, again *attach.Again) []string {
+	argv := sshArgv(host, folder, again != nil)
+	if again != nil && again.Anew {
+		argv = slices.Insert(argv, slices.Index(argv, "--"), "-o", "ControlPath=none")
+	}
+	return argv
 }
 
 // dialRemoteTTY is dialRemote, ssh having tty for its terminal when it is
 // not nil, to ask for a password on: the terminal of a login the TUI
 // shows while it pauses, its own being read by the TUI.
-func dialRemoteTTY(host, folder string, again bool, tty *os.File) (*attach.Conn, error) {
+func dialRemoteTTY(host, folder string, again *attach.Again, tty *os.File) (*attach.Conn, error) {
 	// The folder goes into the quoting of two shells: nothing that would
 	// end it, whichever way the host and folder came.
 	if err := config.CheckRemote(host, folder); err != nil {
@@ -116,7 +133,7 @@ func dialRemoteTTY(host, folder string, again bool, tty *os.File) (*attach.Conn,
 	syscall.CloseOnExec(fds[0])
 	syscall.CloseOnExec(fds[1])
 	mine, theirs := os.NewFile(uintptr(fds[0]), "nerdr-ssh"), os.NewFile(uintptr(fds[1]), "ssh")
-	argv := sshArgv(host, folder, again)
+	argv := sshAgainArgv(host, folder, again)
 	cmd := exec.Command(argv[0], argv[1:]...)
 	stderr := &tail{}
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = theirs, theirs, stderr
@@ -155,10 +172,12 @@ func dialRemoteTTY(host, folder string, again bool, tty *os.File) (*attach.Conn,
 	if gen != attach.Generation {
 		return fail(versionMismatch(host, gen, v))
 	}
-	conn, _, err := attach.Handshake(c, attach.Hello{Gen: attach.Generation, Version: version(), Features: attach.Features})
+	conn, _, err := attach.Handshake(c, attach.Hello{Gen: attach.Generation, Version: version(), Features: attach.Features,
+		Client: clientName, Yield: yields(again)})
 	if err != nil {
 		return fail(fmt.Errorf("%s: %w", host, err))
 	}
+	conn.Far = true
 	go func() {
 		<-conn.Done()
 		_ = cmd.Process.Kill()
@@ -244,7 +263,7 @@ func dialServers(cfg config.Config, servers bool, off []string) []dialedServer {
 			d.err = err
 		} else {
 			fmt.Fprintf(os.Stderr, "nerdr: connecting to %s…\n", s.Name)
-			d.conn, d.err = dialRemote(s.Host(), s.Dir(), false)
+			d.conn, d.err = dialRemote(s.Host(), s.Dir(), nil)
 		}
 		out = append(out, d)
 	}
@@ -253,6 +272,10 @@ func dialServers(cfg config.Config, servers bool, off []string) []dialedServer {
 
 // dialServer connects to the core of server s, as the TUI does once it
 // runs; see app.Dialer.
-func dialServer(s config.Server, again bool, tty *os.File) (*attach.Conn, error) {
+func dialServer(s config.Server, again *attach.Again, tty *os.File) (*attach.Conn, error) {
 	return dialRemoteTTY(s.Host(), s.Dir(), again, tty)
 }
+
+// yields reports whether a connection made as again says is not to take a
+// core over from another nerdr: one nerdr makes by itself.
+func yields(again *attach.Again) bool { return again != nil && !again.TakeBack }

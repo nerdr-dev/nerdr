@@ -60,7 +60,7 @@ func runClient(start bool, remote string) error {
 		return errors.New("needs a terminal")
 	}
 	var root, host string
-	var redial func() (*attach.Conn, error)
+	var redial func(attach.Again) (*attach.Conn, error)
 	var conn *attach.Conn
 	if remote != "" {
 		if err := remoteAllowed(); err != nil {
@@ -71,11 +71,11 @@ func runClient(start bool, remote string) error {
 			return err
 		}
 		// Before the terminal is the TUI's: ssh may ask for a password.
-		if conn, err = dialRemote(host, folder, false); err != nil {
+		if conn, err = dialRemote(host, folder, nil); err != nil {
 			return err
 		}
 		root = folder
-		redial = func() (*attach.Conn, error) { return dialRemote(host, folder, true) }
+		redial = func(again attach.Again) (*attach.Conn, error) { return dialRemote(host, folder, &again) }
 	} else {
 		cwd, err := os.Getwd()
 		if err != nil {
@@ -84,13 +84,13 @@ func runClient(start bool, remote string) error {
 		if root, _ = filepath.EvalSymlinks(cwd); root == "" {
 			root = cwd
 		}
-		if conn, err = dialCore(root, start); err != nil {
+		if conn, err = dialCore(root, start, nil); err != nil {
 			return err
 		}
 		if coreVersion != version() {
 			fmt.Fprintf(os.Stderr, "nerdr: the core runs version %s, this is %s: quit and start nerdr again to use this one\n", coreVersion, version())
 		}
-		redial = func() (*attach.Conn, error) { return dialCore(root, false) }
+		redial = func(again attach.Again) (*attach.Conn, error) { return dialCore(root, false, &again) }
 	}
 	// What the client keeps of its own, where it runs: the servers it
 	// was disconnected from, the tab in front of a server's.
@@ -214,13 +214,14 @@ func tellProgram(prog func() *tea.Program) func(any) {
 }
 
 // dialCore connects to the core of root; with start, it starts one when
-// none runs, and waits for it.
-func dialCore(root string, start bool) (*attach.Conn, error) {
+// none runs, and waits for it. again is a connection after the first.
+func dialCore(root string, start bool, again *attach.Again) (*attach.Conn, error) {
 	sock, keyFile, err := attach.Paths(root)
 	if err != nil {
 		return nil, err
 	}
-	hello := attach.Hello{Version: version(), Features: attach.Features, Env: os.Environ()}
+	hello := attach.Hello{Version: version(), Features: attach.Features, Env: os.Environ(),
+		Client: clientName, Yield: yields(again)}
 	conn, w, err := attach.Dial(sock, keyFile, hello)
 	// A core quitting is waited for, to start one afresh.
 	for deadline := time.Now().Add(coreStartWait); quitting(err) && start && time.Now().Before(deadline); {

@@ -135,7 +135,7 @@ func (m *Model) startMove(t *core.Tab, to *fleet.Machine) tea.Cmd {
 	m.moving = r
 	d := &moveDialog{}
 	m.dialog = d
-	return tea.Batch(m.doOn(to, core.MoveCheck{Job: r.job, Repos: r.repos}),
+	return tea.Batch(m.stepOn(to, r.job, core.MoveCheck{Job: r.job, Repos: r.repos}),
 		tea.Tick(moveWait, func(time.Time) tea.Msg { return moveShowMsg{d} }))
 }
 
@@ -224,7 +224,7 @@ func (m *Model) onMove(ev core.Event) tea.Cmd {
 		}
 		r.stage = moveLooking
 		have, tips := r.haves()
-		return m.doOn(r.from, core.MoveLook{Job: r.job, T: r.ref, Have: have, Tips: tips})
+		return m.stepOn(r.from, r.job, core.MoveLook{Job: r.job, T: r.ref, Have: have, Tips: tips})
 	case core.MoveLookMsg:
 		if ev.Job != r.job || r.stage != moveLooking {
 			return nil
@@ -243,7 +243,7 @@ func (m *Model) onMove(ev core.Event) tea.Cmd {
 			return m.moveFail(ev.Err)
 		}
 		r.size, r.sum, r.heads, r.stage = ev.Size, ev.Sum, ev.Heads, moveSending
-		return m.doOn(r.from, core.MoveChunk{Job: r.job, Off: 0})
+		return m.stepOn(r.from, r.job, core.MoveChunk{Job: r.job, Off: 0})
 	case core.MoveChunkMsg:
 		if ev.Job != r.job || r.stage != moveSending || r.putting || ev.Off != r.sent {
 			return nil
@@ -255,7 +255,7 @@ func (m *Model) onMove(ev core.Event) tea.Cmd {
 			return m.moveFail("the pack ended early")
 		}
 		r.put, r.putting = true, true
-		return m.doOn(r.to, core.MovePut{Job: r.job, Off: ev.Off, Data: ev.Data})
+		return m.stepOn(r.to, r.job, core.MovePut{Job: r.job, Off: ev.Off, Data: ev.Data})
 	case core.MovePutMsg:
 		if ev.Job != r.job || r.stage != moveSending || !r.putting || ev.Off != r.sent {
 			return nil
@@ -265,14 +265,14 @@ func (m *Model) onMove(ev core.Event) tea.Cmd {
 		}
 		r.sent, r.putting = min(r.size, ev.Off+move.Chunk), false
 		if r.sent < r.size {
-			return m.doOn(r.from, core.MoveChunk{Job: r.job, Off: r.sent})
+			return m.stepOn(r.from, r.job, core.MoveChunk{Job: r.job, Off: r.sent})
 		}
 		r.stage, r.id = moveLanding, core.NewTabID()
 		var paths []string
 		for _, t := range r.check.Repos {
 			paths = append(paths, t.Path)
 		}
-		return m.doOn(r.to, core.MoveLand{Job: r.job, ID: r.id, Size: r.size, Sum: r.sum, Kind: r.kind,
+		return m.stepOn(r.to, r.job, core.MoveLand{Job: r.job, ID: r.id, Size: r.size, Sum: r.sum, Kind: r.kind,
 			Repos: paths, Dir: r.check.Dir, From: machineLabel(r.from), Sandboxed: r.sandboxed, Weaker: r.weakerYes})
 	case core.MoveLandedMsg:
 		if ev.Job != r.job || r.stage != moveLanding {
@@ -349,7 +349,7 @@ func (m *Model) moveGo() tea.Cmd {
 	r.weakerYes = r.stage == moveWeaker
 	if len(r.clones()) > 0 {
 		r.stage = moveCloning
-		return m.doOn(r.to, core.MoveCheck{Job: r.job, Repos: r.repos, Clone: true})
+		return m.stepOn(r.to, r.job, core.MoveCheck{Job: r.job, Repos: r.repos, Clone: true})
 	}
 	return m.movePack()
 }
@@ -359,7 +359,7 @@ func (m *Model) movePack() tea.Cmd {
 	r := m.moving
 	r.stage, r.started = movePacking, true
 	have, _ := r.haves()
-	return m.doOn(r.from, core.MoveStart{Job: r.job, T: r.ref, Have: have, Handoff: r.handoff})
+	return m.stepOn(r.from, r.job, core.MoveStart{Job: r.job, T: r.ref, Have: have, Handoff: r.handoff})
 }
 
 // moveFail ends the move with why: the tab carries on where it was.
@@ -374,15 +374,17 @@ func (m *Model) moveFail(why string) tea.Cmd {
 }
 
 // moveUndo has the cores let go of the move: the source carries on with
-// the tab, the target drops what it got.
+// the tab, the target drops what it got. One the client is without just
+// then is told once it is back.
 func (m *Model) moveUndo(why string) tea.Cmd {
 	r := m.moving
+	m.dropSteps(r.job)
 	var cmds []tea.Cmd
-	if r.started && !grey(r.from) {
-		cmds = append(cmds, m.doOn(r.from, core.MoveAbort{Job: r.job, T: r.ref, Why: why}))
+	if r.started {
+		cmds = append(cmds, m.endOn(r.from, r.job, core.MoveAbort{Job: r.job, T: r.ref, Why: why}))
 	}
-	if r.put && !grey(r.to) {
-		cmds = append(cmds, m.doOn(r.to, core.MoveDrop{Job: r.job}))
+	if r.put {
+		cmds = append(cmds, m.endOn(r.to, r.job, core.MoveDrop{Job: r.job}))
 	}
 	r.started, r.put = false, false
 	return tea.Batch(cmds...)
@@ -420,7 +422,7 @@ func (m *Model) moveFinish(remove, branch, keep bool) tea.Cmd {
 	if branch {
 		q.BranchHeads = r.heads
 	}
-	cmd := m.doOn(r.from, q)
+	cmd := m.endOn(r.from, r.job, q)
 	m.pruneLooks() // the tab closed on the source, if its core did so there and then
 	if t := m.fleet.ByRef(r.landed); t != nil {
 		return tea.Batch(cmd, m.selectTab(m.fleet.TabIndex(t)))

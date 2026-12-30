@@ -152,7 +152,7 @@ func TestRemoteTUIConnectsAgain(t *testing.T) {
 	loop := core.NewLoop(c, nil)
 	loop.StartSteps()
 	t.Cleanup(loop.Stop)
-	m.SetRedial(func() (*attach.Conn, error) {
+	m.SetRedial(func(attach.Again) (*attach.Conn, error) {
 		a, b, err := attach.Pair()
 		if err != nil {
 			return nil, err
@@ -249,7 +249,7 @@ func TestRemoteTUIFrames(t *testing.T) {
 // does not take core back, which the other would do in its turn.
 func TestRemoteTUITakenOver(t *testing.T) {
 	m, _, _, _ := remoteTUI(t, "sh", "-c", `echo ready; sleep 30`)
-	m.SetRedial(func() (*attach.Conn, error) {
+	m.SetRedial(func(attach.Again) (*attach.Conn, error) {
 		t.Error("connected again")
 		return nil, attach.ErrNoCore
 	})
@@ -268,7 +268,7 @@ func TestRemoteTUICoreEnded(t *testing.T) {
 	m, _, _, _ := remoteTUI(t, "sh", "-c", `echo ready; sleep 30`)
 	defer func(w time.Duration) { coreGoneWait = w }(coreGoneWait)
 	coreGoneWait = 50 * time.Millisecond
-	m.SetRedial(func() (*attach.Conn, error) { return nil, attach.ErrNoCore })
+	m.SetRedial(func(attach.Again) (*attach.Conn, error) { return nil, attach.ErrNoCore })
 	_, cmd := m.Update(core.CoreGoneMsg{})
 	if cmd == nil {
 		t.Fatal("no command")
@@ -302,7 +302,7 @@ func TestRemoteTUIWaitsForALogin(t *testing.T) {
 	mc := m.home()
 	mc.Host = "box"
 	dials := 0
-	m.SetRedial(func() (*attach.Conn, error) {
+	m.SetRedial(func(attach.Again) (*attach.Conn, error) {
 		dials++
 		return nil, &attach.LoginError{Err: errors.New("Permission denied (publickey).")}
 	})
