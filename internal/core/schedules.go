@@ -209,7 +209,7 @@ func (m *Core) scheduleAgent(s schedule.Schedule) (agents.Kind, error) {
 		}
 	}
 	if !slices.Contains(m.Available(), k) {
-		return "", fmt.Errorf("there is no agent %q here; those there are: %s", k, m.KindList())
+		return "", fmt.Errorf("there is no agent %q here; those there are: %s", k, m.AgentNames())
 	}
 	if s.Model != "" && !agents.TakesModel(k) {
 		return "", fmt.Errorf("nerdr does not know how to give %s a model", k)
@@ -493,7 +493,20 @@ func (m *Core) OnSchedule(r hooks.Report) Cmd {
 		if kind == "" {
 			kind = string(from.Owner().Agent)
 		}
-		s, err := m.putSchedule(schedule.Schedule{Name: r.Name, When: r.When, Repos: repos, Task: r.Text, Agent: kind, Model: r.Model, Effort: r.Effort}, time.Now())
+		by, err := m.AgentNamed(kind, r.Model)
+		if err != nil {
+			reply(hooks.Answer{Err: err.Error()})
+			return nil
+		}
+		switch r.Effort {
+		case "": // the alias's, if it is one
+		case agents.OwnEffort:
+			by.Effort = ""
+		default:
+			by.Effort = r.Effort
+		}
+		s, err := m.putSchedule(schedule.Schedule{Name: r.Name, When: r.When, Repos: repos, Task: r.Text,
+			Agent: string(by.Kind), Model: by.Model, Effort: by.Effort}, time.Now())
 		if err != nil {
 			reply(hooks.Answer{Err: err.Error()})
 			return nil

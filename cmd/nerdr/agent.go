@@ -18,7 +18,9 @@ number, N: it reports back to you with nerdr send when it is done, and you
 reach it with nerdr send N.
 
 KIND is the kind of agent (claude, codex, opencode, …); yours when left
-out. nerdr says which kinds there are if it has none of that name.
+out. It can also be an alias the user set up for an agent with its model
+and effort ("chatgpt"): leave --model out then. nerdr says which there are
+if it has none of that name.
 
 MODEL is the model it runs, in the agent's own names ("haiku", "opus" or
 "sonnet" for claude, "gpt-5.5" for codex, "provider/model" for opencode);

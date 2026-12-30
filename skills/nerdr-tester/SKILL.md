@@ -29,7 +29,9 @@ the user's language. `--agent` is the kind of agent to test with (claude,
 codex, opencode, cursor, copilot, agy, gemini, grok, or another the user
 set up), and `--model` the model it runs, as the user said it: do not look
 its name up first, nerdr finds the agent's own name for it and says which
-it took. Leave both out when the user named no one: the tester the user set
+it took. A name the user says that is none of the kinds ("test it with
+chatgpt") may be an alias of theirs for an agent with its model: give it to
+`--agent` as they said it, with no `--model`. Leave both out when the user named no one: the tester the user set
 up tests, another kind of agent than yours where there is one. If nerdr
 answers that the model could be several, ask the user which, in a line,
 and run the command again with the one they pick. If it answers that it

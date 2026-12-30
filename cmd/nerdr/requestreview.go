@@ -11,7 +11,7 @@ import (
 )
 
 // requestReviewUsage is written for the agent, as whyUsage is.
-const requestReviewUsage = `usage: nerdr request-review [--agent KIND [--model MODEL]]... [FOCUS]    (or - to read FOCUS from stdin)
+const requestReviewUsage = `usage: nerdr request-review [--agent KIND [--model MODEL] [--effort EFFORT]]... [--exact] [FOCUS]    (or - to read FOCUS from stdin)
 
 Says your work in this tab is ready for a code review: a second agent
 reviews it once your turn ends, and its findings come
@@ -24,7 +24,17 @@ nerdr finds the agent's own name for it and says which it took. If nerdr
 answers that the name could be several models, ask the user which; if it
 answers that it takes only the agent's own names, find that name where it
 says and run the command again. Only when the user asked for them;
-without, the reviewer the user set up reviews.
+without, the reviewer the user set up reviews. KIND can also be an alias
+the user set up for an agent with its model and effort ("chatgpt"): give a
+name that is no kind as the user said it, without --model.
+
+--effort is the reasoning effort the agent before it reviews with, in its
+own word ("high"), or "default" for its own: only when the user named one,
+or the command nerdr gave you has it. opencode takes one only with a
+model.
+
+--exact, after the agents, takes the names just as they are written, and
+looks for no model or alias like them: only in a command nerdr gave you.
 
 Give --agent once for each agent the user named, up to 4, each followed
 by its own --model if the user gave one: they review together, and their
@@ -45,13 +55,18 @@ func runRequestReview(args []string) int {
 		return 2
 	}
 	var by []hooks.Reviewer
-	for len(args) > 1 && (args[0] == "--agent" || args[0] == "--model") {
+	for len(args) > 1 && (args[0] == "--agent" || args[0] == "--model" || args[0] == "--effort") {
 		switch {
 		case args[0] == "--agent":
 			by = append(by, hooks.Reviewer{Kind: args[1]})
 		case len(by) == 0:
-			fmt.Fprintln(os.Stderr, "nerdr request-review: --model is the model of an agent: give --agent before it")
+			fmt.Fprintln(os.Stderr, "nerdr request-review: "+args[0]+" is an agent's: give --agent before it")
 			return 2
+		case args[0] == "--effort" && by[len(by)-1].Effort != "":
+			fmt.Fprintln(os.Stderr, "nerdr request-review: one --effort for each --agent")
+			return 2
+		case args[0] == "--effort":
+			by[len(by)-1].Effort = args[1]
 		case by[len(by)-1].Model != "":
 			fmt.Fprintln(os.Stderr, "nerdr request-review: one --model for each --agent")
 			return 2
@@ -63,6 +78,10 @@ func runRequestReview(args []string) int {
 	if len(by) > hooks.MaxReviewers {
 		fmt.Fprintf(os.Stderr, "nerdr request-review: name at most %d agents to review\n", hooks.MaxReviewers)
 		return 2
+	}
+	exact := len(args) > 0 && args[0] == "--exact"
+	if exact {
+		args = args[1:]
 	}
 	focus := strings.Join(args, " ")
 	if len(args) == 1 && args[0] == "-" {
@@ -82,7 +101,7 @@ func runRequestReview(args []string) int {
 	if !ok {
 		return 1
 	}
-	answer, err := hooks.RequestWithin(sock, hooks.RequestReview, map[string]any{"pane_id": tab, "focus": focus, "reviewers": by}, hooks.ReviewAnswerWait)
+	answer, err := hooks.RequestWithin(sock, hooks.RequestReview, map[string]any{"pane_id": tab, "focus": focus, "reviewers": by, "exact": exact}, hooks.ReviewAnswerWait)
 	if err = explain(sock, err); err != nil {
 		fmt.Fprintln(os.Stderr, "nerdr request-review:", err)
 		return 1

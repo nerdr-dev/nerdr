@@ -675,6 +675,12 @@ func moreTabs(n int) string {
 	return " +" + strconv.Itoa(n)
 }
 
+// linesTo is lines from where line at is within the first h: all of them
+// when it is there already.
+func linesTo(lines []string, at, h int) []string {
+	return lines[min(max(at-max(h, 1)+1, 0), len(lines)):]
+}
+
 // fitLines makes lines exactly w columns wide and h rows tall.
 func fitLines(lines []string, w, h int) []string {
 	out := make([]string, h)

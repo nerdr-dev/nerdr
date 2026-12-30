@@ -295,6 +295,11 @@ func TestReadyNamesItsReviewer(t *testing.T) {
 	if r := next(t, got); len(r.Reviewers) != 2 || r.Reviewers[0].Kind != "codex" || r.Reviewers[1] != (Reviewer{Kind: "agy"}) {
 		t.Fatalf("report = %+v", r)
 	}
+	for _, effort := range []string{"a b", "-x", "$(x)"} {
+		if err := Send(s.Path(), RequestReview, map[string]any{"pane_id": "ab12", "reviewers": []Reviewer{{Kind: "codex", Effort: effort}}}); err == nil {
+			t.Errorf("the effort %q was taken", effort)
+		}
+	}
 	if err := Send(s.Path(), RequestReview, map[string]any{"pane_id": "ab12", "reviewers": []Reviewer{{Model: "gpt-6-astra"}}}); err == nil {
 		t.Fatal("a reviewer with a model and no agent was taken")
 	}

@@ -245,6 +245,9 @@ claude = "opus"
 `agent = "other"` picks Codex to review Claude, and Claude to review the
 others. If that agent is not installed, nerdr picks another that is.
 
+A model or an effort in `[review.args]` gives way to one picked for the
+review, set in `[review.models]` or given by an [alias](#aliases).
+
 With `auto` and `when = "ready"`, the review starts when the agent says
 its work is ready with `nerdr request-review`. The
 `nerdr-request-review` skill tells it to do so when review is on. This
@@ -259,6 +262,37 @@ that could be several models goes back to the agent, which asks you
 which. With `model_names = "agent"`, nerdr takes only the reviewer's own
 names, and the agent looks the name up itself, which takes it a few
 steps longer.
+
+## Aliases
+
+The `[aliases]` table gives names of your own to an agent with a model and
+a reasoning effort, so you need not remember what the model is called:
+
+```toml
+[aliases]
+chatgpt = { agent = "codex", model = "gpt-6.3-astra", effort = "high" }
+opus = { agent = "claude", model = "opus" }
+```
+
+Ask for *"a review with chatgpt and opus"*, and both start just as set
+here. Capitals, spaces, dashes and underscores do not matter: "Chat GPT" is
+`chatgpt`. `ctrl+q s` adds, changes and removes them under Aliases, in the
+Agents view.
+
+- `agent` is the agent it starts, and must be there. `model` is in the
+  agent's own name for it; without it, the agent's usual model.
+- `effort` is in the agent's own word, such as `low`, `high` or `max`, and
+  depends on the model. nerdr can set it for `claude`, `codex`, `copilot`
+  and `agy`, and for `opencode` along with a `model`.
+
+An alias can be given wherever an agent to start is named: to `nerdr
+request-review --agent`, `tester --agent`, `agent --kind`, `tab new --kind`
+and `schedule add --kind`, in the API, and as `agent` in `[review]` and
+`[tester]`. The review and tester panes list them too. A model given beside
+an alias goes in place of the alias's, and so does an `--effort`, which
+`request-review` and `schedule add` take. If `agent` in `[review]` or `[tester]` names an alias that
+cannot be used, nerdr says so and picks as with `"other"`. The name of an agent cannot be an
+alias. A scheduled task keeps what the alias stood for when it was added.
 
 ## Tester
 

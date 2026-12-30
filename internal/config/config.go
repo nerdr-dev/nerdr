@@ -43,6 +43,9 @@ type Config struct {
 	// command or check_command to start with: [wrappers.<name>]. See
 	// Wrapper. Load has already put them in place in Agents.
 	Wrappers map[string]Wrapper `toml:"wrappers" scope:"core"`
+	// Aliases are names of the user's own for an agent with a model and an
+	// effort, by name; see Alias.
+	Aliases map[string]Alias `toml:"aliases" scope:"core"`
 	// Notify is when an agent's tab tells you it needs you: a desktop
 	// notification while nerdr's window does not have focus, a message in
 	// the bar while you are in another tab. "blocked" (an agent needs
@@ -724,9 +727,22 @@ func setKeys(text string, edits []Edit) string {
 		if old, ok := renamed[e.Key]; ok && e.Table == "" {
 			text = setKey(text, "", old, "")
 		}
+		if e.Table == "aliases" {
+			// Maybe written by hand as a table of its own.
+			text = dropTable(text, e.Table+"."+keyName(e.Key))
+		}
 		text = setKey(text, e.Table, e.Key, e.Value)
 	}
 	return text
+}
+
+// dropTable is text without the [table] table, if it has one.
+func dropTable(text, table string) string {
+	head := regexp.MustCompile(`(?m)^[ \t]*\[[ \t]*` + regexp.QuoteMeta(table) + `[ \t]*\][^\n]*(\n|$)`).FindStringIndex(text)
+	if head == nil {
+		return text
+	}
+	return text[:head[0]] + text[head[1]+nextTable(text[head[1]:]):]
 }
 
 // keyName is how key is written on the left of =: bare where it can be.

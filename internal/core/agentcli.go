@@ -656,11 +656,17 @@ func (m *Core) OnNewTab(r hooks.Report) Cmd {
 		return nil
 	}
 	k := from.Owner().Agent
+	by := Reviewer{Kind: k, Model: r.Model}
 	if r.Kind != "" {
-		k = agents.Kind(strings.ToLower(r.Kind))
+		var err error
+		if by, err = m.AgentNamed(r.Kind, r.Model); err != nil {
+			reply(hooks.Answer{Err: err.Error()})
+			return nil
+		}
+		k = by.Kind
 	}
 	if !slices.Contains(m.Available(), k) {
-		reply(hooks.Answer{Err: fmt.Sprintf("there is no agent %q here; those there are: %s", k, m.KindList())})
+		reply(hooks.Answer{Err: fmt.Sprintf("there is no agent %q here; those there are: %s", k, m.AgentNames())})
 		return nil
 	}
 	confined := m.Confined(r, from)
@@ -668,7 +674,7 @@ func (m *Core) OnNewTab(r hooks.Report) Cmd {
 		reply(hooks.Answer{Err: why})
 		return nil
 	}
-	if r.Model != "" && !agents.TakesModel(k) {
+	if by.Model != "" && !agents.TakesModel(k) {
 		reply(hooks.Answer{Err: fmt.Sprintf("nerdr does not know how to give %s a model", k)})
 		return nil
 	}
@@ -682,15 +688,15 @@ func (m *Core) OnNewTab(r hooks.Report) Cmd {
 		max(from.Num, 1), from.Agent, from.Owner().Name, from.Owner().Dir, r.Text, from.Owner().ID, max(from.Num, 1))
 	reply(hooks.Answer{Text: fmt.Sprintf("nerdr is making the tab %s, with %s; you get a message when it is there, or why it is not. "+
 		"Follow it with nerdr tabs.", r.Branch, k)})
-	return m.MakeTab(from, r.Branch, k, r.Model, task, confined, repos)
+	return m.MakeTab(from, r.Branch, by, task, confined, repos)
 }
 
-// MakeTab makes a tab on a new branch in repos, its agent k given task,
+// MakeTab makes a tab on a new branch in repos, its agent by given task,
 // once the user has allowed the repositories' setup; TabMadeMsg says how
 // it went. from is the agent that asked for it, told of it then, or nil
 // for the user.
-func (m *Core) MakeTab(from *Tab, branch string, k agents.Kind, model, task string, confined bool, repos []workspace.Repo) Cmd {
-	return m.makeTab(TabMadeMsg{From: from, Branch: branch, Kind: k, Model: model, Task: task, Confined: confined}, repos)
+func (m *Core) MakeTab(from *Tab, branch string, by Reviewer, task string, confined bool, repos []workspace.Repo) Cmd {
+	return m.makeTab(TabMadeMsg{From: from, Branch: branch, Kind: by.Kind, Model: by.Model, Effort: by.Effort, Task: task, Confined: confined}, repos)
 }
 
 // makeTab is MakeTab of the tab ask says, which TabMadeMsg gives back.

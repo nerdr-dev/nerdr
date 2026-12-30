@@ -37,7 +37,7 @@ type Tab struct {
 	// config's, by the agent that started it (`nerdr agent --model`).
 	Model string `json:"model,omitempty"`
 	// Effort is the reasoning effort it was started with in place of its
-	// own, by a scheduled task.
+	// own, by a scheduled task or an alias (config.Alias).
 	Effort    string `json:"effort,omitempty"`
 	SessionID string `json:"session_id,omitempty"`
 	// ResumeArgv is the command the agent's herdr integration said

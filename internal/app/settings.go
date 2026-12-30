@@ -3,7 +3,9 @@ package app
 import (
 	"cmp"
 	"fmt"
+	"maps"
 	"os"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -37,6 +39,7 @@ const (
 	sText                      // a string; choices are suggestions
 	sList                      // an array of strings, typed as words
 	sEnv                       // NAME=value words
+	sAlias                     // an alias: agent=, model= and effort= words
 )
 
 // settingRow is one line of the dialog: a setting, or a heading when key
@@ -59,6 +62,8 @@ type settingRow struct {
 	example string
 	// restart is set for a setting nerdr reads only when it starts.
 	restart bool
+	// adds is set for the line that adds an alias, typed with its name.
+	adds bool
 }
 
 func (r settingRow) heading() bool { return r.key == "" }
@@ -69,6 +74,8 @@ type settings struct {
 	// changes; the TUI's are the same on every machine.
 	mc   *fleet.Machine
 	rows []settingRow
+	// aliases are those the rows were made with; see syncAliases.
+	aliases []string
 	// raw is what the TUI's config file sets, coreRaw what core's does,
 	// read where core runs (see readCoreConfig): each setting is shown
 	// from the file it is read from (config.ScopeOf). coreJob names the
@@ -366,6 +373,10 @@ func (m *Model) settingRows() []settingRow {
 				"Or name one, and that agent always tests.",
 			example: `agent = "codex"`},
 
+		{label: "Aliases"},
+	}
+	rows = append(rows, m.aliasRows()...)
+	rows = append(rows, []settingRow{
 		{label: "Automatic asks"},
 		{table: "auto", key: "ci_failed", kind: sChoice, choices: []string{"off", "ask", "auto"}, def: `"off"`,
 			desc: "When a CI check comes to fail on a pull request of yours that a tab works on, once the rest of the run has ended: the message F2's f writes, asking the tab's agent to fix it, with the failing jobs' logs.\n" +
@@ -388,7 +399,7 @@ func (m *Model) settingRows() []settingRow {
 			desc: "Lets an automatic message wake a tab whose agent nerdr put to sleep, or that has gone cold.\n" +
 				"Off, the message waits in that tab's F3 for you, as with ask.",
 			example: `wake = true`},
-	}
+	}...)
 	for _, k := range m.settingAgents() {
 		table := "agents." + string(k)
 		rows = append(rows, settingRow{label: "Agent: " + string(k)})
@@ -476,7 +487,7 @@ var settingTabs = []struct {
 	{"Screen", []string{"Screen"}},
 	{"Tabs", []string{"Tabs"}},
 	{"Notifications", []string{"Notifications"}},
-	{"Agents", []string{"Code review", "Tester", "Agent: "}},
+	{"Agents", []string{"Code review", "Tester", "Aliases", "Agent: "}},
 }
 
 // reviewArgsExample is review args' example for agent k: its own
@@ -522,7 +533,88 @@ func (m *Model) settingAgents() []agents.Kind {
 }
 
 // reviewAgents are review.agent's choices.
-func (m *Model) reviewAgents() []string { return m.agentChoices(config.ReviewOther) }
+func (m *Model) reviewAgents() []string {
+	out := m.agentChoices(config.ReviewOther)
+	for _, a := range m.dialogOn().Core.AliasPicks() {
+		out = append(out, a.Name)
+	}
+	return out
+}
+
+// aliasRows are the lines of the aliases core's config file sets, by name,
+// and the one that adds another.
+func (m *Model) aliasRows() []settingRow {
+	d, _ := m.dialog.(*settings)
+	if d == nil {
+		return nil
+	}
+	const desc = "A name of your own for an agent with a model and an effort. " +
+		"Say it wherever an agent is named, as in \"review it with chatgpt\", and it is picked just as set here; the lists +review and +tester open have it too. " +
+		"Capitals, spaces and dashes do not matter: \"Chat GPT\" is chatgpt.\n" +
+		"agent: the agent it starts. model: in the agent's own name for it; left out, the one it starts with otherwise. " +
+		"effort: how hard it thinks, in the agent's own word, for claude, codex, copilot, agy and, with a model, opencode."
+	var rows []settingRow
+	for _, n := range d.aliases {
+		rows = append(rows, settingRow{table: "aliases", key: n, kind: sAlias, desc: desc,
+			example: n + ` = { agent = "codex", model = "gpt-6.3-astra", effort = "high" }`})
+	}
+	return append(rows, settingRow{table: "aliases", key: "new alias", kind: sAlias, adds: true,
+		desc:    desc + "\nType the name first: chatgpt agent=codex model=gpt-6.3-astra effort=high",
+		example: `chatgpt = { agent = "codex", model = "gpt-6.3-astra", effort = "high" }`})
+}
+
+// syncAliases makes the rows anew when the aliases in core's file are not
+// those they were made with, the cursor staying on its setting.
+func (d *settings) syncAliases(m *Model) {
+	set, _ := d.coreRaw["aliases"].(map[string]any)
+	names := slices.Sorted(maps.Keys(set))
+	if d.editing || slices.Equal(names, d.aliases) {
+		return
+	}
+	at := d.rows[d.cursor]
+	was := d.cursor
+	d.aliases = names
+	d.rows = m.settingRows()
+	d.cursor = min(was, len(d.rows)-1)
+	for i, r := range d.rows {
+		if r.table == at.table && r.key == at.key && r.label == at.label {
+			d.cursor = i
+			return
+		}
+	}
+	d.cursor = d.next(d.cursor-1, 1) // its alias is gone
+}
+
+// aliasEdit is text, as typed for r, as an edit of the config file.
+func (m *Model) aliasEdit(d *settings, r settingRow, text string) (config.Edit, error) {
+	e := config.Edit{Table: r.table, Key: r.key}
+	words, err := splitWords(text)
+	if err != nil || len(words) == 0 {
+		return e, err
+	}
+	if r.adds {
+		e.Key, words = words[0], words[1:]
+		if slices.Contains(d.aliases, e.Key) {
+			return e, fmt.Errorf("%s is there already", e.Key)
+		}
+	}
+	var a config.Alias
+	for _, w := range words {
+		name, value, _ := strings.Cut(w, "=")
+		switch name {
+		case "agent":
+			a.Agent = agents.Kind(strings.ToLower(value))
+		case "model":
+			a.Model = value
+		case "effort":
+			a.Effort = value
+		default:
+			return e, fmt.Errorf("%q is not agent=, model= or effort=", w)
+		}
+	}
+	e.Value = a.Table()
+	return e, d.mc.Core.Cfg.CheckAlias(e.Key, a)
+}
 
 // newTabAgents are new_tab_agent's choices.
 func (m *Model) newTabAgents() []string { return m.agentChoices(config.FirstAgent) }
@@ -737,6 +829,9 @@ func (d *settings) edit(r settingRow) {
 	if r.def != "" {
 		in.Placeholder = d.current(settingRow{def: r.def})
 	}
+	if r.adds {
+		in.Placeholder = "chatgpt agent=codex model=gpt-6.3-astra effort=high"
+	}
 	in.Focus()
 	in.CursorEnd()
 	d.input, d.editing = in, true
@@ -771,6 +866,24 @@ func (m *Model) stepSetting(d *settings, r settingRow, step int) tea.Cmd {
 // saveSetting writes text as r's value to the config file, "" removing it
 // so the default holds, and takes the file in.
 func (m *Model) saveSetting(d *settings, r settingRow, text string) tea.Cmd {
+	if r.kind == sAlias {
+		e, err := m.aliasEdit(d, r, strings.TrimSpace(text))
+		switch {
+		case err != nil:
+			d.err = r.key + ": " + err.Error()
+			return nil
+		case r.adds && e.Value == "":
+			return nil
+		}
+		if e.Value == "" {
+			if in := d.mc.Core.Cfg.AliasUsedIn(e.Key); in != "" {
+				d.err = e.Key + " is " + in + ": pick another there first"
+				return nil
+			}
+		}
+		d.err = ""
+		return m.editCoreConfig(e.Key, core.EditConfig{Keys: []config.Edit{e}})
+	}
 	value, err := tomlValue(r, strings.TrimSpace(text))
 	if err != nil {
 		d.err = r.key + ": " + err.Error()
@@ -959,6 +1072,7 @@ func (m *Model) configCheck() tea.Cmd {
 }
 
 func (d *settings) view(m *Model, w, h int) string {
+	d.syncAliases(m)
 	inner := min(max(w-8, 40), 110)
 	keyW := 0
 	for _, r := range d.rows {
@@ -1100,6 +1214,10 @@ func (d *settings) shown(r settingRow) string {
 		if s == "" {
 			s = "–"
 		}
+	case sAlias:
+		if r.adds {
+			s = "NAME agent=codex model=… effort=high"
+		}
 	case sList, sEnv:
 		if s == "" {
 			s = "–"
@@ -1135,6 +1253,11 @@ func (d *settings) footer(m *Model, w int) []string {
 		switch r.kind {
 		case sList:
 			hint = "words, space between; \"quote\" one with spaces · " + hint
+		case sAlias:
+			hint = "agent=codex model=… effort=high · " + hint
+			if r.adds {
+				hint = "NAME " + hint
+			}
 		case sEnv:
 			hint = "NAME=value, space between · " + hint
 		}

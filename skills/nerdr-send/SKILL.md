@@ -70,6 +70,10 @@ nerdr starts it in a pane beside yours, in the same worktree, and it
 reports back to you with `nerdr send`: wait for its message rather than
 checking on it.
 
+When the user names an agent by a name that is none of the kinds
+("chatgpt"), give it to `--kind` as they said it, with no `--model`: it may
+be an alias of theirs for an agent with its model and effort.
+
 Pick the model by the work, when the user has not said: a smaller, cheaper
 one for finding things out, reading through code or docs and simple
 mechanical changes; the user's own (leave `--model` out) for design and
