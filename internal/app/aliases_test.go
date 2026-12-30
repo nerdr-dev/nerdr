@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/nerdr-dev/nerdr/internal/agents"
 	"github.com/nerdr-dev/nerdr/internal/config"
@@ -70,9 +71,11 @@ func TestAliasSettings(t *testing.T) {
 func TestPicksFollowTheCursor(t *testing.T) {
 	for _, command := range []string{"t r", "t e"} {
 		m := testModel(t)
-		m.home().Core.Cfg.Aliases = map[string]config.Alias{}
+		c := &m.home().Core
+		c.Agents, c.AgentsAt = []agents.Kind{agents.Claude}, time.Now() // not those of the machine the test is on
+		c.Cfg.Aliases = map[string]config.Alias{}
 		for i := range 30 {
-			m.home().Core.Cfg.Aliases[fmt.Sprintf("a%02d", i)] = config.Alias{Agent: agents.Claude, Model: fmt.Sprintf("m%02d", i)}
+			c.Cfg.Aliases[fmt.Sprintf("a%02d", i)] = config.Alias{Agent: agents.Claude, Model: fmt.Sprintf("m%02d", i)}
 		}
 		tb := m.Cur()
 		m.runCommand(command)
@@ -98,7 +101,7 @@ func TestPicksFollowTheCursor(t *testing.T) {
 // before them all.
 func TestPickList(t *testing.T) {
 	c := &core.Core{Agents: []agents.Kind{agents.Claude, agents.Codex}}
-	c.AgentsAt = c.AgentsAt.AddDate(2026, 0, 0)
+	c.AgentsAt = time.Now()
 	c.Cfg.Aliases = map[string]config.Alias{"a": {Agent: agents.Claude, Model: "opus"}, "b": {Agent: agents.Codex, Effort: "high"},
 		"gone": {Agent: agents.Gemini}}
 	names := func(first core.Reviewer) string {
