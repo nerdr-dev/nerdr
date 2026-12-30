@@ -14,7 +14,7 @@ import (
 
 func aliasCore() *Core {
 	m := &Core{Agents: []agents.Kind{agents.Claude, agents.Codex}}
-	m.AgentsAt = m.AgentsAt.AddDate(2026, 0, 0)
+	m.AgentsAt = time.Now()
 	m.Cfg.Aliases = map[string]config.Alias{
 		"chatgpt": {Agent: agents.Codex, Model: "gpt-6.3-astra", Effort: "high"},
 		"bad":     {Agent: agents.Cursor, Effort: "high"},
