@@ -189,6 +189,78 @@ func TestBriefFits(t *testing.T) {
 	}
 }
 
+// TestBriefKeepsItsSize: the box is as wide and as high whichever question
+// has the keyboard, picked or not, with a text of several rows too, and
+// fits the screen; an error or the whole prompt makes it no wider. The
+// keys to choose with are always there.
+func TestBriefKeepsItsSize(t *testing.T) {
+	m := testModel(t)
+	for _, size := range [][2]int{{200, 50}, {120, 40}, {120, 33}, {80, 24}, {60, 28}, {60, 20}, {50, 20}, {40, 18}, {35, 18}, {26, 20}, {60, 14}, {40, 12}} {
+		for _, goal := range []string{"", "hello\nworld", strings.Repeat("a long goal ", 80)} {
+			f := newBriefForm(goal)
+			f.toSend = true
+			f.intro = func(*Model) string { return "For login (claude)." }
+			first := f.view(m, size[0], size[1])
+			same := func(what string, height bool) string {
+				t.Helper()
+				view := f.view(m, size[0], size[1])
+				w, h := lipgloss.Width(view), lipgloss.Height(view)
+				if w != lipgloss.Width(first) || height && h != lipgloss.Height(first) {
+					t.Errorf("%v, %.12q, %s: %d×%d, was %d×%d", size, goal, what, w, h, lipgloss.Width(first), lipgloss.Height(first))
+				}
+				if h > size[1] {
+					t.Errorf("%v, %.12q, %s: %d rows", size, goal, what, h)
+				}
+				return ansi.Strip(view)
+			}
+			for id := range brief.Count {
+				f.focus(id)
+				view := same(brief.Questions[id].Label, true)
+				if !inWords(id) && !strings.Contains(view, "← → or 1") {
+					t.Errorf("%v, %s: no keys to choose with:\n%s", size, brief.Questions[id].Label, view)
+				}
+				for n := range brief.Questions[id].Choices {
+					f.pick(id, n+1)
+					same(brief.Questions[id].Choices[n].Label, true)
+				}
+				f.pick(id, 0)
+			}
+			f.err = "not known to be sent: look at the agent before you send it again; your answers are kept"
+			for id := range brief.Count {
+				f.focus(id)
+				if view := same("an error", false); !strings.Contains(view, "❯") && id != brief.Goal || !strings.Contains(view, "esc") {
+					t.Errorf("%v, %.12q, %s: the question or the keys are gone:\n%s", size, goal, brief.Questions[id].Label, view)
+				}
+			}
+			f.preview = true
+			same("the prompt with an error", false)
+			f.err = ""
+			same("the prompt", false)
+		}
+	}
+}
+
+// TestBriefDigits: a digit picks that choice, and is text where the answer
+// is in words.
+func TestBriefDigits(t *testing.T) {
+	m := testModel(t)
+	f := newBriefForm("")
+	m.dialog = f
+	typeKeys(m, "2")
+	if f.answers().Text[brief.Goal] != "2" {
+		t.Fatal("a digit is typed in the goal")
+	}
+	f.focus(brief.Care)
+	typeKeys(m, "3")
+	if f.ans.Pick[brief.Care] != 3 {
+		t.Fatal("3 picks the third choice")
+	}
+	typeKeys(m, "4")
+	if f.ans.Pick[brief.Care] != 3 {
+		t.Fatal("there is no fourth choice")
+	}
+}
+
 // TestBriefNotTaken: core turning the prompt down, as for an agent that
 // has exited, leaves the form with its answers.
 func TestBriefNotTaken(t *testing.T) {

@@ -36,9 +36,12 @@ type Choice struct{ Label, Says string }
 // answered in the user's own words.
 type Question struct {
 	Label string
-	// Hint is an example of an answer, or what the question is about.
-	Hint    string
-	Choices []Choice
+	// Ask is the question in full.
+	Ask string
+	// Hint is an example of an answer in words, and Help what one is good
+	// for; a question with Choices has neither.
+	Hint, Help string
+	Choices    []Choice
 	// heading is what an answer in words goes under in the prompt.
 	heading string
 	// changes is set for a question about changes to be made, left out
@@ -56,21 +59,24 @@ const (
 
 // Questions are the questions, by ID.
 var Questions = [Count]Question{
-	Goal: {Label: "Goal", Hint: "what should change, and for whom", heading: "Goal"},
-	Approach: {Label: "Approach", Hint: "whether to go ahead, or stop for you first", Choices: []Choice{
+	Goal: {Label: "Goal", Ask: "What do you want done?", Hint: "what should change, and for whom",
+		Help: "Enough by itself: with nothing else answered, it is sent just as you write it.", heading: "Goal"},
+	Approach: {Label: "Approach", Ask: "Should the agent go ahead, or stop for you first?", Choices: []Choice{
 		{"do it", "Go ahead and make the change; I do not need to see a plan first."},
 		{"plan, ask me", "Look into it without changing any files, then show me your plan, with any questions you have, and stop. Start on the change only when I have approved the plan."},
 		{"plan only", "Give me a plan, with its risks and how to verify it, and stop there. Do not change any files."},
 		{"look into it", "Find out what is going on and tell me what you found, with the evidence, and what you recommend. Do not change any files."},
 	}},
-	Care: {Label: "Care", Hint: "how thorough to be", changes: true, Choices: []Choice{
+	Care: {Label: "Care", Ask: "How thorough should the agent be?", changes: true, Choices: []Choice{
 		{"quick", "Make the smallest complete change that does this, and leave the code around it as it is."},
 		{"thorough", "Be thorough: follow the code that uses what you change, check boundary and failure cases, and add tests for the behaviour you change."},
 		{"critical", "A mistake here is costly. Follow all the code that uses what you change, check boundary and failure cases, add tests for them and for what must keep working, and tell me the risks that are left."},
 	}},
-	Done:   {Label: "Done when", Hint: "what you will see when it works, such as \"esc closes it and keeps the text\"", heading: "Done when"},
-	Verify: {Label: "Verify by", Hint: "commands to run or steps to try, such as \"make test\"", heading: "Verify it by", changes: true},
-	Reviews: {Label: "Reviews", Hint: "rounds of code review by a second agent", changes: true, Choices: []Choice{
+	Done: {Label: "Done when", Ask: "How will you see that it works?", Hint: "what you will see when it works, such as \"esc closes it and keeps the text\"",
+		Help: "Gives the agent something to hold its work up against before it says it is done.", heading: "Done when"},
+	Verify: {Label: "Verify by", Ask: "How should the agent check its work?", Hint: "commands to run or steps to try, such as \"make test\"",
+		Help: "The agent is also asked to tell you what it checked, and what it could not.", heading: "Verify it by", changes: true},
+	Reviews: {Label: "Reviews", Ask: "How many rounds of code review by a second agent?", changes: true, Choices: []Choice{
 		{"none", "Do not request a code review of this."},
 		{"by itself", "When you are done, read your whole diff once more as a reviewer would, and fix what you find. Do not request a code review by another agent."},
 		{"1", "When the work is done and verified, request one code review with the nerdr-request-review skill, and fix what it finds."},
@@ -78,13 +84,15 @@ var Questions = [Count]Question{
 		{"until approved", "When the work is done and verified, request a code review with the nerdr-request-review skill, fix what it finds, and request another round until the reviewer approves or nerdr says there have been enough."},
 		{"2 agents", "When the work is done and verified, request one code review by two different agents at once with the nerdr-request-review skill, and fix what they find."},
 	}},
-	Limits:  {Label: "Leave alone", Hint: "what must not change, or is not part of this", heading: "Must not change, or is not part of this"},
-	Context: {Label: "Start from", Hint: "files, links, how to reproduce it, what was tried", heading: "Start from"},
-	Unsure: {Label: "If unsure", Hint: "when something is unclear on the way", Choices: []Choice{
+	Limits: {Label: "Leave alone", Ask: "What should the agent stay away from?", Hint: "what must not change, or is not part of this",
+		Help: "Files or behaviour to keep as they are, and work you do not want done now.", heading: "Must not change, or is not part of this"},
+	Context: {Label: "Start from", Ask: "What do you know already?", Hint: "files, links, how to reproduce it, what was tried",
+		Help: "Saves the agent from finding out again what you can tell it.", heading: "Start from"},
+	Unsure: {Label: "If unsure", Ask: "What if something is unclear on the way?", Choices: []Choice{
 		{"ask me", "If something is unclear in a way that would change the result, stop and ask me."},
 		{"decide", "If something is unclear, choose what is most sensible instead of asking, and list what you assumed at the end."},
 	}},
-	Finish: {Label: "At the end", Hint: "what to do with the finished work", changes: true, Choices: []Choice{
+	Finish: {Label: "At the end", Ask: "What should happen with the finished work?", changes: true, Choices: []Choice{
 		{"leave it", "Leave your changes uncommitted, and do not push."},
 		{"commit", "When the work, and any review of it, is finished, commit your changes. Do not push."},
 		{"open a PR", "When the work, and any review of it, is finished, commit your changes, push the branch and open a pull request. Do not merge it."},
@@ -101,14 +109,15 @@ type Answers struct {
 // Empty is whether nothing is answered.
 func (a Answers) Empty() bool {
 	for id := range Count {
-		if a.answered(id) {
+		if a.Answered(id) {
 			return false
 		}
 	}
 	return true
 }
 
-func (a Answers) answered(id ID) bool {
+// Answered is whether question id has an answer.
+func (a Answers) Answered(id ID) bool {
 	return a.Pick[id] > 0 || strings.TrimSpace(a.Text[id]) != ""
 }
 
@@ -141,7 +150,7 @@ func (a Answers) Prompt() string {
 	}
 	for id := range Count {
 		q := Questions[id]
-		if id == Approach || !a.answered(id) || a.Unused(id) {
+		if id == Approach || !a.Answered(id) || a.Unused(id) {
 			continue
 		}
 		if s := a.Says(id); s != "" {
@@ -154,7 +163,7 @@ func (a Answers) Prompt() string {
 		}
 		parts = append(parts, q.heading+":\n"+strings.TrimSpace(a.Text[id]))
 	}
-	if a.answered(Verify) && !a.Unused(Verify) {
+	if a.Answered(Verify) && !a.Unused(Verify) {
 		change = append([]string{"- Tell me what you checked, how it went, and what you could not verify."}, change...)
 	}
 	if a.Pick[Approach] == ApproachPlanAsk && len(change) > 0 {
@@ -171,7 +180,7 @@ func (a Answers) Prompt() string {
 // goalAlone is whether the goal is all there is to say.
 func (a Answers) goalAlone() bool {
 	for id := range Count {
-		if id != Goal && a.answered(id) && !a.Unused(id) {
+		if id != Goal && a.Answered(id) && !a.Unused(id) {
 			return false
 		}
 	}
