@@ -298,14 +298,7 @@ func (m *Core) ReportSpinoff(t *Tab, done []spinoff.Outcome, branch string) {
 // user is: there may be more parts to ask about. task, if any, is its
 // agent's first message.
 func (m *Core) AddTabBeside(name, dir, group string, wts []workspace.Worktree, kind agents.Kind, task string) (*Tab, Cmd) {
-	return m.AddTabWith(name, dir, group, wts, kind, "", task, state.ByUser, false)
-}
-
-// addTabWith is addTabBeside, its agent started with model in place of
-// the config's, if any, and task by by, marked as from a sandboxed agent when
-// sandboxed is set.
-func (m *Core) AddTabWith(name, dir, group string, wts []workspace.Worktree, kind agents.Kind, model, task, by string, sandboxed bool) (*Tab, Cmd) {
-	return m.addTab(AddTab{ID: NewTabID(), Name: name, Dir: dir, Group: group, Wts: wts, Kind: kind, Model: model, Task: task, By: by, Sandboxed: sandboxed})
+	return m.addTab(AddTab{ID: NewTabID(), Name: name, Dir: dir, Group: group, Wts: wts, Kind: kind, Task: task, By: state.ByUser})
 }
 
 // newSessionTab is the session's part of a new tab.

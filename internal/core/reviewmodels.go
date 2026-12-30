@@ -86,6 +86,65 @@ func (m *Core) OnModels(msg ModelsMsg) Cmd {
 	return cmd
 }
 
+// EffortList is the reasoning efforts an agent's models take, by model
+// (see agents.Efforts), and when it said so.
+type EffortList struct {
+	By     map[string][]string
+	At     time.Time
+	Asking bool
+}
+
+// EffortsMsg carries the efforts Kind said its models take.
+type EffortsMsg struct {
+	Kind agents.Kind
+	By   map[string][]string
+}
+
+// AskEfforts asks k which efforts its models take, when it has not been
+// asked lately. Apart from AskModels, as it can take long, and a request
+// for a review waits for the models.
+func (m *Core) AskEfforts(k agents.Kind) Cmd {
+	l := m.AgentEfforts[k]
+	if !agents.TakesEffort(k) || l.Asking || (len(l.By) > 0 && time.Since(l.At) < ModelsFor) {
+		return nil
+	}
+	if m.AgentEfforts == nil {
+		m.AgentEfforts = map[agents.Kind]EffortList{}
+	}
+	l.Asking = true
+	m.AgentEfforts[k] = l
+	specs := m.Cfg.Agents
+	return func() Event { return EffortsMsg{Kind: k, By: agents.Efforts(specs, k)} }
+}
+
+// onEfforts keeps the efforts an agent said; when it said none now, those
+// it said before.
+func (m *Core) onEfforts(msg EffortsMsg) {
+	l := m.AgentEfforts[msg.Kind]
+	l.Asking = false
+	if len(msg.By) > 0 {
+		l.By, l.At = msg.By, time.Now()
+	}
+	if m.AgentEfforts == nil {
+		m.AgentEfforts = map[agents.Kind]EffortList{}
+	}
+	m.AgentEfforts[msg.Kind] = l
+}
+
+// EffortsOf are the reasoning efforts k takes with model, "" for its own.
+// known is false when k has not said of that model, or not been asked
+// (AskEfforts); with it, no efforts is that the model takes none.
+func (m *Core) EffortsOf(k agents.Kind, model string) (efforts []string, known bool) {
+	if model == "" {
+		model = m.AgentModels[k].Own
+	}
+	by := m.AgentEfforts[k].By
+	if efforts, known = by[model]; !known {
+		efforts, known = by[""]
+	}
+	return efforts, known
+}
+
 // UsedModels are the models k is known to have been started with, besides
 // those it lists: the config's for reviews and testers, and those of the agents of its
 // kind running now.

@@ -113,6 +113,8 @@ type Core struct {
 	Root        string // the folder nerdr was started in
 	Tabs        []*Tab `json:"-"`
 	AgentModels map[agents.Kind]ModelList
+	// AgentEfforts are the reasoning efforts agents said they take.
+	AgentEfforts map[agents.Kind]EffortList
 	// IssueWatch is the watching of the issues assigned to you; see
 	// issuewatch.go.
 	IssueWatch IssueWatch

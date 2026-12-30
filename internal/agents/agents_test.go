@@ -271,7 +271,20 @@ func TestOpenCodeRunsItsOwnServer(t *testing.T) {
 // OPENCODE_CONFIG_CONTENT variable, and runs its own server (--standalone),
 // since only that server reads the variable.
 func TestOpenCodeModelGoesInTheEnvironment(t *testing.T) {
-	specs := map[Kind]Spec{OpenCode: {ConfigModel: "anthropic/claude-sonnet-4-5", Env: map[string]string{"B": "2"}}}
+	bin := t.TempDir()
+	fake := func(name, help string) []string {
+		path := filepath.Join(bin, name)
+		writeFile(t, path, "#!/bin/sh\necho '"+help+"'\n")
+		if err := os.Chmod(path, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		return []string{path}
+	}
+	newer := fake("opencode-2", "--standalone  Run with a private server")
+	older := fake("opencode-1", "--model  model to use")
+	// Which writes its help on stderr.
+	writeFile(t, older[0], "#!/bin/sh\necho '--model  model to use' >&2\n")
+	specs := map[Kind]Spec{OpenCode: {Command: newer, ConfigModel: "anthropic/claude-sonnet-4-5", Env: map[string]string{"B": "2"}}}
 	for _, l := range []Launch{NewSession(specs, OpenCode), Resume(specs, OpenCode, "abc", "/w", nil)} {
 		if !slices.Contains(l.Argv, "--standalone") {
 			t.Errorf("opencode with a model runs its own server: %q", l.Argv)
@@ -286,18 +299,13 @@ func TestOpenCodeModelGoesInTheEnvironment(t *testing.T) {
 	}
 	// With no model configured, nothing is added to the environment, and
 	// --standalone only for an opencode that has it.
-	bin := t.TempDir()
-	fake := func(name, help string) []string {
-		path := filepath.Join(bin, name)
-		writeFile(t, path, "#!/bin/sh\necho '"+help+"'\n")
-		if err := os.Chmod(path, 0o755); err != nil {
-			t.Fatal(err)
-		}
-		return []string{path}
-	}
-	older := fake("opencode-1", "--model  model to use")
 	if l := NewSession(map[Kind]Spec{OpenCode: {Command: older, Env: map[string]string{"B": "2"}}}, OpenCode); !slices.Equal(l.Env, []string{"B=2"}) || slices.Contains(l.Argv, "--standalone") {
 		t.Errorf("env/argv without a model: %q %q", l.Env, l.Argv)
+	}
+	// Nor with a model, which it reads all the same: it would not start
+	// with a flag it does not know.
+	if l := NewSession(map[Kind]Spec{OpenCode: {Command: older, ConfigModel: "a/b"}}, OpenCode); !slices.Equal(l.Env, []string{`OPENCODE_CONFIG_CONTENT={"model":"a/b"}`}) || slices.Contains(l.Argv, "--standalone") {
+		t.Errorf("opencode 1 with a model: %q %q", l.Env, l.Argv)
 	}
 	// The model is merged over an OPENCODE_CONFIG_CONTENT the config already
 	// has, so its other settings are kept.
@@ -535,19 +543,54 @@ func TestWithModel(t *testing.T) {
 	}
 }
 
+// TestWithEffort: an effort given replaces the config's, each agent's its
+// own way; opencode's goes with the model, in the agents of its config.
+func TestWithEffort(t *testing.T) {
+	specs := map[Kind]Spec{Claude: {Command: []string{"claude"}, Args: []string{"--effort=low", "--verbose"}}}
+	for _, c := range []struct {
+		k    Kind
+		want string
+	}{
+		{Claude, "--verbose --effort high"}, {Copilot, "--reasoning-effort high"},
+		{Codex, "-c model_reasoning_effort=high"}, {Antigravity, "--effort high"}, {Cursor, ""}, {Kind("other"), ""},
+	} {
+		if got := strings.Join(WithEffort(specs, c.k, "high")[c.k].Args, " "); got != c.want {
+			t.Errorf("%s: %q, want %q", c.k, got, c.want)
+		}
+	}
+	if specs[Claude].Args[0] != "--effort=low" || WithEffort(specs, Claude, "")[Claude].Args[0] != "--effort=low" {
+		t.Error("the config's specs are left as they are")
+	}
+	specs = map[Kind]Spec{OpenCode: {Env: map[string]string{openCodeConfigEnv: `{"agent":{"build":{"color":"red"}}}`}}}
+	env := configModelEnv(OpenCode, WithEffort(WithModel(specs, OpenCode, "a/b"), OpenCode, "high")[OpenCode])
+	want := openCodeConfigEnv + `={"agent":{"build":{"color":"red","model":"a/b","variant":"high"},"plan":{"model":"a/b","variant":"high"}},"model":"a/b"}`
+	if len(env) != 1 || env[0] != want {
+		t.Errorf("opencode: %q", env)
+	}
+}
+
 // TestNewSessionKnown: NewSessionKnown is false until what NewSession
 // asks the agent's command has been asked, and from then on NewSession
 // runs nothing.
 func TestNewSessionKnown(t *testing.T) {
 	dir := t.TempDir()
 	log := filepath.Join(dir, "ran")
+	type run struct {
+		k           Kind
+		model, help string
+	}
+	runs := []run{{OpenCode, "a/b", "--standalone"}, {OpenCode, "a/b", "--model"}}
 	for _, k := range All {
-		cmd := filepath.Join(dir, string(k))
-		script := "#!/bin/sh\necho \"$@\" >> '" + log + "'\necho '--session-id --standalone --no-daemon'\n"
+		runs = append(runs, run{k, "", "--session-id --standalone --no-daemon"})
+	}
+	for i, r := range runs {
+		k := r.k
+		cmd := filepath.Join(dir, fmt.Sprint(k, i))
+		script := "#!/bin/sh\necho \"$@\" >> '" + log + "'\necho '" + r.help + "'\n"
 		if err := os.WriteFile(cmd, []byte(script), 0o755); err != nil {
 			t.Fatal(err)
 		}
-		specs := map[Kind]Spec{k: {Command: []string{cmd}}}
+		specs := map[Kind]Spec{k: {Command: []string{cmd}, ConfigModel: r.model}}
 		for range 2 {
 			known := NewSessionKnown(specs, k)
 			_ = os.Remove(log)

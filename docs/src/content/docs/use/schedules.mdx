@@ -20,10 +20,12 @@ Press `ctrl+q z`, then `n`, and fill in:
 | Field | What it takes |
 |---|---|
 | The task | What the agent is to do, in full. It starts with no other context, so say what to do at the end too, such as opening a pull request |
-| `when` | Days and a time, or a date for a task to run once; see below |
-| `repos` | The repositories, by name, a comma between; the tab gets a worktree in each |
+| `when` | Days and a time, or a date for a task to run once, and as many of them as you want; see below |
+| `repos` | One or more repositories: `space` picks from the list, typing narrows it, and `backspace` takes the last one picked away. The tab gets a worktree in each |
 | `agent` | The agent to start; as it is, the one a new tab has (`new_tab_agent`). When that one is no longer found, the task does not run, rather than start another in its place |
-| `name` | What the list and the branch call it; empty for the start of the task |
+| `model` | The model the agent starts with, from those it lists, or one you type; as it is, the agent's own. Pick an `agent` first |
+| `effort` | How much the agent reasons, from what it says the model takes; as it is, its own. opencode takes one only along with a `model`, in its `build` and `plan` agents; cursor has it in the model's name |
+| `name` | What the list and the branch call the task; empty for the start of the task's text |
 
 Or ask an agent: *"Schedule a task to update the dependencies every
 Wednesday at 10:00."* It uses
@@ -40,6 +42,9 @@ in a sandbox cannot schedule tasks.
 | `weekends 12:00` | Saturday and Sunday |
 | `daily 07:00` | Every day |
 | `2027-01-15 14:00` | Once, on that date; then it goes from the list |
+| `daily 08:00,16:00` | Every day, at both times |
+| `mon 08:30; fri 14:00` | Every Monday at 08:30, and every Friday at 14:00 |
+| `2027-01-15 14:00; 2027-01-20 09:00` | On each date; after the last it goes from the list |
 
 The time is by the 24-hour clock of the machine nerdr's agents run on. With
 [several machines](../remote/#several-machines-in-one-nerdr), each has

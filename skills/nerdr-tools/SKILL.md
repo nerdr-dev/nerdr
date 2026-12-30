@@ -97,8 +97,10 @@ TASK
 When the user wants something done every week, every morning or at a later
 time, and only then. At each time nerdr makes a new tab from main, its
 agent given the task. `--when` takes days and a time ("mon,thu 08:30",
-"weekdays 09:00", "daily 07:00"), or one date ("2027-01-15 14:00") to run
-once. Prefer it to your own tools' schedules or cron in a nerdr tab: the
+"weekdays 09:00", "daily 07:00"), or a date ("2027-01-15 14:00") to run
+once; several times go in one ("daily 08:00,16:00", "mon 08:30; fri
+14:00"), and `--repo` more than once for several repositories. `--kind`,
+`--model` and `--effort` when the user names an agent, model or effort. Prefer it to your own tools' schedules or cron in a nerdr tab: the
 user sees and changes it in nerdr (`ctrl+q z`).
 
 The agent has none of your conversation, and the user may not be there:

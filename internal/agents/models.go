@@ -1,12 +1,14 @@
 package agents
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -198,6 +200,161 @@ func jsonModel(path string) string {
 	return id
 }
 
+// Efforts lists the reasoning efforts k can be started with, by the id of
+// the model they are for, those for any of its models under "". A model it
+// says takes none has an empty list, and one it does not say of is not
+// there.
+func Efforts(specs map[Kind]Spec, k Kind) map[string][]string {
+	switch k {
+	case Codex:
+		data, err := os.ReadFile(filepath.Join(codexHome(), "models_cache.json"))
+		if err != nil {
+			return nil
+		}
+		return codexEfforts(data)
+	case OpenCode:
+		out, _ := runListing(specs, k, "models", "--verbose")
+		return openCodeEfforts(out)
+	}
+	flags := effortFlags[k]
+	if len(flags) == 0 {
+		return nil
+	}
+	if es := helpEfforts(runForHelp(specs, k), flags[0]); len(es) > 0 {
+		return map[string][]string{"": es}
+	}
+	return nil
+}
+
+// codexEfforts reads the efforts of each model in codex's cache.
+func codexEfforts(data []byte) map[string][]string {
+	var cache struct {
+		Models []struct {
+			Slug   string `json:"slug"`
+			Levels []struct {
+				Effort string `json:"effort"`
+			} `json:"supported_reasoning_levels"`
+		} `json:"models"`
+	}
+	if json.Unmarshal(data, &cache) != nil {
+		return nil
+	}
+	out := map[string][]string{}
+	for _, m := range cache.Models {
+		if m.Levels == nil {
+			continue
+		}
+		out[m.Slug] = []string{}
+		for _, l := range m.Levels {
+			if ValidEffort(l.Effort) {
+				out[m.Slug] = append(out[m.Slug], l.Effort)
+			}
+		}
+	}
+	return out
+}
+
+// openCodeEfforts reads `opencode models --verbose`: a model's id on a
+// line, then what is known of it as JSON, its variants by name among it.
+func openCodeEfforts(out string) map[string][]string {
+	efforts := map[string][]string{}
+	for out != "" {
+		var id string
+		id, out, _ = strings.Cut(out, "\n")
+		if id = strings.TrimSpace(id); !modelID.MatchString(id) || !strings.HasPrefix(out, "{") {
+			continue
+		}
+		var m struct {
+			Variants json.RawMessage `json:"variants"`
+		}
+		dec := json.NewDecoder(strings.NewReader(out))
+		if dec.Decode(&m) != nil {
+			continue
+		}
+		out = out[dec.InputOffset():]
+		if len(m.Variants) == 0 {
+			continue
+		}
+		efforts[id] = []string{}
+		for _, name := range keysInOrder(m.Variants) {
+			if ValidEffort(name) {
+				efforts[id] = append(efforts[id], name)
+			}
+		}
+	}
+	return efforts
+}
+
+// keysInOrder are the keys of the JSON object obj as it has them: from the
+// least effort to the most, which a map would lose.
+func keysInOrder(obj json.RawMessage) []string {
+	dec := json.NewDecoder(bytes.NewReader(obj))
+	if t, err := dec.Token(); err != nil || t != json.Delim('{') {
+		return nil
+	}
+	var out []string
+	for dec.More() {
+		t, err := dec.Token()
+		name, ok := t.(string)
+		var v json.RawMessage
+		if err != nil || !ok || dec.Decode(&v) != nil {
+			break
+		}
+		out = append(out, name)
+	}
+	return out
+}
+
+// helpEfforts reads the efforts listed in the description of flag in an
+// agent's help: "(low, medium, high)", "(low|high)" or "[possible values:
+// low, high]".
+func helpEfforts(out, flag string) []string {
+	m := effortList.FindStringSubmatch(helpOn(out, flag))
+	if m == nil {
+		return nil
+	}
+	return strings.FieldsFunc(m[1], func(r rune) bool { return r == ',' || r == '|' || r == ' ' })
+}
+
+// helpOn is what an agent's help says of flag, on one line.
+func helpOn(out, flag string) string {
+	var desc []string
+	in := false
+	for _, l := range strings.Split(out, "\n") {
+		t := strings.TrimSpace(l)
+		switch {
+		case strings.HasPrefix(t, flag+" "):
+			in = true
+		case in && strings.HasPrefix(t, "-"):
+			in = false
+		}
+		if in {
+			desc = append(desc, t)
+		}
+	}
+	return strings.Join(desc, " ")
+}
+
+// ValidEffort reports whether s can be the name of a reasoning effort,
+// which goes on an agent's command line.
+func ValidEffort(s string) bool { return effortName.MatchString(s) }
+
+// runForHelp is k's help, as the config runs it, whether it writes it on
+// stdout or, as agy does, on stderr.
+func runForHelp(specs map[Kind]Spec, k Kind) string {
+	argv, env := Command(specs, k)
+	if len(argv) == 0 {
+		return ""
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), modelsTimeout)
+	defer cancel()
+	cmd := proc.Detach(exec.CommandContext(ctx, argv[0], append(slices.Clone(argv[1:]), "--help")...))
+	cmd.Env = append(os.Environ(), env...)
+	cmd.WaitDelay = time.Second
+	out, _ := proc.CombinedOutput(cmd)
+	return string(out)
+}
+
 // runListing runs k, as the config runs it, with args, for what it
 // writes.
 func runListing(specs map[Kind]Spec, k Kind, args ...string) (string, error) {
@@ -309,22 +466,8 @@ func copilotModels(out string) []AgentModel {
 // copilotChoices reads the models quoted in the description of --model
 // in `copilot --help`, as some versions list them: (choices: "a", "b").
 func copilotChoices(out string) []AgentModel {
-	var desc []string
-	in := false
-	for _, l := range strings.Split(out, "\n") {
-		t := strings.TrimSpace(l)
-		switch {
-		case strings.HasPrefix(t, "--model "):
-			in = true
-		case in && strings.HasPrefix(t, "-"):
-			in = false
-		}
-		if in {
-			desc = append(desc, t)
-		}
-	}
 	var models []AgentModel
-	for _, q := range doubleQuoted.FindAllStringSubmatch(strings.Join(desc, " "), -1) {
+	for _, q := range doubleQuoted.FindAllStringSubmatch(helpOn(out, "--model"), -1) {
 		if modelID.MatchString(q[1]) {
 			models = append(models, AgentModel{ID: q[1]})
 		}
@@ -336,22 +479,8 @@ func copilotChoices(out string) []AgentModel {
 // in its description ("an alias for the latest model (e.g. 'fable',
 // 'opus', or 'sonnet')").
 func claudeAliases(out string) []AgentModel {
-	var desc []string
-	in := false
-	for _, l := range strings.Split(out, "\n") {
-		t := strings.TrimSpace(l)
-		switch {
-		case strings.HasPrefix(t, "--model "):
-			in = true
-		case in && strings.HasPrefix(t, "-"):
-			in = false
-		}
-		if in {
-			desc = append(desc, t)
-		}
-	}
 	var models []AgentModel
-	for _, q := range quoted.FindAllStringSubmatch(strings.Join(desc, " "), -1) {
+	for _, q := range quoted.FindAllStringSubmatch(helpOn(out, "--model"), -1) {
 		if modelID.MatchString(q[1]) {
 			models = append(models, AgentModel{ID: q[1]})
 		}
@@ -366,6 +495,9 @@ var (
 	quoted  = regexp.MustCompile(`'([^'\s]+)'`)
 	// doubleQuoted is a word in double quotes.
 	doubleQuoted = regexp.MustCompile(`"([^"\s]+)"`)
+	effortName   = regexp.MustCompile(`^[a-z][a-z0-9_-]{0,31}$`)
+	// effortList is a list of efforts in a flag's help; see helpEfforts.
+	effortList = regexp.MustCompile(`[(\[](?:possible values: )?([a-z]+(?:(?:, ?|\|)[a-z]+)+)[)\]]`)
 	// lineComment is a // comment to the end of a line, after what is
 	// kept ($1), outside a string; trailingComma a comma before } or ].
 	lineComment   = regexp.MustCompile(`(?m)^((?:[^"/\n]|"(?:[^"\\\n]|\\.)*")*)//.*$`)

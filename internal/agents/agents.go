@@ -14,6 +14,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -68,7 +69,10 @@ type Spec struct {
 	Detect      string            `toml:"detect"`
 	Env         map[string]string `toml:"env"`
 	ConfigModel string            `toml:"config_model"`
-	Sandboxed   bool              `toml:"sandboxed"`
+	// ConfigEffort is the reasoning effort opencode runs ConfigModel with;
+	// see WithEffort. Not a setting of the file's.
+	ConfigEffort string `toml:"-"`
+	Sandboxed    bool   `toml:"sandboxed"`
 	// CheckCommand is set for a wrapper that does not take the agent's
 	// program as a word of its own; see core's CheckSandbox.
 	CheckCommand []string `toml:"check_command"`
@@ -114,7 +118,9 @@ const openCodeConfigEnv = "OPENCODE_CONFIG_CONTENT"
 // 2 dropped --model and takes the model from its config, which
 // OPENCODE_CONFIG_CONTENT overrides as inline JSON; only its own server
 // reads that, which startArgs sees to (--standalone). The model is merged
-// over the value already set, in s.Env or inherited.
+// over the value already set, in s.Env or inherited. The effort is a
+// variant of the model's, which opencode takes from the agent it runs, for
+// the agent's own model only: so its two of its own are given both.
 func configModelEnv(k Kind, s Spec) []string {
 	if k != OpenCode || s.ConfigModel == "" {
 		return nil
@@ -131,6 +137,21 @@ func configModelEnv(k Kind, s Spec) []string {
 		m = map[string]any{}
 	}
 	m["model"] = s.ConfigModel
+	if s.ConfigEffort != "" {
+		all, _ := m["agent"].(map[string]any)
+		if all == nil {
+			all = map[string]any{}
+		}
+		for _, name := range []string{"build", "plan"} {
+			a, _ := all[name].(map[string]any)
+			if a == nil {
+				a = map[string]any{}
+			}
+			a["model"], a["variant"] = s.ConfigModel, s.ConfigEffort
+			all[name] = a
+		}
+		m["agent"] = all
+	}
 	b, err := json.Marshal(m)
 	if err != nil {
 		return nil
@@ -142,11 +163,13 @@ func configModelEnv(k Kind, s Spec) []string {
 // command and Args.
 func startArgs(s Spec, k Kind) []string {
 	argv := append(append([]string{}, s.Command...), s.Args...)
-	if k == OpenCode && (s.ConfigModel != "" || askStandalone.of(s)) {
+	if k == OpenCode && (askStandalone.of(s) || s.ConfigModel != "" && !askModel.of(s)) {
 		// opencode runs its own server instead of the shared background
 		// service: only its own reads the model in the environment, and
 		// only its own runs nerdr's plugin with the tab's environment
-		// (see hooks.OpenCodePlugin); the service has none of it.
+		// (see hooks.OpenCodePlugin); the service has none of it. An
+		// opencode 1, which still has --model, always runs its own, and
+		// does not start with a flag it does not know.
 		argv = append(argv, "--standalone")
 	}
 	return argv
@@ -363,6 +386,7 @@ type helpQ struct {
 
 var (
 	askStandalone = helpQ{[]string{"--help"}, "--standalone"}                      // opencode
+	askModel      = helpQ{[]string{"--help"}, "--model"}                           // opencode 1
 	askSessionID  = helpQ{[]string{"--help"}, "--session-id"}                      // copilot
 	askCreates    = helpQ{[]string{"--help"}, "or to create if it does not exist"} // opencode
 	askNoDaemon   = helpQ{[]string{"resume", "--help"}, "--no-daemon"}             // codex
@@ -379,7 +403,11 @@ func newSessionAsks(s Spec, k Kind) []helpQ {
 		return []helpQ{askNoDaemon}
 	case OpenCode:
 		if s.ConfigModel != "" {
-			return []helpQ{askCreates}
+			// As startArgs asks: of --model only without --standalone.
+			if helpAsked(s, askStandalone.args, askStandalone.flag) && !askStandalone.of(s) {
+				return []helpQ{askModel, askCreates}
+			}
+			return []helpQ{askStandalone, askCreates}
 		}
 		return []helpQ{askStandalone, askCreates}
 	}
@@ -477,7 +505,9 @@ func helpHas(s Spec, args []string, flag string) bool {
 	// another command runs. Two asking at once both run it.
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	cmd := proc.Detach(exec.CommandContext(ctx, s.Command[0], append(append([]string{}, s.Command[1:]...), args...)...))
-	out, _ := proc.Output(cmd)
+	cmd.WaitDelay = time.Second // for what it started and left with its output
+	// Both: opencode 1 and agy write their help on stderr.
+	out, _ := proc.CombinedOutput(cmd)
 	cancel()
 	has = strings.Contains(string(out), flag)
 	helpMu.Lock()
@@ -1412,19 +1442,72 @@ func WithModel(specs map[Kind]Spec, k Kind, model string) map[Kind]Spec {
 		return out
 	}
 	flags := modelFlags[k]
-	var args []string
-	for i := 0; i < len(s.Args); i++ {
-		a := s.Args[i]
+	s.Args = append(withoutFlags(s.Args, flags), flags[0], model)
+	out[k] = s
+	return out
+}
+
+// effortFlags are the flags a kind's reasoning effort is given with on its
+// command line; the first is the one nerdr gives.
+var effortFlags = map[Kind][]string{
+	Claude: {"--effort"}, Copilot: {"--reasoning-effort", "--effort"}, Antigravity: {"--effort"},
+}
+
+// codexEffort is codex's setting for its reasoning effort, which has no
+// flag of its own.
+const codexEffort = "model_reasoning_effort"
+
+// TakesEffort reports whether nerdr can start k with a reasoning effort of
+// its choosing. Cursor has none to give: its models are listed once for
+// each effort, which is in their names.
+func TakesEffort(k Kind) bool {
+	_, ok := effortFlags[k]
+	return ok || k == Codex || k == OpenCode
+}
+
+// EffortNeedsModel reports whether k takes an effort only along with a
+// model.
+func EffortNeedsModel(k Kind) bool { return k == OpenCode }
+
+// WithEffort is specs with k started with effort in place of the one the
+// config gives it, if any; specs itself when effort is "" or nerdr does
+// not know how k is given one. It goes after WithModel, whose model
+// opencode's effort is for.
+func WithEffort(specs map[Kind]Spec, k Kind, effort string) map[Kind]Spec {
+	if effort == "" || !TakesEffort(k) {
+		return specs
+	}
+	out := maps.Clone(specs)
+	if out == nil {
+		out = map[Kind]Spec{}
+	}
+	s := specFor(specs, k)
+	switch k {
+	case OpenCode:
+		s.ConfigEffort = effort
+	case Codex:
+		// After any the config gives, so it wins.
+		s.Args = append(slices.Clone(s.Args), "-c", codexEffort+"="+effort)
+	default:
+		s.Args = append(withoutFlags(s.Args, effortFlags[k]), effortFlags[k][0], effort)
+	}
+	out[k] = s
+	return out
+}
+
+// withoutFlags is args without flags and their values.
+func withoutFlags(args, flags []string) []string {
+	var out []string
+	for i := 0; i < len(args); i++ {
+		a := args[i]
 		switch {
 		case slices.Contains(flags, a):
 			i++ // and its value
 		case slices.ContainsFunc(flags, func(f string) bool { return strings.HasPrefix(a, f+"=") }):
 		default:
-			args = append(args, a)
+			out = append(out, a)
 		}
 	}
-	s.Args = append(args, flags[0], model)
-	out[k] = s
 	return out
 }
 

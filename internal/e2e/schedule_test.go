@@ -48,6 +48,8 @@ func TestScheduledTask(t *testing.T) {
 	h.waitFor("New scheduled task", 5*time.Second)
 	h.keys("tidy the docs\twed 10:00\t")
 	h.keys("\x15repoB\r") // in place of the tab's own
+	h.waitFor("repos:  repoB", 5*time.Second)
+	h.keys("\r")
 	h.waitFor("Wed 10:00 · repoB", 5*time.Second)
 	h.keys("\x1b[B")
 	h.keys("r")

@@ -11,18 +11,21 @@ import (
 )
 
 const scheduleUsage = `usage: nerdr schedule [list]
-       nerdr schedule add --when WHEN [--repo REPO]… [--name NAME] [--kind KIND] [--model MODEL] TASK
+       nerdr schedule add --when WHEN [--repo REPO]… [--name NAME] [--kind KIND] [--model MODEL] [--effort EFFORT] TASK
        (or - to read TASK from stdin)
        nerdr schedule remove | pause | resume | run ID
 
 Tasks nerdr starts by itself at set times. Each time one is due, nerdr
 makes a new tab on a branch of its own from main, in a worktree in each
 REPO (this tab's repositories when none is given), with an agent (KIND,
-MODEL as for nerdr agent) given TASK as its first message.
+MODEL as for nerdr agent) given TASK as its first message. EFFORT is the
+reasoning effort, as the agent names it, such as high; opencode takes one
+only with a MODEL.
 
 WHEN is days and a time, such as "wed 10:00", "mon,thu 08:30",
-"mon-fri 09:00", "weekdays 09:00" or "daily 07:00", or one date for a
-task to run once: "2027-01-15 14:00". The clock is this machine's.
+"mon-fri 09:00", "weekdays 09:00" or "daily 07:00", or a date for a task
+to run once: "2027-01-15 14:00". Several times go in one: "daily
+08:00,16:00", "mon 08:30; fri 14:00". The clock is this machine's.
 
 list prints them as JSON, each with its id. pause keeps one from running
 until resume; run runs it now too; remove takes it away, not the tabs it
@@ -66,6 +69,7 @@ func runSchedule(args []string) int {
 		name := fs.String("name", "", "")
 		kind := fs.String("kind", "", "")
 		model := fs.String("model", "", "")
+		effort := fs.String("effort", "", "")
 		var repos []string
 		fs.Func("repo", "", func(s string) error {
 			repos = append(repos, s)
@@ -92,7 +96,7 @@ func runSchedule(args []string) int {
 			fmt.Fprintf(os.Stderr, "nerdr schedule add: the task is %d bytes; keep it under %d\n", len(text), hooks.MaxText)
 			return 2
 		}
-		p["when"], p["name"], p["kind"], p["model"], p["text"] = *when, *name, *kind, *model, text
+		p["when"], p["name"], p["kind"], p["model"], p["effort"], p["text"] = *when, *name, *kind, *model, *effort, text
 		if len(repos) > 0 {
 			p["repos"] = repos
 		}

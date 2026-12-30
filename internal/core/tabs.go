@@ -145,9 +145,9 @@ func WithUserEnv(env, user []string) []string {
 }
 
 // SpecsFor is how the agents are started for t: the config's, with t's
-// own model when it was started with one.
+// own model and effort when it was started with them.
 func (m *Core) SpecsFor(t *Tab) map[agents.Kind]agents.Spec {
-	specs := maps.Clone(agents.WithModel(m.Cfg.Agents, t.Agent, t.Model))
+	specs := maps.Clone(agents.WithEffort(agents.WithModel(m.Cfg.Agents, t.Agent, t.Model), t.Agent, t.Effort))
 	for k, spec := range specs {
 		spec.Command, spec.Args, spec.ResumeArgs = slices.Clone(spec.Command), slices.Clone(spec.Args), slices.Clone(spec.ResumeArgs)
 		spec.Env = maps.Clone(spec.Env)

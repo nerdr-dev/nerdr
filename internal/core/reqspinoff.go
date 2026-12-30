@@ -17,7 +17,7 @@ func init() { registerRequests(AddTab{}, SpinoffCreate{}, SpinoffNext{}) }
 
 // AddTab opens a tab of id ID on worktrees Wts, in the group named Group
 // if they span several repositories, and starts its agent of Kind (with
-// Model, or its own). With CarryOn the agent carries on the conversation
+// Model and Effort, or its own). With CarryOn the agent carries on the conversation
 // it had in them, if any. Task, if any, is its first message, marked
 // Sandboxed when an agent in a sandbox gave it; Goal is shown for its
 // task.
@@ -26,6 +26,7 @@ type AddTab struct {
 	Wts                  []workspace.Worktree
 	Kind                 agents.Kind
 	Model, Task, Goal    string
+	Effort               string `json:",omitempty"`
 	Sandboxed, CarryOn   bool
 	// ImportedSandboxed is provenance of files already in Wts, rather
 	// than only of the task text. It must survive a failed agent start.
@@ -46,6 +47,7 @@ func (q AddTab) Do(m *Core) Cmd {
 func (m *Core) addTab(q AddTab) (*Tab, Cmd) {
 	group := m.RememberGroup(q.Dir, q.Group, q.Wts)
 	t := &Tab{AgentState: Agent{Tab: newSessionTab(q.ID, q.Name, q.Dir, q.Kind, q.Model, group, q.Wts)}}
+	t.Effort = q.Effort
 	t.Sandboxed = q.ImportedSandboxed
 	t.LastActive = time.Now() // cold if left alone from now, not new for ever
 	m.MarkSandboxed(t)

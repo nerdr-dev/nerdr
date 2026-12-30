@@ -494,3 +494,48 @@ func TestScheduleDefaultAgentGone(t *testing.T) {
 		t.Fatal("one that cannot run was kept")
 	}
 }
+
+// TestScheduleEffort: a task's agent is started with its effort, kept in
+// the tab for when it is resumed, and one it does not take is refused.
+func TestScheduleEffort(t *testing.T) {
+	m, repo := scheduleCore(t)
+	m.Agents, m.AgentsAt = []agents.Kind{agents.Claude, agents.Cursor, agents.OpenCode}, time.Now()
+	m.AgentEfforts = map[agents.Kind]EffortList{agents.Claude: {By: map[string][]string{"": {"low", "high"}}}}
+	now := time.Now()
+	s := schedule.Schedule{When: "daily 08:00,16:00", Repos: []workspace.Repo{repo}, Task: "go"}
+	for _, c := range []struct{ agent, effort, want string }{
+		{"claude", "huge", "it takes: low, high"},
+		{"claude", "--x", "not a reasoning effort"},
+		{"cursor", "high", "does not know how"},
+		{"opencode", "high", "only with a model"},
+	} {
+		s.Agent, s.Effort = c.agent, c.effort
+		if _, err := m.putSchedule(s, now); err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%s with %s: %v, want %q", c.agent, c.effort, err, c.want)
+		}
+	}
+	s.Agent, s.Model, s.Effort = "claude", "opus", "High"
+	kept, err := m.putSchedule(s, now)
+	if err != nil || kept.Effort != "high" {
+		t.Fatalf("%+v, %v", kept, err)
+	}
+	ask, ok := m.beginRun(m.scheduleByID(kept.ID), now)
+	if !ok || ask.Effort != "high" {
+		t.Fatalf("%+v, %v", ask, ok)
+	}
+	tab := &Tab{AgentState: Agent{Tab: state.Tab{Agent: agents.Claude, Model: ask.Model, Effort: ask.Effort}}}
+	if got := strings.Join(m.SpecsFor(tab)[agents.Claude].Args, " "); !strings.HasSuffix(got, "--model opus --effort high") {
+		t.Fatalf("started with %q", got)
+	}
+}
+
+// TestScheduleReposOfOneName: two repositories of one name, whose worktrees
+// would be in one place, are refused as the task is saved.
+func TestScheduleReposOfOneName(t *testing.T) {
+	m, repo := scheduleCore(t)
+	other := workspace.Repo{Name: repo.Name, Path: "/elsewhere/" + repo.Name}
+	_, err := m.putSchedule(schedule.Schedule{When: "daily 08:00", Repos: []workspace.Repo{repo, other}, Task: "go"}, time.Now())
+	if err == nil || !strings.Contains(err.Error(), repo.Path) || !strings.Contains(err.Error(), other.Path) || len(m.Schedules) != 0 {
+		t.Fatalf("%v, with %d kept", err, len(m.Schedules))
+	}
+}
