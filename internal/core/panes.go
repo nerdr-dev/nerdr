@@ -276,20 +276,20 @@ func (m *Core) CheckShells() {
 // newAgent starts kind k in a new conversation in t's worktree, in a pane
 // of its own, last.
 func (m *Core) NewAgent(t *Tab, k agents.Kind) Cmd {
-	_, cmd := m.NewAgentWith(t, k, "", "", "", false, false, nil)
+	_, cmd := m.NewAgentWith(t, k, "", "", "", "", false, false, nil)
 	return cmd
 }
 
-// newAgentWith is newAgent, the agent started with model in place of the
-// config's, if any, and given task, by sender, as its first message, if any; quiet
+// newAgentWith is newAgent, the agent started with model and effort in place
+// of the config's, if any, and given task, by sender, as its first message, if any; quiet
 // leaves the keyboard where it is, and sandboxed marks task as from an
 // agent in a sandbox, and by is the agent starting it, nil for the user.
 // It returns the agent, nil when t is gone.
-func (m *Core) NewAgentWith(t *Tab, k agents.Kind, model, task, sender string, quiet, sandboxed bool, by *Tab) (*Tab, Cmd) {
+func (m *Core) NewAgentWith(t *Tab, k agents.Kind, model, effort, task, sender string, quiet, sandboxed bool, by *Tab) (*Tab, Cmd) {
 	if m.TabIndex(t) < 0 || m.ReposHold(t) {
 		return nil, nil
 	}
-	a := &Tab{AgentState: Agent{Tab: state.Tab{ID: NewTabID(), Name: t.Name, Dir: t.Dir, Agent: k, Model: model, Worktrees: t.Worktrees, Num: t.NextNum()}, Light: StStarting}, PartOf: t}
+	a := &Tab{AgentState: Agent{Tab: state.Tab{ID: NewTabID(), Name: t.Name, Dir: t.Dir, Agent: k, Model: model, Effort: effort, Worktrees: t.Worktrees, Num: t.NextNum()}, Light: StStarting}, PartOf: t}
 	if by != nil {
 		a.StartedBy = by.ID
 		a.OwesStarter = task != ""
@@ -452,23 +452,25 @@ func (m *Core) OnNewAgent(r hooks.Report) Cmd {
 		return nil
 	}
 	k := from.Agent
+	by := Reviewer{Kind: k, Model: r.Model}
 	if r.Kind != "" {
-		k = agents.Kind(strings.ToLower(r.Kind))
+		var err error
+		if by, err = m.AgentNamed(r.Kind, r.Model); err != nil {
+			reply(hooks.Answer{Err: err.Error()})
+			return nil
+		}
+		k = by.Kind
 	}
 	avail := m.Available()
 	if !slices.Contains(avail, k) {
-		names := make([]string, len(avail))
-		for i, a := range avail {
-			names[i] = string(a)
-		}
-		reply(hooks.Answer{Err: fmt.Sprintf("there is no agent %q here; those there are: %s", k, strings.Join(names, ", "))})
+		reply(hooks.Answer{Err: fmt.Sprintf("there is no agent %q here; those there are: %s", k, m.AgentNames())})
 		return nil
 	}
 	if why := m.StartRefusal(k); why != "" && m.Confined(r, from) {
 		reply(hooks.Answer{Err: why})
 		return nil
 	}
-	if r.Model != "" && !agents.TakesModel(k) {
+	if by.Model != "" && !agents.TakesModel(k) {
 		reply(hooks.Answer{Err: fmt.Sprintf("nerdr does not know how to give %s a model: leave --model out, and it runs the one the config gives it", k)})
 		return nil
 	}
@@ -482,7 +484,7 @@ func (m *Core) OnNewAgent(r hooks.Report) Cmd {
 		"You have none of its conversation. When you are done, or need something from it, tell it with the nerdr-send skill: "+
 		"nerdr send %d \"…\". It waits for your answer.",
 		from.Num, from.Agent, num, r.Text, from.Num)
-	a, cmd := m.NewAgentWith(o, k, r.Model, task, senderOf(from, o), true, m.Confined(r, from), from)
+	a, cmd := m.NewAgentWith(o, k, by.Model, by.Effort, task, senderOf(from, o), true, m.Confined(r, from), from)
 	if a == nil {
 		reply(hooks.Answer{Err: "the tab is gone"})
 		return nil
@@ -495,6 +497,9 @@ func (m *Core) OnNewAgent(r hooks.Report) Cmd {
 	model := ""
 	if a.Model != "" {
 		model = ", model " + a.Model
+	}
+	if a.Effort != "" {
+		model += ", effort " + a.Effort
 	}
 	reply(hooks.Answer{Text: fmt.Sprintf("Started agent %d (%s%s) beside you, with your task as its first message. "+
 		"It answers with nerdr send %d when it is done; reach it with nerdr send %d. The tab's agents: %s.",

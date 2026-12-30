@@ -83,7 +83,7 @@ func (m *Model) pickModel(of *core.Tab, k agents.Kind, model string) tea.Cmd {
 	cfg, table := &m.tabOn().Core.Cfg.Review.Models, "review.models"
 	if p != nil && p.tester() {
 		pane := p.pane
-		start = func() tea.Cmd { return m.startTesterWith(of, pane, k, model, true) }
+		start = func() tea.Cmd { return m.startTesterWith(of, pane, core.Reviewer{Kind: k, Model: model}, true) }
 		cfg, table = &m.tabOn().Core.Cfg.Tester.Models, "tester.models"
 	}
 	if model != (*cfg)[k] {

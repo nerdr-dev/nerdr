@@ -54,7 +54,14 @@ reviews once:
 ```
 
 `--agent` is the kind: claude, codex, opencode, cursor, copilot, agy,
-gemini, grok, or another the user set up. Leave both out when the user
+gemini, grok, or another the user set up, or an alias of the user's own
+for an agent with its model and effort. When the user says a name that is
+none of the kinds ("review it with chatgpt"), give it to `--agent` as they
+said it, with no `--model`: do not guess which agent or model they mean.
+If nerdr answers that there is no such agent, it lists those there are.
+When the user names a reasoning effort ("codex on high"), add `--effort
+high` after that `--agent`.
+Leave both out when the user
 named no one: the reviewer they set up reviews. If nerdr answers that the
 model could be several, ask the user which, in a line, and run the command
 again with the one they pick. If it answers that it takes only the

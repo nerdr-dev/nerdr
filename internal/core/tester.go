@@ -58,6 +58,8 @@ type TesterSpec struct {
 	Kind     agents.Kind
 	Model    string
 	ModelSet bool
+	// Effort is its reasoning effort, "" for its own; an alias's.
+	Effort string
 	// Focus is what the one asking wants tested most, if anything.
 	Focus string
 	// By is the agent that asked (nerdr tester), nil for the user; Confined
@@ -97,16 +99,17 @@ func (m *Core) testerRefusal(o *Tab, spec *TesterSpec) string {
 		return "the tab's repositories are being changed; try again in a moment"
 	}
 	if spec.Kind == "" {
-		spec.Kind = m.TesterKind(o)
+		by := m.TesterPick(o)
+		m.noteBadConfigAgent(o, "tester", m.Cfg.Tester.Agent, by.Kind)
+		spec.Kind, spec.Effort = by.Kind, by.Effort
+		if spec.Model == "" && !spec.ModelSet {
+			spec.Model = by.Model
+		}
 	}
 	confined := spec.Confined || m.TesterConfined(o)
 	k := spec.Kind
 	if avail := m.Available(); !slices.Contains(avail, k) {
-		names := make([]string, len(avail))
-		for i, a := range avail {
-			names[i] = string(a)
-		}
-		return fmt.Sprintf("there is no agent %q here; those there are: %s", k, strings.Join(names, ", "))
+		return fmt.Sprintf("there is no agent %q here; those there are: %s", k, m.AgentNames())
 	}
 	// The tester reads the worktree the tab's agents write, and what they
 	// send it: a sandboxed agent's work is tested in a sandbox too.
@@ -121,6 +124,9 @@ func (m *Core) testerRefusal(o *Tab, spec *TesterSpec) string {
 	}
 	if !agents.TakesModel(k) {
 		spec.Model = ""
+	}
+	if !agents.TakesEffort(k) {
+		spec.Effort = ""
 	}
 	return ""
 }
@@ -172,7 +178,7 @@ func (m *Core) onTesterLook(ev testerLook) Cmd {
 		coders = append(coders, strconv.Itoa(a.Num)+":"+string(a.Agent))
 	}
 	task := tester.Task(strconv.Itoa(num)+":"+string(k), strings.Join(coders, ", "), o.Goal, ev.Base, spec.Focus)
-	a, cmd := m.NewAgentWith(o, k, spec.Model, task, state.ByNerdr, spec.By != nil, spec.Confined || m.TesterConfined(o), nil)
+	a, cmd := m.NewAgentWith(o, k, spec.Model, spec.Effort, task, state.ByNerdr, spec.By != nil, spec.Confined || m.TesterConfined(o), nil)
 	if a == nil {
 		m.testerAnswer(o, spec, hooks.Answer{Err: "the tab is gone"})
 		return nil
@@ -233,6 +239,9 @@ func (m *Core) TesterSpawned(t *Tab) {
 		with := string(t.Agent)
 		if t.Model != "" {
 			with += ", model " + t.Model
+		}
+		if t.Effort != "" {
+			with += ", effort " + t.Effort
 		}
 		reply(hooks.Answer{Text: tester.Started(t.Num, with)})
 	}
@@ -601,9 +610,13 @@ func (m *Core) onTester(rep hooks.Report, listed bool) Cmd {
 		reply(hooks.Answer{Text: fmt.Sprintf("Stopped agent %d (%s), the tab's tester: write and run tests yourself again; nerdr tells the tab's other agents so.", num, kind)})
 		return cmd
 	}
-	k := agents.Kind(rep.Kind)
-	model := rep.Model
-	if model != "" && agents.TakesModel(k) && slices.Contains(m.Available(), k) {
+	by, exact, err := m.agentNamed(rep.Kind, rep.Model)
+	if err != nil {
+		reply(hooks.Answer{Err: err.Error()})
+		return nil
+	}
+	k, model := by.Kind, by.Model
+	if model != "" && !exact && agents.TakesModel(k) && slices.Contains(m.Available(), k) {
 		if l := m.AgentModels[k]; !listed && (len(l.Models) == 0 || time.Since(l.At) >= ModelsFor) {
 			return m.listModelsFor(rep, []agents.Kind{k}, func(rep hooks.Report, lists []ModelsMsg) Event {
 				return testerListed{rep: rep, lists: lists}
@@ -616,7 +629,7 @@ func (m *Core) onTester(rep hooks.Report, listed bool) Cmd {
 		}
 		model = id
 	}
-	return m.AskTester(o, TesterSpec{Kind: k, Model: model, Focus: rep.Focus, By: from, Confined: m.Confined(rep, from), Reply: reply,
+	return m.AskTester(o, TesterSpec{Kind: k, Model: model, Effort: by.Effort, Focus: rep.Focus, By: from, Confined: m.Confined(rep, from), Reply: reply,
 		Deadline: rep.Deadline})
 }
 

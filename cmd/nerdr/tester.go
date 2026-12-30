@@ -29,7 +29,8 @@ finds the agent's own name for it and says which it took. If nerdr
 answers that the name could be several models, ask the user which; if it
 answers that it takes only the agent's own names, find that name where it
 says and run the command again. Without them, the tester the user set up
-tests: another kind of agent than yours, where there is one.
+tests: another kind of agent than yours, where there is one. KIND can also
+be an alias the user set up for an agent with its model and effort.
 
 --stop stops the tab's tester and closes its pane: you and the others test
 yourselves again. Only when the user asks.

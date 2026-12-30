@@ -1,6 +1,7 @@
 package core
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"path/filepath"
@@ -56,17 +57,22 @@ func (m *Core) APINewAgent(id, kind, model, task string) (string, Cmd, error) {
 	if err != nil {
 		return "", nil, err
 	}
-	k := agents.Kind(strings.ToLower(kind))
+	by, err := m.AgentNamed(kind, model)
+	if err != nil {
+		return "", nil, err
+	}
+	k := by.Kind
+	model = by.Model
 	if k == "" {
-		return "", nil, fmt.Errorf("name the agent to start; those there are: %s", m.KindList())
+		return "", nil, fmt.Errorf("name the agent to start; those there are: %s", m.AgentNames())
 	}
 	if !slices.Contains(m.Available(), k) {
-		return "", nil, fmt.Errorf("there is no agent %q here; those there are: %s", k, m.KindList())
+		return "", nil, fmt.Errorf("there is no agent %q here; those there are: %s", k, m.AgentNames())
 	}
 	if model != "" && !agents.TakesModel(k) {
 		return "", nil, fmt.Errorf("nerdr does not know how to give %s a model", k)
 	}
-	a, cmd := m.NewAgentWith(t, k, model, strings.TrimSpace(task), state.ByAPI, true, false, nil)
+	a, cmd := m.NewAgentWith(t, k, model, by.Effort, strings.TrimSpace(task), state.ByAPI, true, false, nil)
 	if a == nil {
 		return "", nil, fmt.Errorf("there is no tab %q", id)
 	}
@@ -118,12 +124,19 @@ func (m *Core) APIReview(id, kind, model string) (Cmd, error) {
 	if of.Owner().ReposBusy {
 		return nil, fmt.Errorf("%s: its repositories are being changed; try again in a moment", of.Owner().Name)
 	}
-	k := agents.Kind(strings.ToLower(kind))
-	if k == "" {
-		k = m.ReviewKind(of)
+	by, err := m.AgentNamed(kind, model)
+	if err != nil {
+		return nil, err
 	}
+	if by.Kind == "" {
+		by = m.ReviewPick(of)
+		m.noteBadConfigAgent(of, "review", m.Cfg.Review.Agent, by.Kind)
+		by.Model = cmp.Or(model, by.Model)
+	}
+	k := by.Kind
+	model = by.Model
 	if !slices.Contains(m.Available(), k) {
-		return nil, fmt.Errorf("there is no agent %q here; those there are: %s", k, m.KindList())
+		return nil, fmt.Errorf("there is no agent %q here; those there are: %s", k, m.AgentNames())
 	}
 	if model != "" && !agents.TakesModel(k) {
 		return nil, fmt.Errorf("nerdr does not know how to give %s a model", k)
@@ -137,12 +150,12 @@ func (m *Core) APIReview(id, kind, model string) (Cmd, error) {
 		}
 		for _, s := range run.Seats {
 			// Another of the kind can join with a model of its own.
-			if s.R.Agent == k && (model == "" || s.R.Model == model) {
+			if s.R.Agent == k && (model == "" || s.R.Model == model) && s.R.Effort == by.Effort {
 				return nil, fmt.Errorf("%s is reviewing already; another %s can join with a model of its own", run.Name(s.R), k)
 			}
 		}
 	}
-	return StartReview{Of: m.Ref(of), By: Reviewer{Kind: k, Model: model}}.Do(m), nil
+	return StartReview{Of: m.Ref(of), By: by}.Do(m), nil
 }
 
 // APIClosing is a tab the API is closing: looked at on the loop

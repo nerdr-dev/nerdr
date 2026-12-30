@@ -1,6 +1,7 @@
 package core
 
 import (
+	"fmt"
 	"slices"
 	"strconv"
 	"strings"
@@ -40,9 +41,9 @@ func (m *Core) ReviewKind(t *Tab) agents.Kind {
 // when there is no other.
 func (m *Core) otherKind(t *Tab, kind string, confined bool) agents.Kind {
 	avail := m.Available()
-	if k := agents.Kind(kind); k != config.ReviewOther && k != "" {
-		if !confined || m.SandboxedKind(k) {
-			return k
+	if by, err := m.configAgent(kind); err == nil && by.Kind != "" {
+		if !confined || m.SandboxedKind(by.Kind) {
+			return by.Kind
 		}
 	}
 	prefer := []agents.Kind{agents.Claude, agents.Codex}
@@ -112,7 +113,7 @@ func (run *ReviewRun) Name(r *Tab) string {
 func seatName(seats []*Seat, r *Tab) string {
 	for _, s := range seats {
 		if s.R != r && s.R.Agent == r.Agent {
-			return Reviewer{Kind: r.Agent, Model: r.Model}.String()
+			return Reviewer{Kind: r.Agent, Model: r.Model, Effort: r.Effort}.String()
 		}
 	}
 	return string(r.Agent)
@@ -275,11 +276,24 @@ func (m *Core) onReady(rep hooks.Report, listed bool) Cmd {
 			"tell the user what you changed since the last review and what is left, and finish your turn."})
 		return nil
 	}
+	type namedReviewer struct {
+		Reviewer
+		exact bool
+	}
+	var named []namedReviewer
+	for _, r := range rep.Reviewers {
+		by, exact, err := m.reviewerNamed(rep, r)
+		if err != nil {
+			reply(hooks.Answer{Err: err.Error()})
+			return nil
+		}
+		named = append(named, namedReviewer{by, exact})
+	}
 	if !listed {
 		var kinds []agents.Kind
-		for _, r := range rep.Reviewers {
-			k := agents.Kind(r.Kind)
-			if l := m.AgentModels[k]; r.Model != "" && agents.TakesModel(k) && Contains(m.Available(), k) &&
+		for _, r := range named {
+			k := r.Kind
+			if l := m.AgentModels[k]; r.Model != "" && !r.exact && agents.TakesModel(k) && Contains(m.Available(), k) &&
 				(len(l.Models) == 0 || time.Since(l.At) >= ModelsFor) && !slices.Contains(kinds, k) {
 				kinds = append(kinds, k)
 			}
@@ -292,12 +306,12 @@ func (m *Core) onReady(rep hooks.Report, listed bool) Cmd {
 	}
 	ask := &ReadyAsk{Focus: rep.Focus}
 	var toasts, said []string
-	for _, r := range rep.Reviewers {
-		k := agents.Kind(r.Kind)
+	for _, r := range named {
+		k := r.Kind
 		switch {
 		case k == "":
 		case !Contains(m.Available(), k):
-			toasts = append(toasts, "there is no agent "+string(k)+" here to review with")
+			toasts = append(toasts, "there is no agent "+string(k)+" here to review with; those there are: "+m.AgentNames())
 		case r.Model != "" && !agents.TakesModel(k):
 			if slices.Contains(ask.By, Reviewer{Kind: k}) {
 				toasts = append(toasts, string(k)+" is named twice; it reviews once")
@@ -309,7 +323,7 @@ func (m *Core) onReady(rep hooks.Report, listed bool) Cmd {
 			// Two of a kind review side by side, with models of their
 			// own; the same agent with the same model, only once.
 			model := r.Model
-			if model != "" {
+			if model != "" && !r.exact {
 				id, err := m.ResolveModel(k, model)
 				if err != nil {
 					reply(hooks.Answer{Err: err.Error()})
@@ -317,13 +331,17 @@ func (m *Core) onReady(rep hooks.Report, listed bool) Cmd {
 				}
 				model = id
 			}
-			b := Reviewer{Kind: k, Model: model}
+			b := Reviewer{Kind: k, Model: model, Effort: r.Effort}
 			if slices.Contains(ask.By, b) {
 				toasts = append(toasts, b.String()+" is named twice; it reviews once")
 				continue
 			}
-			if model != "" {
-				said = append(said, string(k)+" reviews with "+model)
+			with := model
+			if r.Effort != "" {
+				with = strings.TrimSpace(with + " at effort " + r.Effort)
+			}
+			if with != "" {
+				said = append(said, string(k)+" reviews with "+with)
 			}
 			ask.By = append(ask.By, b)
 		}
@@ -877,25 +895,76 @@ func (t *Tab) ReviewHolds() bool {
 type Reviewer struct {
 	Kind  agents.Kind
 	Model string
+	// Effort is its reasoning effort, "" for its own; an alias's.
+	Effort string `json:",omitempty"`
 }
 
-// String is b as words: its kind, and its model when it has one.
+// String is b as words: its kind, and its model and effort when it has them.
 func (b Reviewer) String() string {
-	if b.Model == "" {
+	with := b.Model
+	if b.Effort != "" {
+		if with != "" {
+			with += ", "
+		}
+		with += "effort " + b.Effort
+	}
+	if with == "" {
 		return string(b.Kind)
 	}
-	return string(b.Kind) + " (" + b.Model + ")"
+	return string(b.Kind) + " (" + with + ")"
+}
+
+// reviewerNamed is the agent r, of request rep for a review, names, and
+// whether its model is the agent's own name for it, not one to look for:
+// an alias's, or any in a request that is exact, as askAgain's is, in which
+// no name is an alias either.
+func (m *Core) reviewerNamed(rep hooks.Report, r hooks.Reviewer) (by Reviewer, exact bool, err error) {
+	if rep.Exact {
+		by, exact = Reviewer{Kind: agents.Kind(r.Kind), Model: r.Model}, true
+	} else if by, exact, err = m.agentNamed(r.Kind, r.Model); err != nil {
+		return by, false, err
+	}
+	switch {
+	case r.Effort == agents.OwnEffort:
+		by.Effort = ""
+	case r.Effort != "" && !agents.TakesEffort(by.Kind):
+		return by, false, fmt.Errorf("nerdr does not know how to give %s an effort: leave --effort out", by.Kind)
+	case r.Effort != "" && agents.EffortNeedsModel(by.Kind) && by.Model == "" && m.Cfg.Review.Models[by.Kind] == "":
+		return by, false, fmt.Errorf("%s takes an effort only with a model: give --model too", by.Kind)
+	case r.Effort != "":
+		by.Effort = r.Effort
+	}
+	return by, exact, nil
+}
+
+// shellWord is s as one word of a shell command, quoted when it must be.
+func shellWord(s string) string {
+	if strings.IndexFunc(s, func(r rune) bool {
+		return !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || strings.ContainsRune("._:/@+=-", r))
+	}) < 0 {
+		return s
+	}
+	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
 }
 
 // askAgain is the command that asks for another review by the same
-// reviewers, with the same models.
+// reviewers, with the same models and efforts, whatever has become of an
+// alias they were named by.
 func askAgain(seats []*Seat) string {
+	exact := false
 	cmd := `"${NERDR_BIN:-nerdr}" request-review`
 	for _, s := range seats {
 		cmd += " --agent " + string(s.R.Agent)
 		if s.R.Model != "" {
-			cmd += " --model " + s.R.Model
+			cmd += " --model " + shellWord(s.R.Model)
 		}
+		if s.R.Effort != "" {
+			cmd += " --effort " + s.R.Effort
+		}
+		exact = exact || s.R.Model != "" || s.R.Effort != ""
+	}
+	if exact {
+		cmd += " --exact"
 	}
 	return cmd
 }
@@ -1035,7 +1104,8 @@ func (m *Core) OnTree(msg TreeMsg) Cmd {
 		// agent was told findings would come, and the user may have asked
 		// for another reviewer. Dropped, it would wait for them in vain.
 		if len(by) == 0 {
-			by = []Reviewer{{Kind: m.ReviewKind(t)}}
+			by = []Reviewer{m.ReviewPick(t)}
+			m.noteBadConfigAgent(t, "review", m.Cfg.Review.Agent, by[0].Kind)
 		}
 		return m.startReview(t, by, msg.Base, msg.Tree, focus, asked)
 	case TreeFixed:
@@ -1146,16 +1216,33 @@ func (m *Core) startReview(t *Tab, by []Reviewer, base, tree, focus string, aske
 	return cmd
 }
 
+// reviewArgs are [review.args] for by, without a model or an effort of
+// theirs where by has its own: they come last on the command line.
+func (m *Core) reviewArgs(by Reviewer) []string {
+	args := slices.Clone(m.Cfg.Review.Args[by.Kind])
+	if by.Model != "" {
+		args = agents.WithoutModel(by.Kind, args)
+	}
+	if by.Effort != "" {
+		args = agents.WithoutEffort(by.Kind, args)
+	}
+	return args
+}
+
 // AddReviewer starts by reviewing t's work, beside the reviewers at it
 // already, in the round they are in.
 func (m *Core) AddReviewer(t *Tab, by Reviewer) Cmd {
-	k, model := by.Kind, by.Model
+	k, model, effort := by.Kind, by.Model, by.Effort
 	if model == "" {
 		model = m.Cfg.Review.Models[k]
 	}
 	if !agents.TakesModel(k) {
 		model = ""
 	}
+	if !agents.TakesEffort(k) {
+		effort = ""
+	}
+	by = Reviewer{Kind: k, Model: model, Effort: effort}
 	// The review prompt contains the author's text and the reviewer reads
 	// its worktree. Keep that work inside a sandbox too, including when
 	// the config changed while the worktree was being inspected.
@@ -1168,10 +1255,10 @@ func (m *Core) AddReviewer(t *Tab, by Reviewer) Cmd {
 		m.Toast(t.Name + ": " + string(t.Agent) + " is on the findings · another reviewer can join when the work is reviewed again")
 		return nil
 	}
-	// Another of the kind can join with a model of its own.
+	// Another of the kind can join with a model or an effort of its own.
 	for _, s := range run.Seats {
-		if s.R.Agent == k && s.R.Model == model {
-			m.Toast(t.Name + ": " + Reviewer{Kind: k, Model: model}.String() + " is reviewing already")
+		if s.R.Agent == k && s.R.Model == model && s.R.Effort == effort {
+			m.Toast(t.Name + ": " + by.String() + " is reviewing already")
 			return nil
 		}
 	}
@@ -1181,10 +1268,10 @@ func (m *Core) AddReviewer(t *Tab, by Reviewer) Cmd {
 	}
 	r := &Tab{AgentState: Agent{Tab: state.Tab{
 		ID: id, Name: t.Owner().Name + " · review", Dir: t.Dir, Agent: k, Worktrees: t.Worktrees,
-		Model: model,
+		Model: model, Effort: effort,
 	}, Light: StStarting}, ReviewOf: t}
 	req := codereview.Request(string(t.Agent), string(k), run.Base, run.Focus, run.Round, run.Rounds)
-	args := slices.Clone(m.Cfg.Review.Args[k])
+	args := m.reviewArgs(by)
 	first := agents.StartPrompt(k, req)
 	if first == nil {
 		r.Messages = []state.Message{{Text: req, Auto: true, By: state.ByNerdr}}
@@ -1194,7 +1281,7 @@ func (m *Core) AddReviewer(t *Tab, by Reviewer) Cmd {
 		return l
 	}
 	p := m.ReviewPaneFor(t, r)
-	cmd := m.SpawnNew(r, agents.WithModel(m.Cfg.Agents, k, model), add)
+	cmd := m.SpawnNew(r, m.SpecsFor(r), add)
 	if r.Pane == nil && r.Light == StExited {
 		m.Toast(t.Name + ": " + r.Err)
 		p.A = nil
@@ -1206,7 +1293,7 @@ func (m *Core) AddReviewer(t *Tab, by Reviewer) Cmd {
 	m.saveReview()
 	m.Tell(TermsMsg{T: m.Ref(t.Owner())})
 	m.Tell(PanesMsg{}) // the panes say so
-	with := Reviewer{Kind: k, Model: model}.String()
+	with := by.String()
 	Debugf("review %s: %s started", m.AgentName(t), with)
 	m.Toast(m.AgentName(t) + ": " + with + " reviews " + string(t.Agent) + "'s work, in a pane beside it")
 	return cmd

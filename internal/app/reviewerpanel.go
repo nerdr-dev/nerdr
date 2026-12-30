@@ -72,24 +72,24 @@ func (m *Model) reviewPickKey(t *core.Tab, p *core.PaneTab, msg tea.KeyPressMsg)
 	case "+", "=", "right":
 		return m.setRounds(of, 1)
 	}
-	kinds := m.reviewKinds(of)
-	if len(kinds) == 0 {
+	picks := m.reviewPicks(of)
+	if len(picks) == 0 {
 		return nil
 	}
-	m.reviewerCursor = min(max(m.reviewerCursor, 0), len(kinds)-1)
+	m.reviewerCursor = min(max(m.reviewerCursor, 0), len(picks)-1)
 	switch k {
 	case "up", "k":
 		m.reviewerCursor = max(m.reviewerCursor-1, 0)
 	case "down", "j":
-		m.reviewerCursor = min(m.reviewerCursor+1, len(kinds)-1)
+		m.reviewerCursor = min(m.reviewerCursor+1, len(picks)-1)
 	case "enter":
-		return m.startReviewWith(of, core.Reviewer{Kind: kinds[m.reviewerCursor]})
+		return m.startReviewWith(of, picks[m.reviewerCursor].By)
 	case "m":
-		return m.openModelPick(kinds[m.reviewerCursor], p)
+		return m.openPickModel(picks[m.reviewerCursor], p)
 	default:
-		if n, err := strconv.Atoi(k); err == nil && n >= 1 && n <= len(kinds) {
+		if n, err := strconv.Atoi(k); err == nil && n >= 1 && n <= len(picks) {
 			m.reviewerCursor = n - 1
-			return m.startReviewWith(of, core.Reviewer{Kind: kinds[n-1]})
+			return m.startReviewWith(of, picks[n-1].By)
 		}
 	}
 	return nil
@@ -125,26 +125,28 @@ func (m *Model) reviewPaneLines(t *core.Tab, p *core.PaneTab, w, h int) []string
 	if p.Unchanged && of.Review == nil {
 		lines = append([]string{" " + lipgloss.NewStyle().Foreground(accent).Bold(true).Render("Nothing to review: no changes against the base"), ""}, lines...)
 	}
-	kinds := m.reviewKinds(of)
-	if len(kinds) == 0 {
+	picks := m.reviewPicks(of)
+	if len(picks) == 0 {
 		if of.InSandbox || m.machineOf(of).Core.SandboxedKind(of.Agent) {
 			lines = append(lines, dim("   (no sandboxed reviewer is available to add)"))
 		} else {
 			lines = append(lines, dim("   (every agent installed is reviewing already)"))
 		}
 	}
-	m.reviewerCursor = min(max(m.reviewerCursor, 0), len(kinds)-1)
+	m.reviewerCursor = min(max(m.reviewerCursor, 0), len(picks)-1)
 	keys := m.focus == core.FocusAgent && t == m.Cur() && m.focused(t) == p
 	sel := lipgloss.NewStyle().Foreground(accent).Bold(true)
-	for i, k := range kinds {
+	at := len(lines) + m.reviewerCursor
+	for i, pick := range picks {
+		k := pick.By.Kind
 		var notes []string
-		if i == 0 && k == m.machineOf(of).Core.ReviewKind(of) {
+		if i == 0 && pick.By == m.machineOf(of).Core.ReviewPick(of) {
 			notes = append(notes, "the config's choice")
 		}
 		if k == of.Agent {
 			notes = append(notes, "the same kind as the author")
 		}
-		label := strconv.Itoa(i+1) + "  " + string(k)
+		label := strconv.Itoa(i+1) + "  " + pickName(pick)
 		cursor := "   "
 		if i == m.reviewerCursor && keys {
 			cursor, label = sel.Render(" ❯ "), sel.Render(label)
@@ -156,9 +158,9 @@ func (m *Model) reviewPaneLines(t *core.Tab, p *core.PaneTab, w, h int) []string
 		}
 		row := m.onClick(cursor+label, func(m *Model) tea.Cmd {
 			m.reviewerCursor = i
-			return tea.Batch(m.goToPane(t, p), m.startReviewWith(of, core.Reviewer{Kind: k}))
+			return tea.Batch(m.goToPane(t, p), m.startReviewWith(of, pick.By))
 		})
-		if agents.TakesModel(k) {
+		if pick.Name == "" && agents.TakesModel(k) {
 			row += "  " + m.onClick(buttonStyle.Render(" "+cmp.Or(m.tabOn().Core.ReviewModel(k), "model")+" ▾ "), func(m *Model) tea.Cmd {
 				m.reviewerCursor = i
 				return tea.Batch(m.goToPane(t, p), m.openModelPick(k, p))
@@ -185,7 +187,7 @@ func (m *Model) reviewPaneLines(t *core.Tab, p *core.PaneTab, w, h int) []string
 	}
 	foot := []string{"", " " + keyHint("↑↓") + dim(" choose · ") + keyHint("enter") + dim(" start · ") + keyHint("m") + dim(" model · ") +
 		keyHint("− +") + dim(" rounds · ") + keyHint("esc") + dim(" close")}
-	return fitLines(append(fitLines(lines, w, max(h-len(foot), 0)), foot...), w, h)
+	return fitLines(append(fitLines(linesTo(lines, at, h-len(foot)), w, max(h-len(foot), 0)), foot...), w, h)
 }
 
 // reviewerButtons are the buttons above the reviewer in review pane p:
@@ -246,6 +248,57 @@ func (m *Model) reviewKinds(t *core.Tab) []agents.Kind {
 		}
 	}
 	return kinds
+}
+
+// reviewPicks are what t's work can be reviewed by: the config's choice
+// first, then the user's aliases, then the kinds of reviewKinds. Aliases
+// reviewing already are left out.
+func (m *Model) reviewPicks(t *core.Tab) []core.AliasPick {
+	c := &m.machineOf(t).Core
+	return pickList(c, c.ReviewPick(t), m.reviewKinds(t), func(by core.Reviewer) bool {
+		if (t.InSandbox || c.SandboxedKind(t.Agent)) && !c.SandboxedKind(by.Kind) {
+			return false
+		}
+		return t.Review == nil || !slices.ContainsFunc(t.Review.Seats, func(s *core.Seat) bool {
+			return s.R.Agent == by.Kind && s.R.Model == by.Model && s.R.Effort == by.Effort
+		})
+	})
+}
+
+// pickList is the aliases ok lets through, then kinds, with first before
+// them all when it is among them. A kind has no Name.
+func pickList(c *core.Core, first core.Reviewer, kinds []agents.Kind, ok func(core.Reviewer) bool) []core.AliasPick {
+	var out []core.AliasPick
+	for _, a := range c.AliasPicks() {
+		if ok(a.By) {
+			out = append(out, a)
+		}
+	}
+	for _, k := range kinds {
+		out = append(out, core.AliasPick{By: core.Reviewer{Kind: k}})
+	}
+	if i := slices.IndexFunc(out, func(p core.AliasPick) bool { return p.By == first }); i > 0 {
+		p := out[i]
+		out = slices.Insert(slices.Delete(out, i, i+1), 0, p)
+	}
+	return out
+}
+
+// pickName is p in a list: the kind, or the alias with what it stands for.
+func pickName(p core.AliasPick) string {
+	if p.Name == "" {
+		return string(p.By.Kind)
+	}
+	return p.Name + " = " + p.By.String()
+}
+
+// openPickModel starts picking the model of p, a kind: an alias has its own.
+func (m *Model) openPickModel(p core.AliasPick, pane *core.PaneTab) tea.Cmd {
+	if p.Name != "" {
+		m.toast(p.Name + " has a model of its own: change it under Aliases in the settings")
+		return nil
+	}
+	return m.openModelPick(p.By.Kind, pane)
 }
 
 // maxRounds is the most rounds a review pane offers: past it, a review

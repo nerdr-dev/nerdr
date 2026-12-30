@@ -122,6 +122,9 @@ type Report struct {
 	// Reviewers are the agents a RequestReview report asks to review
 	// with, together, each with its model or ""; none for the one set up.
 	Reviewers []Reviewer
+	// Exact is set when Reviewers are just as they are to be started, with
+	// no alias or loose name of a model among them.
+	Exact bool
 	// Limits is what a Usage report says.
 	Limits *usage.Report
 	// What is what a Query asks for; Name a terminal's ("terminal 2"),
@@ -352,6 +355,7 @@ type params struct {
 	Model            string             `json:"model"`
 	Effort           string             `json:"effort"`
 	Reviewers        []Reviewer         `json:"reviewers"`
+	Exact            bool               `json:"exact"`
 	What             string             `json:"what"`
 	Name             string             `json:"name"`
 	Lines            int                `json:"lines"`
@@ -887,10 +891,12 @@ func handleReview(c *client, id string, p params) []byte {
 	return okResponse(id)
 }
 
-// Reviewer is an agent a request for a review names, with its model.
+// Reviewer is an agent a request for a review names, with its model and
+// its reasoning effort: agents.OwnEffort for the one it has by itself.
 type Reviewer struct {
-	Kind  string `json:"kind"`
-	Model string `json:"model"`
+	Kind   string `json:"kind"`
+	Model  string `json:"model"`
+	Effort string `json:"effort,omitempty"`
 }
 
 // The nerdr skills an agent can be seen taking up, for Report.Preparing:
@@ -917,7 +923,7 @@ func handleRequestReview(c *client, id string, p params) []byte {
 	}
 	var by []Reviewer
 	for _, r := range asked {
-		kind, model := strings.ToLower(clean.Line(r.Kind)), clean.Line(r.Model)
+		kind, model, effort := strings.ToLower(clean.Line(r.Kind)), clean.Line(r.Model), strings.ToLower(clean.Line(r.Effort))
 		switch {
 		case len(kind) > 40:
 			return invalid(id, "kind is not an agent")
@@ -925,10 +931,12 @@ func handleRequestReview(c *client, id string, p params) []byte {
 			return invalid(id, "a model is the model of an agent: give the agent too")
 		case badNamedModel(model) != "":
 			return invalid(id, badNamedModel(model))
+		case effort != "" && (kind == "" || !agents.ValidEffort(effort)):
+			return invalid(id, "effort is an agent's reasoning effort, a word such as high")
 		}
-		by = append(by, Reviewer{Kind: kind, Model: model})
+		by = append(by, Reviewer{Kind: kind, Model: model, Effort: effort})
 	}
-	return c.answeredWithin(id, Report{Method: RequestReview, Pane: p.PaneID, Focus: focus, Reviewers: by}, ReviewAnswerWait)
+	return c.answeredWithin(id, Report{Method: RequestReview, Pane: p.PaneID, Focus: focus, Reviewers: by, Exact: p.Exact}, ReviewAnswerWait)
 }
 
 // handleTester takes `nerdr tester`: the agent and model to test with, as

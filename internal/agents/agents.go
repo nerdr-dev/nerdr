@@ -1441,8 +1441,7 @@ func WithModel(specs map[Kind]Spec, k Kind, model string) map[Kind]Spec {
 		out[k] = s
 		return out
 	}
-	flags := modelFlags[k]
-	s.Args = append(withoutFlags(s.Args, flags), flags[0], model)
+	s.Args = append(WithoutModel(k, s.Args), modelFlags[k][0], model)
 	out[k] = s
 	return out
 }
@@ -1486,10 +1485,9 @@ func WithEffort(specs map[Kind]Spec, k Kind, effort string) map[Kind]Spec {
 	case OpenCode:
 		s.ConfigEffort = effort
 	case Codex:
-		// After any the config gives, so it wins.
-		s.Args = append(slices.Clone(s.Args), "-c", codexEffort+"="+effort)
+		s.Args = append(WithoutEffort(k, s.Args), "-c", codexEffort+"="+effort)
 	default:
-		s.Args = append(withoutFlags(s.Args, effortFlags[k]), effortFlags[k][0], effort)
+		s.Args = append(WithoutEffort(k, s.Args), effortFlags[k][0], effort)
 	}
 	out[k] = s
 	return out

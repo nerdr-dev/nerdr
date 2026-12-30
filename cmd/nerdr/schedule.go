@@ -20,7 +20,7 @@ makes a new tab on a branch of its own from main, in a worktree in each
 REPO (this tab's repositories when none is given), with an agent (KIND,
 MODEL as for nerdr agent) given TASK as its first message. EFFORT is the
 reasoning effort, as the agent names it, such as high; opencode takes one
-only with a MODEL.
+only with a MODEL. "default" is the agent's own, in place of an alias's.
 
 WHEN is days and a time, such as "wed 10:00", "mon,thu 08:30",
 "mon-fri 09:00", "weekdays 09:00" or "daily 07:00", or a date for a task

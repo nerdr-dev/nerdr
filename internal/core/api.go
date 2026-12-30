@@ -493,14 +493,19 @@ func (m *Core) APIMakeTab(q APINewTab, all []workspace.Repo) (Cmd, error) {
 		return nil, errors.New("name at least one repository")
 	}
 	avail := m.Available()
-	k := agents.Kind(strings.ToLower(q.Agent))
+	by, err := m.AgentNamed(q.Agent, q.Model)
+	if err != nil {
+		return nil, err
+	}
+	k := by.Kind
 	if k == "" {
 		k, _ = m.NewTabAgent()
 	}
 	if !slices.Contains(avail, k) {
-		return nil, fmt.Errorf("there is no agent %q here; those there are: %s", k, m.KindList())
+		return nil, fmt.Errorf("there is no agent %q here; those there are: %s", k, m.AgentNames())
 	}
-	if q.Model != "" && !agents.TakesModel(k) {
+	by.Kind = k
+	if by.Model != "" && !agents.TakesModel(k) {
 		return nil, fmt.Errorf("nerdr does not know how to give %s a model", k)
 	}
 	var repos []workspace.Repo
@@ -517,7 +522,7 @@ func (m *Core) APIMakeTab(q APINewTab, all []workspace.Repo) (Cmd, error) {
 			repos = append(repos, all[i])
 		}
 	}
-	return m.MakeTab(nil, q.Branch, k, q.Model, strings.TrimSpace(q.Task), false, repos), nil
+	return m.MakeTab(nil, q.Branch, by, strings.TrimSpace(q.Task), false, repos), nil
 }
 
 // APISeen is the user looking at agent id: what it did is seen, and its
