@@ -234,3 +234,56 @@ func TestPassingATabLeavesItDone(t *testing.T) {
 		t.Fatalf("a tab stayed on is seen, its queue let go: %s, paused %v", m.home().Core.Tabs[1].Light.Label(), m.home().Core.Tabs[1].QueuePaused)
 	}
 }
+
+// TestPrefixAfterEscOutOfGroup: esc out of a group leaves the prefix on,
+// and the prefix pressed again then starts a new command. It is not taken
+// for the prefix twice, which cancels: the command's key would go to the
+// agent. At the top, the prefix twice still cancels.
+func TestPrefixAfterEscOutOfGroup(t *testing.T) {
+	prefix := tea.KeyPressMsg{Code: 'q', Mod: tea.ModCtrl}
+	for _, g := range []string{"g", "a", "t", "l"} {
+		m := testModel(t)
+		for _, k := range []tea.KeyPressMsg{prefix, keyMsg(g), keyMsg("esc"), prefix, keyMsg("s")} {
+			m.Update(k)
+		}
+		if _, ok := m.dialog.(*settings); !ok {
+			t.Errorf("prefix %s esc, prefix s: dialog %T", g, m.dialog)
+		}
+	}
+
+	m := testModel(t)
+	for _, k := range []tea.KeyPressMsg{prefix, keyMsg("g"), keyMsg("esc"), prefix, prefix} {
+		m.Update(k)
+	}
+	if m.prefix {
+		t.Error("the prefix twice after the group did not cancel")
+	}
+}
+
+// TestHintClosesAfterEscOutOfGroup: the hint says what closes it: the
+// prefix, but after esc out of a group the prefix twice, as the first
+// starts a new command.
+func TestHintClosesAfterEscOutOfGroup(t *testing.T) {
+	prefix := tea.KeyPressMsg{Code: 'q', Mod: tea.ModCtrl}
+	m := testModel(t)
+	says := func(when string, twice bool) {
+		t.Helper()
+		m.prefixAt = m.prefixAt.Add(-hintDelay)
+		v := ansi.Strip(m.View().Content)
+		if !strings.Contains(v, "ctrl+q close") || strings.Contains(v, "ctrl+q ctrl+q close") != twice {
+			t.Errorf("%s: want the prefix twice %v:\n%s", when, twice, v)
+		}
+	}
+	m.Update(prefix)
+	says("at the top", false)
+	m.Update(keyMsg("g"))
+	says("in the group", false)
+	m.Update(keyMsg("esc"))
+	says("after esc", true)
+	m.Update(prefix)
+	says("after the prefix again", false)
+	m.Update(prefix)
+	if m.hintShown() {
+		t.Error("the prefix twice did not close the hint")
+	}
+}

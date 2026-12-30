@@ -44,8 +44,13 @@ func (m *Model) handleKey(msg tea.KeyPressMsg) tea.Cmd {
 	}
 	if m.prefix {
 		m.prefix = false
-		g := m.keyGroup
-		m.keyGroup = ""
+		g, back := m.keyGroup, m.groupBack
+		m.keyGroup, m.groupBack = "", false
+		if back && m.isPrefix(msg) {
+			// A new command after esc out of a group: taken for the prefix
+			// twice, it would cancel, and the command's key go to the agent.
+			return m.startPrefix()
+		}
 		if g == "" {
 			msg = m.swapPressed(msg)
 		}
@@ -256,7 +261,7 @@ func (m *Model) keyPane() core.Program {
 // the group row when there are groups to choose between, else on the tabs.
 func (m *Model) startPrefix() tea.Cmd {
 	m.prefixPage, m.prefixAt = 0, time.Now()
-	m.keyGroup, m.groupWalk = "", false
+	m.keyGroup, m.groupWalk, m.groupBack = "", false, false
 	m.prefix, m.nav = true, false
 	// The arrows start on the tab row, among the repository's own tabs —
 	// unless it has only the one, when ← → can only mean the next
@@ -299,7 +304,7 @@ func (m *Model) groupKey(g string, msg tea.KeyPressMsg) tea.Cmd {
 	m.groupWalk = false
 	switch {
 	case k == "esc" || k == "backspace":
-		m.prefix, m.prefixPage = true, 0
+		m.prefix, m.prefixPage, m.groupBack = true, 0, true
 		return nil
 	case m.isPrefix(msg) && walking:
 		// A new command after the steps.

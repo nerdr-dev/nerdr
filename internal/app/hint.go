@@ -174,11 +174,15 @@ func (m *Model) prefixHint(w, h int) string {
 		var foot []string
 		if inGroup {
 			foot = append(foot, m.onClick(keyHint("esc")+dim(" back"), func(m *Model) tea.Cmd {
-				m.prefix, m.keyGroup, m.groupWalk, m.prefixPage = true, "", false, 0
+				m.prefix, m.keyGroup, m.groupWalk, m.groupBack, m.prefixPage = true, "", false, true, 0
 				return nil
 			}))
 		}
-		foot = append(foot, keyHint(m.cfg().Prefix)+dim(" close"))
+		closes := m.cfg().Prefix
+		if m.groupBack && !inGroup {
+			closes += " " + closes // the first starts a new command
+		}
+		foot = append(foot, keyHint(closes)+dim(" close"))
 		if pages > 1 {
 			page := min(m.prefixPage, pages-1) + 1
 			foot = append(foot, keyHint("PgUp PgDn")+dim(" more ("+strconv.Itoa(page)+"/"+strconv.Itoa(pages)+")"))
