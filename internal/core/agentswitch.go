@@ -96,8 +96,8 @@ func (m *Core) SwitchAgent(t *Tab, k agents.Kind, summary string) Cmd {
 	_, visited := t.Sessions[k]
 	from, fromID, wasSandboxed := t.Agent, t.SessionID, t.InSandbox || m.SandboxedKind(t.Agent)
 	t.Agent, t.SessionID = k, t.Sessions[k]
-	// A model, and a resume command reported, are one kind's.
-	t.Model, t.ResumeArgv = "", nil
+	// A model, its effort, and a resume command reported, are one kind's.
+	t.Model, t.Effort, t.ResumeArgv = "", "", nil
 	t.FallbackTried = false
 	t.Light = StStarting
 	t.Err = ""

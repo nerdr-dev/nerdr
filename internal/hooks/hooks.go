@@ -116,6 +116,9 @@ type Report struct {
 	Kind string
 	// Model is the model a NewAgent report asks for, "" for the config's.
 	Model string
+	// Effort is the reasoning effort a ScheduleAdd report asks for, "" for
+	// the agent's own.
+	Effort string
 	// Reviewers are the agents a RequestReview report asks to review
 	// with, together, each with its model or ""; none for the one set up.
 	Reviewers []Reviewer
@@ -347,6 +350,7 @@ type params struct {
 	Text             string             `json:"text"`
 	Kind             string             `json:"kind"`
 	Model            string             `json:"model"`
+	Effort           string             `json:"effort"`
 	Reviewers        []Reviewer         `json:"reviewers"`
 	What             string             `json:"what"`
 	Name             string             `json:"name"`
@@ -1099,7 +1103,7 @@ func handleSchedule(c *client, id string, p params) []byte {
 		}
 	case ScheduleAdd:
 		r.Text, r.When = strings.TrimSpace(clean.Text(p.Text)), clean.Line(p.When)
-		r.Kind, r.Model = clean.Line(p.Kind), clean.Line(p.Model)
+		r.Kind, r.Model, r.Effort = clean.Line(p.Kind), clean.Line(p.Model), strings.ToLower(clean.Line(p.Effort))
 		switch {
 		case r.Text == "":
 			return invalid(id, "the task is empty")
@@ -1111,6 +1115,8 @@ func handleSchedule(c *client, id string, p params) []byte {
 			return invalid(id, "kind is not an agent")
 		case badModel(r.Model) != "":
 			return invalid(id, badModel(r.Model))
+		case r.Effort != "" && !agents.ValidEffort(r.Effort):
+			return invalid(id, "effort is not a reasoning effort, such as high")
 		}
 		if len(p.Repos) > 0 {
 			names, why := repoNames(p.Repos)

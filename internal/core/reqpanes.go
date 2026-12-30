@@ -12,7 +12,7 @@ import (
 
 func init() {
 	registerRequests(SeeAgent{}, ClosePane{}, DropPane{}, NewAgent{}, NewShell{}, NewView{}, EditInTab{}, MovePane{},
-		OpenReviewPane{}, AskModels{}, StartReview{}, StopReview{}, SetRounds{}, DropReviewDone{},
+		OpenReviewPane{}, AskModels{}, AskEfforts{}, StartReview{}, StopReview{}, SetRounds{}, DropReviewDone{},
 		SendFindings{}, CarryOnConversation{}, StartTester{}, OpenTesterPane{})
 }
 
@@ -205,6 +205,12 @@ func (q OpenReviewPane) Do(m *Core) Cmd {
 type AskModels struct{ Kind agents.Kind }
 
 func (q AskModels) Do(m *Core) Cmd { return m.AskModels(q.Kind) }
+
+// AskEfforts has the reasoning efforts agent Kind takes looked up, for the
+// user to pick from.
+type AskEfforts struct{ Kind agents.Kind }
+
+func (q AskEfforts) Do(m *Core) Cmd { return m.AskEfforts(q.Kind) }
 
 // StartReview starts reviewing agent Of's work By a reviewer, or adds
 // the reviewer to the review going on.

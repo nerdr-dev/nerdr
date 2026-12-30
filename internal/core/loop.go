@@ -495,6 +495,9 @@ func (m *Core) Handle(ev Event) (Cmd, bool) {
 			ev.T.RecapWaiting = false
 		}
 		return m.LookUpGoal(ev.T), true
+	case EffortsMsg:
+		m.onEfforts(ev)
+		return nil, true
 	case ModelsMsg:
 		return m.OnModels(ev), true
 	case readyListed:

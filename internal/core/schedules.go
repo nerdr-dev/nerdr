@@ -44,7 +44,7 @@ func (m *Core) loadSchedules(all []schedule.Schedule, runs []schedule.Run, now t
 	for i := range m.Schedules {
 		s := &m.Schedules[i]
 		if spec, err := schedule.Parse(s.When); err == nil {
-			s.Next = spec.OnClock(s.Next, now)
+			s.MoveClock(spec, now)
 		}
 	}
 	for _, r := range runs {
@@ -102,13 +102,13 @@ func (m *Core) TickSchedules(now time.Time) Cmd {
 		for _, id := range due {
 			s := m.scheduleByID(id)
 			was := s.Next
-			s.Next = time.Time{}
+			s.Next, s.NextClock = time.Time{}, ""
 			if spec, err := schedule.Parse(s.When); err == nil {
 				// Of several gone by, it runs for the latest.
 				if last := spec.Last(now); last.After(was) {
 					was = last
 				}
-				s.Next = spec.Next(now)
+				s.SetNext(spec, now)
 			}
 			if now.Sub(was) > ScheduleLate {
 				s.LastTry, s.LastErr = "", "missed "+was.Format("Mon 2 Jan 15:04")+", nerdr not running then"
@@ -179,7 +179,7 @@ func (m *Core) beginRun(s *schedule.Schedule, now time.Time) (ask TabMadeMsg, ok
 	run.Branch = s.Branch(now, run.ID)
 	m.ScheduleRuns = append(m.ScheduleRuns, run)
 	s.LastRun, s.LastBranch, s.LastTry, s.LastErr = now, run.Branch, run.ID, ""
-	return TabMadeMsg{Run: run.ID, Branch: run.Branch, Kind: k, Model: s.Model, Task: s.Task}, true
+	return TabMadeMsg{Run: run.ID, Branch: run.Branch, Kind: k, Model: s.Model, Effort: s.Effort, Task: s.Task}, true
 }
 
 // makeRuns makes the tabs of the runs begun.
@@ -213,6 +213,16 @@ func (m *Core) scheduleAgent(s schedule.Schedule) (agents.Kind, error) {
 	}
 	if s.Model != "" && !agents.TakesModel(k) {
 		return "", fmt.Errorf("nerdr does not know how to give %s a model", k)
+	}
+	if s.Effort != "" {
+		switch {
+		case !agents.ValidEffort(s.Effort):
+			return "", fmt.Errorf("%q is not a reasoning effort", s.Effort)
+		case !agents.TakesEffort(k):
+			return "", fmt.Errorf("nerdr does not know how to give %s a reasoning effort", k)
+		case agents.EffortNeedsModel(k) && s.Model == "":
+			return "", fmt.Errorf("%s takes a reasoning effort only with a model: name one too", k)
+		}
 	}
 	return k, nil
 }
@@ -259,12 +269,21 @@ func (m *Core) checkSchedule(s schedule.Schedule, now time.Time) (schedule.Sched
 	if err != nil {
 		return s, err
 	}
-	s.When, s.Next = spec.String(), spec.Next(now)
+	s.When = spec.String()
+	s.SetNext(spec, now)
 	if s.Next.IsZero() {
 		return s, fmt.Errorf("%s has been", s.When)
 	}
 	if len(s.Repos) == 0 {
 		return s, errors.New("name at least one repository")
+	}
+	// Each has its worktree in the tab's folder under its name.
+	at := map[string]string{}
+	for _, r := range s.Repos {
+		if other, ok := at[r.Name]; ok {
+			return s, fmt.Errorf("two repositories are named %s, and a tab has room for one of a name: %s and %s", r.Name, other, r.Path)
+		}
+		at[r.Name] = r.Path
 	}
 	s.Task = strings.TrimSpace(s.Task)
 	if s.Task == "" {
@@ -276,9 +295,17 @@ func (m *Core) checkSchedule(s schedule.Schedule, now time.Time) (schedule.Sched
 	if s.Name = strings.Join(strings.Fields(s.Name), " "); s.Name == "" {
 		s.Name = schedule.NameOf(s.Task)
 	}
-	s.Agent = strings.ToLower(s.Agent)
-	if _, err := m.scheduleAgent(s); err != nil {
+	s.Agent, s.Effort = strings.ToLower(s.Agent), strings.ToLower(strings.TrimSpace(s.Effort))
+	k, err := m.scheduleAgent(s)
+	if err != nil {
 		return s, err
+	}
+	// Known only once the agent has been asked for them.
+	if es, known := m.EffortsOf(k, s.Model); s.Effort != "" && known && !slices.Contains(es, s.Effort) {
+		if len(es) == 0 {
+			return s, fmt.Errorf("%s has no reasoning effort to choose with that model", k)
+		}
+		return s, fmt.Errorf("%s does not take the reasoning effort %q; it takes: %s", k, s.Effort, strings.Join(es, ", "))
 	}
 	return s, nil
 }
@@ -335,17 +362,18 @@ func (m *Core) pauseSchedule(id string, paused bool, now time.Time) (schedule.Sc
 	if s == nil {
 		return schedule.Schedule{}, errors.New("the schedule is no longer there")
 	}
-	next := s.Next
+	next := *s
+	next.Paused = paused
 	if !paused {
 		spec, err := schedule.Parse(s.When)
 		if err != nil {
 			return *s, err
 		}
-		if next = spec.Next(now); next.IsZero() {
+		if next.SetNext(spec, now); next.Next.IsZero() {
 			return *s, fmt.Errorf("%s has been", s.When)
 		}
 	}
-	err := m.changeSchedules(func() { s.Next, s.Paused = next, paused })
+	err := m.changeSchedules(func() { *s = next })
 	return *m.scheduleByID(id), err
 }
 
@@ -418,6 +446,7 @@ type ScheduleJSON struct {
 	Repos   []string  `json:"repos"`
 	Agent   string    `json:"agent,omitempty"`
 	Model   string    `json:"model,omitempty"`
+	Effort  string    `json:"effort,omitempty"`
 	Task    string    `json:"task"`
 	LastRun time.Time `json:"last_run,omitzero"`
 	LastErr string    `json:"last_error,omitempty"`
@@ -446,7 +475,7 @@ func (m *Core) OnSchedule(r hooks.Report) Cmd {
 		out := []ScheduleJSON{}
 		for _, s := range m.Schedules {
 			j := ScheduleJSON{ID: s.ID, Name: s.Name, When: s.When, Next: s.Next, Paused: s.Paused, Agent: s.Agent,
-				Model: s.Model, Task: s.Task, LastRun: s.LastRun, LastErr: s.LastErr}
+				Model: s.Model, Effort: s.Effort, Task: s.Task, LastRun: s.LastRun, LastErr: s.LastErr}
 			for _, rp := range s.Repos {
 				j.Repos = append(j.Repos, rp.Name)
 			}
@@ -464,7 +493,7 @@ func (m *Core) OnSchedule(r hooks.Report) Cmd {
 		if kind == "" {
 			kind = string(from.Owner().Agent)
 		}
-		s, err := m.putSchedule(schedule.Schedule{Name: r.Name, When: r.When, Repos: repos, Task: r.Text, Agent: kind, Model: r.Model}, time.Now())
+		s, err := m.putSchedule(schedule.Schedule{Name: r.Name, When: r.When, Repos: repos, Task: r.Text, Agent: kind, Model: r.Model, Effort: r.Effort}, time.Now())
 		if err != nil {
 			reply(hooks.Answer{Err: err.Error()})
 			return nil

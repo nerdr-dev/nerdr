@@ -2,6 +2,7 @@ package app
 
 import (
 	"cmp"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -110,15 +111,22 @@ func (m *Model) pickModel(of *core.Tab, k agents.Kind, model string) tea.Cmd {
 // listed, all narrowed by what is typed, and what is typed, when it is
 // none of them.
 func (m *Model) choices(p *modelPick) []core.PickChoice {
-	l := m.tabOn().Core.AgentModels[p.kind]
+	return modelChoices(&m.tabOn().Core, p.kind, p.filter.Value(), m.pickedModels(p)[p.kind], "picked before")
+}
+
+// modelChoices are the models kind can be started with that typed narrows
+// the list to, as choices has them; current is the one picked now, and
+// note what is said of it.
+func modelChoices(c *core.Core, kind agents.Kind, typed, current, note string) []core.PickChoice {
+	l := c.AgentModels[kind]
 	own := "the model it starts with"
 	if l.Own != "" {
 		own = l.Own
 	}
 	out := []core.PickChoice{{Label: "its own: " + own}}
-	typed := strings.TrimSpace(p.filter.Value())
-	current := m.pickedModels(p)[p.kind]
+	typed = strings.TrimSpace(typed)
 	seen := map[string]bool{}
+	currentNote := note
 	add := func(am agents.AgentModel, note string) {
 		if seen[am.ID] || !core.ModelMatches(am, typed) {
 			return
@@ -129,7 +137,7 @@ func (m *Model) choices(p *modelPick) []core.PickChoice {
 			label += dim("  " + am.Name)
 		}
 		if am.ID == current {
-			note = "picked before"
+			note = currentNote
 		}
 		if note != "" {
 			label += dim("  · " + note)
@@ -140,7 +148,11 @@ func (m *Model) choices(p *modelPick) []core.PickChoice {
 	for _, am := range l.Models {
 		listed[am.ID] = am
 	}
-	for _, id := range m.tabOn().Core.UsedModels(p.kind) {
+	used := c.UsedModels(kind)
+	if _, ok := listed[current]; !ok && current != "" && !slices.Contains(used, current) {
+		used = append([]string{current}, used...)
+	}
+	for _, id := range used {
 		note := ""
 		if _, ok := listed[id]; !ok {
 			note = "used before"

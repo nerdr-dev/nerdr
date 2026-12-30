@@ -3,6 +3,7 @@ package agents
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -118,4 +119,30 @@ func TestOwnModel(t *testing.T) {
 			t.Errorf("%s from the config: %q, want %q", k, got, want)
 		}
 	}
+}
+
+// TestEffortsAreRead: the reasoning efforts each agent lists, in its order.
+func TestEffortsAreRead(t *testing.T) {
+	same := func(what string, got []string, want string) {
+		t.Helper()
+		if strings.Join(got, " ") != want {
+			t.Errorf("%s: got %q, want %q", what, got, want)
+		}
+	}
+	codex := codexEfforts([]byte(`{"models":[{"slug":"gpt-a","supported_reasoning_levels":[{"effort":"low"},{"effort":"--x"},{"effort":"ultra"}]},{"slug":"gpt-b"}]}`))
+	same("codex", codex["gpt-a"], "low ultra")
+	same("codex, a model with none", codex["gpt-b"], "")
+	oc := openCodeEfforts("a/one\n{\n  \"id\": \"one\",\n  \"variants\": {}\n}\nb/two\n{\n  \"variants\": {\n    \"low\": {\"x\": {}},\n    \"high\": {},\n    \"max\": {}\n  }\n}\nc/three\n")
+	same("opencode", oc["b/two"], "low high max")
+	same("opencode, a model with none", oc["a/one"], "")
+	if _, ok := oc["a/one"]; !ok {
+		t.Error("opencode said a/one takes none")
+	}
+	if _, ok := codex["gpt-b"]; ok {
+		t.Error("codex did not say of gpt-b")
+	}
+	same("claude", helpEfforts("  --effort <level>      Effort level for the current session\n                        (low, medium, high,\n                        xhigh, max)\n  --environment <id>  (one, two)\n", "--effort"), "low medium high xhigh max")
+	same("copilot", helpEfforts("      --reasoning-effort <level>\n          Set the level; it depends on the model [possible values: none, minimal, low]\n", "--reasoning-effort"), "none minimal low")
+	same("agy", helpEfforts("  --effort            Reasoning effort for the session (none|low|high)\n", "--effort"), "none low high")
+	same("none listed", helpEfforts("  --effort <level>  Effort (experimental)\n  --mode  (a, b)\n", "--effort"), "")
 }

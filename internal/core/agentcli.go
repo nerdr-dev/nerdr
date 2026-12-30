@@ -250,6 +250,7 @@ type TabMadeMsg struct {
 	Branch   string
 	Kind     agents.Kind
 	Model    string
+	Effort   string
 	Task     string
 	Confined bool
 	Plan     workspace.Plan
@@ -544,7 +545,8 @@ func (m *Core) TabMade(msg TabMadeMsg) Cmd {
 	case msg.Run != "": // a scheduled task, which is the user's own
 		by = state.ByUser
 	}
-	t, cmd := m.AddTabWith(msg.Plan.Branch, msg.Plan.Dir, group, msg.Wts, msg.Kind, msg.Model, msg.Task, by, msg.Confined)
+	t, cmd := m.addTab(AddTab{ID: NewTabID(), Name: msg.Plan.Branch, Dir: msg.Plan.Dir, Group: group, Wts: msg.Wts,
+		Kind: msg.Kind, Model: msg.Model, Effort: msg.Effort, Task: msg.Task, By: by, Sandboxed: msg.Confined})
 	linked := msg.From != nil && m.Live(msg.From.Owner())
 	if linked {
 		m.LinkTabs(msg.From.Owner(), t)

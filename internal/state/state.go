@@ -35,7 +35,10 @@ type Tab struct {
 	Agent agents.Kind `json:"agent"`
 	// Model is the model the agent was started with in place of the
 	// config's, by the agent that started it (`nerdr agent --model`).
-	Model     string `json:"model,omitempty"`
+	Model string `json:"model,omitempty"`
+	// Effort is the reasoning effort it was started with in place of its
+	// own, by a scheduled task.
+	Effort    string `json:"effort,omitempty"`
 	SessionID string `json:"session_id,omitempty"`
 	// ResumeArgv is the command the agent's herdr integration said
 	// reopens its conversation; see agents.ResumeReported.

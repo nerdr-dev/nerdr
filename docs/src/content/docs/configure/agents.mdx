@@ -22,7 +22,7 @@ with `[agents.<name>]`:
 | `command` | Replaces the command. Can include a wrapper and fixed arguments. The first word must be on your PATH, or the name of a [wrapper script in the config](#a-wrapper-script-in-the-config-wrappers). |
 | `args` | Added after `command` on every launch. |
 | `env` | Overrides inherited environment variables. nerdr's own variables, `NERDR_*` among them, are reserved. Agents and terminals do not inherit variables naming the agent or terminal nerdr was started from, such as `CLAUDECODE`, `TMUX` or `KITTY_WINDOW_ID`, and get `TERM_PROGRAM=nerdr`. |
-| `config_model` | opencode only: its model as `provider/model`. opencode 2 dropped `--model`, so nerdr merges it into the `OPENCODE_CONFIG_CONTENT` variable, which only opencode's own server (`--standalone`, which nerdr always uses) reads. |
+| `config_model` | opencode only: its model as `provider/model`. opencode 2 dropped `--model`, so nerdr merges it into the `OPENCODE_CONFIG_CONTENT` variable, which only opencode's own server (`--standalone`, which nerdr always uses) reads. opencode 1 has no such flag, and reads the variable without it. |
 
 Without `command`, the default command is used. For example,
 `[agents.claude]` with only `args` still runs `claude`. To choose a model,

@@ -149,3 +149,29 @@ func TestReadyListingIsBounded(t *testing.T) {
 		t.Fatalf("in time, with no list, an exact name goes as it is: %+v, %+v", a, tb.ReviewAsk)
 	}
 }
+
+// TestListingWaitsForNoEfforts: a request for a review has the models as
+// soon as they are listed, however slow the agent is to say which efforts
+// they take: those are asked for apart.
+func TestListingWaitsForNoEfforts(t *testing.T) {
+	old := ReadyListWait
+	ReadyListWait = 5 * time.Second
+	t.Cleanup(func() { ReadyListWait = old })
+	m := &Core{Agents: []agents.Kind{agents.OpenCode}}
+	m.Cfg.Agents = map[agents.Kind]agents.Spec{agents.OpenCode: {Command: []string{"sh", "-c",
+		`case "$*" in *--verbose*) sleep 8;; *) echo x/sonnet;; esac`, "sh"}}}
+	start := time.Now()
+	ev := m.listModelsFor(hooks.Report{}, []agents.Kind{agents.OpenCode}, func(_ hooks.Report, lists []ModelsMsg) Event {
+		return readyListed{lists: lists}
+	})().(readyListed)
+	if took := time.Since(start); took > 4*time.Second || len(ev.lists) != 1 || len(ev.lists[0].Models) != 1 {
+		t.Fatalf("after %v: %+v", took, ev.lists)
+	}
+	if m.AskEfforts(agents.OpenCode) == nil || m.AskEfforts(agents.OpenCode) != nil {
+		t.Fatal("the efforts are asked for apart, once at a time")
+	}
+	m.onEfforts(EffortsMsg{Kind: agents.OpenCode, By: map[string][]string{"x/sonnet": {"high"}}})
+	if es, known := m.EffortsOf(agents.OpenCode, "x/sonnet"); !known || len(es) != 1 {
+		t.Fatalf("%q, %v", es, known)
+	}
+}

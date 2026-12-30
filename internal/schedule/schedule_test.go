@@ -1,6 +1,9 @@
 package schedule
 
 import (
+	"encoding/json"
+	"fmt"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -19,13 +22,23 @@ func TestParse(t *testing.T) {
 		"2027-01-15 14:00":             "2027-01-15 14:00",
 		"  daily\t00:00 ":              "daily 00:00",
 		"mon,tue,wed,thu,fri at 10:00": "weekdays 10:00",
+		"10:00 on wed":                 "Wed 10:00",
+		"10:00 on mon and tue":         "Mon,Tue 10:00",
+		"10:00 mon,tue, 12:00 fri":     "Mon,Tue 10:00; Fri 12:00",
+		// Several times.
+		"daily 16:00, 8:00 and 16:00":           "daily 08:00,16:00",
+		"mon,thu 08:30, fri 14:00":              "Mon,Thu 08:30; Fri 14:00",
+		"mon 08:30; fri 14:00; mon 12:00;":      "Mon 08:30,12:00; Fri 14:00",
+		"2027-01-15 14:00, 2027-01-20 09:00":    "2027-01-15 14:00; 2027-01-20 09:00",
+		"2027-01-15 2027-01-20 14:00":           "2027-01-15 14:00; 2027-01-20 14:00",
+		"wed 10:00; 2027-01-15 14:00 and 15:00": "Wed 10:00; 2027-01-15 14:00,15:00",
 	} {
 		s, err := Parse(in)
 		if err != nil || s.String() != want {
 			t.Errorf("%q: %q, %v; want %q", in, s, err, want)
 			continue
 		}
-		if back, err := Parse(s.String()); err != nil || back != s {
+		if back, err := Parse(s.String()); err != nil || !reflect.DeepEqual(back, s) {
 			t.Errorf("%q does not read back: %+v, %v", s, back, err)
 		}
 	}
@@ -34,7 +47,11 @@ func TestParse(t *testing.T) {
 		"wed":                  "no time",
 		"10:00":                "no days",
 		"wed 24:00":            "not a time",
-		"wed 10:00 14:00":      "more than one time",
+		"wed 10:00; fri":       "no time",
+		"wed 10:00, fri":       "no time",
+		"wed 10:00; 14:00":     "no days",
+		"10:00 mon tue 14:00":  "no days",
+		";":                    "no time",
 		"wed 2027-01-15 10:00": "not both",
 		"onsdag 10:00":         `"onsdag"`,
 		"2027-02-30 10:00":     `"2027-02-30"`,
@@ -62,6 +79,11 @@ func TestNext(t *testing.T) {
 		{"mon 10:00", "2027-03-22 10:00", "2027-03-29 10:00"},
 		{"2027-01-15 14:00", "2026-12-25 12:00", "2027-01-15 14:00"},
 		{"2026-12-25 11:00", "2026-12-25 12:00", ""},
+		// The first of several.
+		{"daily 08:00,16:00", "2026-12-25 08:00", "2026-12-25 16:00"},
+		{"daily 08:00,16:00", "2026-12-25 16:00", "2026-12-26 08:00"},
+		{"wed 10:00; mon 14:00", "2026-12-25 12:00", "2026-12-28 14:00"},
+		{"2026-12-25 11:00; 2027-01-15 14:00", "2026-12-25 12:00", "2027-01-15 14:00"},
 	} {
 		s, err := Parse(c.when)
 		if err != nil {
@@ -109,6 +131,8 @@ func TestLast(t *testing.T) {
 		{"daily 10:00", "2026-12-29 09:59", "2026-12-28 10:00"},
 		{"wed 10:00", "2026-12-30 09:00", "2026-12-23 10:00"},
 		{"2026-12-25 11:00", "2026-12-29 11:00", "2026-12-25 11:00"},
+		{"daily 08:00,16:00", "2026-12-29 11:00", "2026-12-29 08:00"},
+		{"mon 14:00; wed 10:00", "2026-12-29 11:00", "2026-12-28 14:00"},
 	} {
 		s, err := Parse(c.when)
 		if err != nil {
@@ -138,6 +162,9 @@ func TestOnClock(t *testing.T) {
 		{"2027-03-28 02:30", "Europe/Oslo", "2027-03-27 12:00", "2027-03-28 02:30"},
 		{"daily 02:30", "Europe/Oslo", "2027-03-27 12:00", "2027-03-28 02:30"},
 		{"wed 10:00", "Europe/Oslo", "2027-03-27 12:00", "2027-03-31 10:00"},
+		{"daily 08:00,16:00", "Europe/Oslo", "2027-03-27 12:00", "2027-03-27 16:00"},
+		// 02:30 is shown as 03:30, which is another day's time.
+		{"sun 02:30; wed 03:30", "Europe/Oslo", "2027-03-27 12:00", "2027-03-28 02:30"},
 		{"2027-09-05 00:30", "America/Santiago", "2027-09-04 12:00", "2027-09-05 00:30"},
 		{"2027-01-01 00:00", "Asia/Tokyo", "2026-12-31 12:00", "2027-01-01 00:00"},
 	} {
@@ -160,5 +187,64 @@ func TestOnClock(t *testing.T) {
 		if got := s.OnClock(next, before); !got.Equal(next) {
 			t.Errorf("%s in its own zone moved from %s to %s", c.when, next, got)
 		}
+	}
+}
+
+// TestMoveClock: a time the clock skipped, with another of the schedule's
+// just after where it came, is the same after a restart, and its own in
+// another zone; the schedule is saved and read in between.
+func TestMoveClock(t *testing.T) {
+	oslo, err := time.LoadLocation("Europe/Oslo")
+	if err != nil {
+		t.Skip(err)
+	}
+	spec, err := Parse("daily 02:30,03:45")
+	if err != nil {
+		t.Fatal(err)
+	}
+	evening := time.Date(2027, 3, 27, 20, 0, 0, 0, oslo)
+	var s Schedule
+	s.SetNext(spec, evening)
+	if want := time.Date(2027, 3, 28, 3, 30, 0, 0, oslo); !s.Next.Equal(want) {
+		t.Fatalf("due %s, want %s", s.Next, want)
+	}
+	b, err := json.Marshal(s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		loc  *time.Location
+		want time.Time
+	}{{oslo, s.Next}, {time.UTC, time.Date(2027, 3, 28, 2, 30, 0, 0, time.UTC)}} {
+		var back Schedule
+		if err := json.Unmarshal(b, &back); err != nil {
+			t.Fatal(err)
+		}
+		if back.MoveClock(spec, evening.In(c.loc)); !back.Next.Equal(c.want) {
+			t.Errorf("in %s: due %s, want %s", c.loc, back.Next, c.want)
+		}
+	}
+}
+
+// TestParseIsBounded: many dates by many times are refused, in one rule or
+// several, before they are multiplied out.
+func TestParseIsBounded(t *testing.T) {
+	var dates, times []string
+	for d := range 1000 {
+		dates = append(dates, time.Date(2027, 1, 1+d, 0, 0, 0, 0, time.UTC).Format(dateForm))
+	}
+	for i := range 24 * 60 {
+		times = append(times, fmt.Sprintf("%02d:%02d", i/60, i%60))
+	}
+	for _, in := range []string{
+		strings.Join(append(dates, times...), " "),
+		strings.Join(dates, " 10:00; ") + " 10:00,11:00",
+	} {
+		if _, err := Parse(in); err == nil || !strings.Contains(err.Error(), "at most 1000") {
+			t.Errorf("%.40s…: %v", in, err)
+		}
+	}
+	if s, err := Parse(strings.Join(dates, " ") + " 10:00"); err != nil || len(s.rules) != 1000 {
+		t.Errorf("1000 times: %d, %v", len(s.rules), err)
 	}
 }
