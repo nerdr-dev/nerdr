@@ -107,6 +107,9 @@ type Model struct {
 	// along the panes (t ←): a key that is none of its commands is then
 	// typed to the pane walked to, as after walking along the tabs.
 	groupWalk bool
+	// groupBack is set while the prefix is on after esc out of a group: the
+	// prefix then starts a new command, rather than cancel.
+	groupBack bool
 
 	// cfgMod is the config file's time when last taken in; restartNoted
 	// the settings read only at start that the file has changed, and to
