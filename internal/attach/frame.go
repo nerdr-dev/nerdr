@@ -3,6 +3,7 @@ package attach
 import (
 	"encoding/binary"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 )
@@ -90,6 +91,29 @@ type Hello struct {
 	Features []string `json:"features,omitempty"`
 	Key      string   `json:"key"`
 	Env      []string `json:"env,omitempty"`
+	// Client names the nerdr that connects, for as long as it runs, and
+	// Yield has the core refuse it, with ByeTakenOver, while a client of
+	// another name is there: one that connects again by itself takes the
+	// core back from no other nerdr. Only the core can tell, as it lets
+	// the client in; one from before Yield lets it take over.
+	Client string `json:"client,omitempty"`
+	Yield  bool   `json:"yield,omitempty"`
+}
+
+// Again is how a client connects again to a core it was connected to.
+type Again struct {
+	// Anew is over a connection of its own, the one before being open but
+	// quiet: nothing that one shares may be used.
+	Anew bool
+	// TakeBack is at the user's word, from another nerdr too.
+	TakeBack bool
+}
+
+// TakenOver reports whether err is a core refusing a client that yields to
+// another nerdr there.
+func TakenOver(err error) bool {
+	var r *RefusedError
+	return errors.As(err, &r) && r.Reason == ByeTakenOver
 }
 
 // Welcome is the core's answer to a client it lets in.

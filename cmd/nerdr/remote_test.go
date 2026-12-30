@@ -100,12 +100,21 @@ func TestDialServerChecked(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv(EnvSSH, ssh)
-	for _, again := range []bool{false, true} {
+	for _, again := range []*attach.Again{nil, {}} {
 		if _, err := dialServer(config.Server{Name: "box", Folder: "x'; touch /tmp/pwned; '"}, again, nil); err == nil {
 			t.Fatal("dialed")
 		}
 	}
 	if _, err := os.Stat(ran); err == nil {
 		t.Fatal("ssh ran")
+	}
+}
+
+// TestSSHAnew: a connection made anew after a sleep goes through none ssh
+// shares, and still asks for no password.
+func TestSSHAnew(t *testing.T) {
+	got := strings.Join(sshAgainArgv("box", "~", &attach.Again{Anew: true}), " ")
+	if !strings.Contains(got, "-o ControlPath=none -- box ") || !strings.Contains(got, "BatchMode=yes") {
+		t.Errorf("runs %s", got)
 	}
 }

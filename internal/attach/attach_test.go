@@ -305,6 +305,112 @@ func TestTakeOver(t *testing.T) {
 	}
 }
 
+// TestYield: a client connecting again by itself takes the core over from
+// its own old connection, but not from another nerdr; at the user's word it
+// does, and it comes in when no one is there.
+func TestYield(t *testing.T) {
+	s, sock, key, clients := listen(t, takeAll)
+	dial := func(h Hello) (*Conn, error) {
+		c, _, err := Dial(sock, key, h)
+		if err == nil {
+			t.Cleanup(func() { c.Close("") })
+			sc := <-clients
+			go func() { // as a core reads: so it sees the client close
+				for {
+					if _, err := sc.Recv(); err != nil {
+						return
+					}
+				}
+			}()
+		}
+		return c, err
+	}
+	if _, err := dial(Hello{Client: "laptop"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := dial(Hello{Client: "laptop", Yield: true}); err != nil {
+		t.Fatalf("from its own old connection: %v", err)
+	}
+	desk, err := dial(Hello{Client: "desk"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	at := s.Current()
+	if _, err := dial(Hello{Client: "laptop", Yield: true}); !TakenOver(err) {
+		t.Fatalf("from another nerdr: %v", err)
+	}
+	if s.Current() != at {
+		t.Error("the other nerdr lost the core")
+	}
+	desk.Close("")
+	for deadline := time.Now().Add(5 * time.Second); s.Current() != nil && time.Now().Before(deadline); {
+		time.Sleep(5 * time.Millisecond)
+	}
+	if _, err := dial(Hello{Client: "laptop", Yield: true}); err != nil {
+		t.Fatalf("with no one there: %v", err)
+	}
+	if _, err := dial(Hello{Client: "desk"}); err != nil {
+		t.Fatalf("at the user's word: %v", err)
+	}
+}
+
+// TestLetInInOrder: a client held up as the core is given it does not come
+// to the core after one that took over from it.
+func TestLetInInOrder(t *testing.T) {
+	d := dir(t)
+	sock, key := filepath.Join(d, "s"), filepath.Join(d, "k")
+	entered, release := make(chan string, 2), make(chan struct{})
+	var mu sync.Mutex
+	var order []string
+	s, err := Listen(sock, key, Config{Check: takeAll, Client: func(_ *Conn, h Hello) {
+		entered <- h.Client
+		if h.Client == "first" {
+			<-release
+		}
+		mu.Lock()
+		order = append(order, h.Client)
+		mu.Unlock()
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { s.Close("") })
+	first, _, err := Dial(sock, key, Hello{Client: "first", Yield: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer first.Close("")
+	<-entered
+	in := make(chan error, 1)
+	go func() {
+		c, _, err := Dial(sock, key, Hello{Client: "second"})
+		if err == nil {
+			t.Cleanup(func() { c.Close("") })
+		}
+		in <- err
+	}()
+	select {
+	case <-entered:
+		t.Error("the second is given to the core with the first on its way")
+	case <-time.After(200 * time.Millisecond):
+	}
+	close(release)
+	if err := <-in; err != nil {
+		t.Fatal(err)
+	}
+	for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(5 * time.Millisecond) {
+		mu.Lock()
+		got := strings.Join(order, " ")
+		mu.Unlock()
+		if got == "first second" {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("the core is given %q", got)
+		}
+	}
+}
+
 func TestNoCore(t *testing.T) {
 	d := dir(t)
 	_ = ensureDir(d)

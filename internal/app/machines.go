@@ -119,6 +119,7 @@ func (m *Model) connectAgain(mc *fleet.Machine) tea.Cmd {
 		return m.login(s)
 	}
 	mc.Gone, mc.Away, mc.LoginWait = "", true, 0
+	mc.TakeBack = true
 	m.fleet.Bump()
 	m.toast(m.goneToast(mc))
 	return m.redialCore(mc)

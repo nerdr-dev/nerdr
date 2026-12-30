@@ -23,7 +23,7 @@ import (
 // socket of its own that says it is nerdr *version, as a core's does; and
 // restart, which ends that socket, as a core that ends does, and opens it
 // again saying *version as it is by then: the core started again, updated.
-func versionedBox(t *testing.T, version *string) (dial func() (*attach.Conn, error), restart func()) {
+func versionedBox(t *testing.T, version *string) (dial func(attach.Again) (*attach.Conn, error), restart func()) {
 	t.Helper()
 	c := &core.Core{Root: t.TempDir(), Wake: make(chan struct{}, 1), Cfg: config.Config{Install: "x"}}
 	pane, err := term.Start([]string{"sh", "-c", "echo box-ready; sleep 30"}, t.TempDir(), os.Environ(), 80, 20, c.Notify)
@@ -64,7 +64,7 @@ func versionedBox(t *testing.T, version *string) (dial func() (*attach.Conn, err
 	}
 	listen()
 	t.Cleanup(func() { srv.Close("") })
-	dial = func() (*attach.Conn, error) {
+	dial = func(attach.Again) (*attach.Conn, error) {
 		cn, _, err := attach.Dial(sock, key, attach.Hello{Version: "0.9.1"})
 		return cn, err
 	}
@@ -102,7 +102,7 @@ func TestSettingsShowEachMachinesVersion(t *testing.T) {
 	m.SetVersion("0.9.1")
 	version := "0.9.0"
 	dial, restart := versionedBox(t, &version)
-	conn, err := dial()
+	conn, err := dial(attach.Again{})
 	if err != nil {
 		t.Fatalf("a core of another version, of the same protocol, refused: %v", err)
 	}

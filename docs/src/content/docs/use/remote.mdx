@@ -45,6 +45,15 @@ lose the connection, and they work on there. Run `nerdr connect` again to
 see them. While the connection is down, nerdr tries again on its own, for
 as long as it runs.
 
+When your laptop wakes from sleep, nerdr checks that each server still
+answers. One that does not within a second is connected to again at once,
+and nerdr stays usable meanwhile. If SSH needs a password for that, nerdr
+waits for the old connection to answer or close first.
+
+One nerdr at a time shows a core: the last to connect takes over. One that
+connects again on its own does not take the core back from another nerdr,
+when nerdr on the server is of a version that can tell.
+
 The server's name is shown in the tab bar. `nerdr` must be on the PATH
 of a login shell on the server (`$SHELL -lc`): set it up in `~/.profile`
 or `~/.zprofile`, not only in `~/.bashrc`.
@@ -343,7 +352,9 @@ Host box
 ```
 
 nerdr's own attempts to connect again then go through that connection,
-without asking for a password.
+without asking for a password. The exception is right after your laptop
+wakes and the server does not answer: the shared connection may be dead
+then, so nerdr makes one of its own.
 
 ### Agents that stop when you log out
 

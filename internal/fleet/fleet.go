@@ -39,7 +39,7 @@ type Machine struct {
 	Version string
 	// Redial connects to the core again, should the connection close; nil
 	// when there is no way to. Away is set while the client is without it.
-	Redial func() (*attach.Conn, error)
+	Redial func(attach.Again) (*attach.Conn, error)
 	Away   bool
 	// Err is why the last try to connect again failed, while Away.
 	Err string
@@ -50,6 +50,17 @@ type Machine struct {
 	// and lets go of what it connected, once it is no longer the last.
 	// Read by the tries' goroutines.
 	Tries atomic.Int64
+	// Trying is the try under way, as Tries counts it, 0 when none is: one
+	// may be while the client is not Away, a core that was quiet having
+	// answered over its old connection meanwhile. See TryUnderWay.
+	Trying int64
+	// TakeBack is set from the user asking to connect to the core again
+	// until it is: that another client took it over is then no reason to
+	// stop trying.
+	TakeBack bool
+	// Owed is what the core is still to be asked, in order, once the
+	// client is not without it.
+	Owed []Owed
 	// Gone is why the client is without the core for good, "" while it
 	// is not: the core ended and did not come back, or another client
 	// took it over. Its tabs are shown greyed, until the user connects to
@@ -60,6 +71,20 @@ type Machine struct {
 	Said    core.ClientState
 	Pending []core.Event
 }
+
+// Owed is a request a core could not be asked as it came up, for job Job.
+// Step is one the job goes on with, let go of when the job is given up; any
+// other lets go of what the core has of the job, and is harmless when the
+// core has nothing more of it.
+type Owed struct {
+	Job  string
+	Req  core.Request
+	Step bool
+}
+
+// TryUnderWay reports whether the last try to connect again has not come
+// to an end, nor been given up.
+func (mc *Machine) TryUnderWay() bool { return mc.Trying != 0 && mc.Trying == mc.Tries.Load() }
 
 // Told is what the client is given of a machine's core: the message, and
 // the machine it is of. See Machine.Tell.

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"reflect"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/nerdr-dev/nerdr/internal/attach"
@@ -32,6 +33,10 @@ type CoreConn struct {
 	gen    int // of the connection, one more each Reconnect
 	more   chan struct{}
 	lastID int64
+	// probe is the id of the sign of life core was last asked for, 0 once
+	// it came, and quiet is set while core gives none; see slept.go.
+	probe int64
+	quiet *atomic.Bool
 
 	// resync is the id of the ResendParts asked for when a patch could
 	// not be taken, 0 when none is: until it is done, the copy is not
@@ -52,11 +57,17 @@ type InboxMsg struct{}
 // CoreGoneMsg tells the client the connection to core has closed; Why is
 // what core said as it closed it, "" when it said nothing, as when it
 // crashed.
-type CoreGoneMsg struct{ Why string }
+type CoreGoneMsg struct {
+	Why string
+	gen int // of the connection; see Past
+}
 
 // ErrCoreGone is what waiting for core comes to once the connection has
 // closed.
 var ErrCoreGone = errors.New("the connection to nerdr's core has closed")
+
+// ErrNotAsked is an ErrCoreGone of a request that never went to core.
+var ErrNotAsked = fmt.Errorf("%w", ErrCoreGone)
 
 // RunWait is how long Run waits for core to do a request.
 var RunWait = 10 * time.Second
@@ -81,8 +92,13 @@ func (cc *CoreConn) Reconnect(conn *attach.Conn) {
 	cc.gen++
 	gen := cc.gen
 	cc.conn, cc.inbox, cc.closed = conn, nil, false
+	quiet := new(atomic.Bool)
+	cc.probe, cc.quiet = 0, quiet
 	cc.mu.Unlock()
-	cc.Screens = newScreenClient(conn, cc.C.ID, cc.tell, func(b []byte) { cc.got(gen, conn, b) })
+	cc.Screens = newScreenClient(conn, cc.C.ID, cc.tell, func(b []byte) { cc.got(gen, conn, b) }, quiet)
+	if conn.Far {
+		go cc.watchSleep(gen, conn)
+	}
 }
 
 // got takes a message of core's over conn into the inbox; nil is the
@@ -99,13 +115,14 @@ func (cc *CoreConn) got(gen int, conn *attach.Conn, b []byte) {
 		cc.inbox = append(cc.inbox, b)
 	}
 	first := len(cc.inbox) == 1 || b == nil
+	again := cc.answered(b)
 	cc.mu.Unlock()
-	select {
-	case cc.more <- struct{}{}:
-	default:
+	cc.wakeRun()
+	if again {
+		cc.tell(CoreAnswerMsg{})
 	}
 	if b == nil {
-		cc.tell(CoreGoneMsg{Why: conn.Why()})
+		cc.tell(CoreGoneMsg{Why: conn.Why(), gen: gen})
 	} else if first {
 		cc.tell(InboxMsg{})
 	}
@@ -121,19 +138,21 @@ func (cc *CoreConn) Take() []Event {
 // Run has core do r, and waits until it has, taking in what core sends
 // meanwhile: the copy then shows what came of r, as a client in core's
 // own process would see it. What core told the client is returned, in
-// order. C.Mu is held.
+// order. It does not wait for a core that is quiet (see slept.go). C.Mu is
+// held.
 func (cc *CoreConn) Run(r Request) ([]Event, error) {
 	b, err := cc.encode(r)
 	if err != nil {
 		return nil, err
 	}
 	cc.mu.Lock()
-	cc.lastID++
-	id := cc.lastID
-	conn := cc.conn // Reconnect replaces it
+	var id int64
+	if !cc.quiet.Load() {
+		id = cc.ask(b)
+	}
 	cc.mu.Unlock()
-	if conn == nil || !conn.Send("", wire(wireAsked, askedWire{ID: id, Req: b})) {
-		return nil, ErrCoreGone
+	if id == 0 {
+		return nil, ErrNotAsked
 	}
 	var evs []Event
 	deadline := time.After(RunWait)
@@ -144,7 +163,7 @@ func (cc *CoreConn) Run(r Request) ([]Event, error) {
 			return evs, nil
 		}
 		cc.mu.Lock()
-		closed := cc.closed && len(cc.inbox) == 0
+		closed := (cc.closed || cc.quiet.Load()) && len(cc.inbox) == 0
 		cc.mu.Unlock()
 		if closed {
 			return evs, ErrCoreGone
@@ -155,6 +174,21 @@ func (cc *CoreConn) Run(r Request) ([]Event, error) {
 			return evs, fmt.Errorf("nerdr's core did not do %T in %v", r, RunWait)
 		}
 	}
+}
+
+// ask sends the request b encodes, to be told when it is done, and is its
+// id, 0 when it could not go. cc.mu is held from the id being given until
+// the request is queued, for core to do them in the order of their ids:
+// behindWire says by the last id which are done.
+func (cc *CoreConn) ask(b []byte) int64 {
+	if cc.conn == nil {
+		return 0
+	}
+	cc.lastID++
+	if !cc.conn.Send("", wire(wireAsked, askedWire{ID: cc.lastID, Req: b})) {
+		return 0
+	}
+	return cc.lastID
 }
 
 // Send has core do r, waiting for nothing: what the user does in a screen,
@@ -292,11 +326,9 @@ func (cc *CoreConn) askResync() {
 		return
 	}
 	cc.mu.Lock()
-	cc.lastID++
-	id := cc.lastID
-	conn, gen := cc.conn, cc.gen
+	id, gen := cc.ask(b), cc.gen
 	cc.mu.Unlock()
-	if conn != nil && conn.Send("", wire(wireAsked, askedWire{ID: id, Req: b})) {
+	if id != 0 {
 		cc.resync, cc.resyncGen = id, gen
 	}
 }

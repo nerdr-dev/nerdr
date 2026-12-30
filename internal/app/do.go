@@ -1,6 +1,9 @@
 package app
 
 import (
+	"errors"
+	"slices"
+
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/nerdr-dev/nerdr/internal/core"
@@ -73,6 +76,67 @@ func (m *Model) doOn(mc *fleet.Machine, r core.Request) tea.Cmd {
 		return m.doRemote(mc, r)
 	}
 	return fromCore(r.Do(&mc.Core))
+}
+
+// stepOn has the core of mc do r, a step of job, now or, the client being
+// without the core just then, once it is not: a core that went quiet may
+// answer again over the same connection, and the job then goes on.
+func (m *Model) stepOn(mc *fleet.Machine, job string, r core.Request) tea.Cmd {
+	return m.oweOn(mc, fleet.Owed{Job: job, Req: r, Step: true})
+}
+
+// endOn has the core of mc do r, which ends what it has of job, as stepOn;
+// also when the job is given up meanwhile.
+func (m *Model) endOn(mc *fleet.Machine, job string, r core.Request) tea.Cmd {
+	return m.oweOn(mc, fleet.Owed{Job: job, Req: r})
+}
+
+// oweOn asks o of the core of mc, or keeps it for payOwed.
+func (m *Model) oweOn(mc *fleet.Machine, o fleet.Owed) tea.Cmd {
+	if mc.Conn == nil && !mc.Core.Copy {
+		return fromCore(o.Req.Do(&mc.Core))
+	}
+	if mc.Conn == nil || mc.Away || mc.Gone != "" {
+		mc.Owed = append(mc.Owed, o)
+		return nil
+	}
+	m.sayState(mc)
+	evs, err := mc.Conn.Run(o.Req)
+	// An end not known to be done is asked again: twice does no harm. A
+	// step is asked again only when it never went.
+	if errors.Is(err, core.ErrNotAsked) || !o.Step && errors.Is(err, core.ErrCoreGone) {
+		mc.Owed = append(mc.Owed, o)
+	} else if err != nil {
+		m.toast(err.Error())
+	}
+	return m.told(mc, evs)
+}
+
+// payOwed asks the core of mc what it is still to be asked, once the client
+// is not without it.
+func (m *Model) payOwed(mc *fleet.Machine) tea.Cmd {
+	if mc.Away || mc.Gone != "" || !mc.Conn.Answers() {
+		return nil
+	}
+	owed := mc.Owed
+	mc.Owed = nil
+	var cmds []tea.Cmd
+	for _, o := range owed {
+		if r := m.spinoffRun; r != nil && o.Step && o.Job == r.job && r.expired() {
+			cmds = append(cmds, m.spinoffRunExpired())
+			continue
+		}
+		cmds = append(cmds, m.oweOn(mc, o))
+	}
+	return tea.Batch(cmds...)
+}
+
+// dropSteps lets go of the steps of job no core was asked yet: the job is
+// given up.
+func (m *Model) dropSteps(job string) {
+	for _, mc := range m.fleet.Machines() {
+		mc.Owed = slices.DeleteFunc(mc.Owed, func(o fleet.Owed) bool { return o.Step && o.Job == job })
+	}
 }
 
 // saveLayout has core save the session, with how the TUI lays out the

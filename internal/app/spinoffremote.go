@@ -40,8 +40,21 @@ type spinoffRun struct {
 	size, sent  int64
 	// wait is the answer the run waits for: any other is not taken.
 	wait spinoffWait
+	// asked is when the hold was asked for, by the wall clock, which goes
+	// on as this machine sleeps; see expired.
+	asked time.Time
 	// froms are the tab's repositories the commits are bundled from.
 	froms []string
+}
+
+// spinoffHoldMargin is how long before the tab's core lets go of its hold
+// the run counts it as gone: the tab is still to be made, and told of.
+const spinoffHoldMargin = time.Minute
+
+// expired reports whether the tab's core may have let go of the part since
+// it was asked to hold it (core.SpinoffHoldFor), for another to answer.
+func (r *spinoffRun) expired() bool {
+	return !r.asked.IsZero() && time.Now().Round(0).Sub(r.asked.Round(0)) > core.SpinoffHoldFor-spinoffHoldMargin
 }
 
 // spinoffWait is what a spinoffRun waits for: each step is asked for once
@@ -175,7 +188,7 @@ func (m *Model) spinoffRemote(d *spinoffDialog, kind agents.Kind, name string, r
 	if len(t.Worktrees) > 0 {
 		parent.Branch = t.Worktrees[0].Branch
 	}
-	r := &spinoffRun{job: core.NewJobID(), ref: m.fleet.Ref(t), from: from, to: to}
+	r := &spinoffRun{job: core.NewJobID(), ref: m.fleet.Ref(t), from: from, to: to, asked: time.Now().Round(0)}
 	r.land = core.SpinoffLand{Job: r.job, Part: pt, Kind: kind, Name: name, Group: group, Repos: wheres,
 		Parent: parent, Reuse: reuse, Elsewhere: elsewhere}
 	r.reuse, r.froms = reuse, froms
@@ -183,7 +196,7 @@ func (m *Model) spinoffRemote(d *spinoffDialog, kind agents.Kind, name string, r
 	// Held first, so nothing else answers the part while it is made here:
 	// the tab's core knows of it only at the end.
 	r.busy = "making " + name + " on " + machineLabel(to) + "…"
-	cmd := m.doOn(from, core.SpinoffHold{Job: r.job, T: r.ref, Part: pt.ID, Busy: r.busy})
+	cmd := m.stepOn(from, r.job, core.SpinoffHold{Job: r.job, T: r.ref, Part: pt.ID, Busy: r.busy})
 	if spinoffHoldWait > 0 {
 		job := r.job
 		cmd = tea.Batch(cmd, tea.Tick(spinoffHoldWait, func(time.Time) tea.Msg { return spinoffHoldLateMsg{job: job} }))
@@ -218,7 +231,7 @@ func (m *Model) spinoffHeld() tea.Cmd {
 	r.held = true
 	if r.reuse {
 		r.busy, r.packed, r.wait = "bundling the commits…", true, waitPack
-		return m.doOn(r.from, core.SpinoffPack{Job: r.job, T: r.ref, Repos: r.froms, Commits: r.land.Part.Commits})
+		return m.stepOn(r.from, r.job, core.SpinoffPack{Job: r.job, T: r.ref, Repos: r.froms, Commits: r.land.Part.Commits})
 	}
 	return m.spinoffLand()
 }
@@ -226,9 +239,18 @@ func (m *Model) spinoffHeld() tea.Cmd {
 // spinoffLand has the target make the tab of the part being made there.
 func (m *Model) spinoffLand() tea.Cmd {
 	r := m.spinoffRun
+	if r.expired() {
+		return m.spinoffRunExpired()
+	}
 	r.wait = waitLand
 	r.busy = "making " + r.land.Name + " on " + machineLabel(r.to) + "…"
-	return m.doOn(r.to, r.land)
+	return m.stepOn(r.to, r.job, r.land)
+}
+
+// spinoffRunExpired gives up the run, its hold too old: a tab made now
+// might not count for the part, answered another way since.
+func (m *Model) spinoffRunExpired() tea.Cmd {
+	return m.spinoffRunFail("it took too long, and " + machineLabel(m.spinoffRun.from) + " holds the part no longer: make it again")
 }
 
 // onSpinoffRun takes what a core told of the part being made on another
@@ -257,7 +279,7 @@ func (m *Model) onSpinoffRun(ev core.Event) (cmd tea.Cmd) {
 		r.wait = waitChunk
 		r.size, r.land.Size, r.land.Sum = ev.Size, ev.Size, ev.Sum
 		r.busy = "carrying the commits over to " + machineLabel(r.to) + "…"
-		return m.doOn(r.from, core.MoveChunk{Job: r.job, Off: 0})
+		return m.stepOn(r.from, r.job, core.MoveChunk{Job: r.job, Off: 0})
 	case core.MoveChunkMsg:
 		if ev.Job != r.job || r.wait != waitChunk || ev.Off != r.sent {
 			return nil
@@ -269,7 +291,7 @@ func (m *Model) onSpinoffRun(ev core.Event) (cmd tea.Cmd) {
 			return m.spinoffRunFail("the pack ended early")
 		}
 		r.put, r.wait = true, waitPut
-		return m.doOn(r.to, core.MovePut{Job: r.job, Off: ev.Off, Data: ev.Data})
+		return m.stepOn(r.to, r.job, core.MovePut{Job: r.job, Off: ev.Off, Data: ev.Data})
 	case core.MovePutMsg:
 		if ev.Job != r.job || r.wait != waitPut || ev.Off != r.sent {
 			return nil
@@ -280,7 +302,7 @@ func (m *Model) onSpinoffRun(ev core.Event) (cmd tea.Cmd) {
 		r.sent = min(r.size, ev.Off+move.Chunk)
 		if r.sent < r.size {
 			r.wait = waitChunk
-			return m.doOn(r.from, core.MoveChunk{Job: r.job, Off: r.sent})
+			return m.stepOn(r.from, r.job, core.MoveChunk{Job: r.job, Off: r.sent})
 		}
 		return m.spinoffLand()
 	case core.SpinoffLandedMsg:
@@ -296,9 +318,9 @@ func (m *Model) onSpinoffRun(ev core.Event) (cmd tea.Cmd) {
 		defer func() { cmd = tea.Batch(cmd, m.spinoffParkedNext()) }()
 		o := ev.Outcome
 		o.Machine = machineName(r.to)
-		cmds := []tea.Cmd{m.doOn(r.from, core.SpinoffNext{T: r.ref, Outcome: o, Job: r.job})}
+		cmds := []tea.Cmd{m.endOn(r.from, r.job, core.SpinoffNext{T: r.ref, Outcome: o, Job: r.job})}
 		if r.packed {
-			cmds = append(cmds, m.doOn(r.from, core.SpinoffPackDrop{Job: r.job}))
+			cmds = append(cmds, m.endOn(r.from, r.job, core.SpinoffPackDrop{Job: r.job}))
 		}
 		return tea.Batch(append(cmds, m.spinoffFindAgain())...)
 	}
@@ -315,20 +337,18 @@ func (m *Model) spinoffRunFail(why string) (cmd tea.Cmd) {
 	}
 	m.spinoffRun = nil
 	defer func() { cmd = tea.Batch(cmd, m.spinoffParkedNext()) }()
-	var cmds []tea.Cmd
-	if !grey(r.from) {
-		// Asked for, held or not yet said to be: the release goes after
-		// the hold, to the same core, so it lets go of one an answer is
-		// still on its way for. Gone, its core lets go of it in time
-		// (core.SpinoffHoldFor).
-		cmds = append(cmds, m.doOn(r.from, core.SpinoffHold{Job: r.job, T: r.ref, Part: r.land.Part.ID, Release: true,
-			Branch: r.land.Name, Err: why}))
+	m.dropSteps(r.job)
+	// The hold asked for, held or not yet said to be: the release goes
+	// after it, to the same core, so it lets go of one an answer is still
+	// on its way for. Gone, its core lets go of it in time
+	// (core.SpinoffHoldFor).
+	cmds := []tea.Cmd{m.endOn(r.from, r.job, core.SpinoffHold{Job: r.job, T: r.ref, Part: r.land.Part.ID, Release: true,
+		Branch: r.land.Name, Err: why})}
+	if r.packed {
+		cmds = append(cmds, m.endOn(r.from, r.job, core.SpinoffPackDrop{Job: r.job}))
 	}
-	if r.packed && !grey(r.from) {
-		cmds = append(cmds, m.doOn(r.from, core.SpinoffPackDrop{Job: r.job}))
-	}
-	if r.put && !grey(r.to) {
-		cmds = append(cmds, m.doOn(r.to, core.MoveDrop{Job: r.job}))
+	if r.put {
+		cmds = append(cmds, m.endOn(r.to, r.job, core.MoveDrop{Job: r.job}))
 	}
 	if t := m.fleet.ByRef(r.ref); t != nil {
 		cmds = append(cmds, m.spinoffFailed(t, r.land.Part.ID, r.land.Name, why))

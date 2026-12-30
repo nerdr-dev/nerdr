@@ -274,7 +274,7 @@ func TestFleetTakenOverIsGrey(t *testing.T) {
 	dialed := 0
 	locked(m, func() {
 		mc = m.fleet.Named("box")
-		mc.Redial = func() (*attach.Conn, error) {
+		mc.Redial = func(attach.Again) (*attach.Conn, error) {
 			dialed++
 			return dial()
 		}
@@ -640,8 +640,8 @@ func TestFleetLoginGoesToSsh(t *testing.T) {
 	m, _, _, told := remoteTUI(t, "sh", "-c", `echo here-ready; sleep 30`)
 	var typed string
 	locked(m, func() {
-		m.SetDial(func(s config.Server, again bool, tty *os.File) (*attach.Conn, error) {
-			if again || tty == nil {
+		m.SetDial(func(s config.Server, again *attach.Again, tty *os.File) (*attach.Conn, error) {
+			if again != nil || tty == nil {
 				return nil, errors.New("no terminal to ask on")
 			}
 			_, _ = tty.WriteString("box's password: ")
@@ -697,7 +697,7 @@ func TestFleetLoginShowsStars(t *testing.T) {
 	read := make(chan string, 1)
 	locked(m, func() {
 		m.cfg().Servers = []config.Server{s}
-		m.SetDial(func(_ config.Server, _ bool, tty *os.File) (*attach.Conn, error) {
+		m.SetDial(func(_ config.Server, _ *attach.Again, tty *os.File) (*attach.Conn, error) {
 			tm, err := unix.IoctlGetTermios(int(tty.Fd()), getTermios)
 			if err != nil {
 				return nil, err
@@ -761,7 +761,7 @@ func TestFleetLoginKeepsSshRunning(t *testing.T) {
 	var box *attach.Conn
 	locked(m, func() {
 		m.cfg().Servers = []config.Server{s}
-		m.SetDial(func(_ config.Server, _ bool, tty *os.File) (*attach.Conn, error) {
+		m.SetDial(func(_ config.Server, _ *attach.Again, tty *os.File) (*attach.Conn, error) {
 			ssh := exec.Command("sleep", "30")
 			ssh.ExtraFiles = []*os.File{tty}
 			ssh.SysProcAttr = &syscall.SysProcAttr{Setsid: true, Setctty: true, Ctty: 3}
@@ -889,7 +889,7 @@ func TestFleetRemovedWhileConnecting(t *testing.T) {
 	locked(m, func() {
 		m.cfg().Servers = []config.Server{{Name: "box"}}
 		mc = m.fleet.Named("box")
-		mc.Redial = func() (*attach.Conn, error) {
+		mc.Redial = func(attach.Again) (*attach.Conn, error) {
 			close(dialing)
 			<-release
 			a, b, err := attach.Pair()

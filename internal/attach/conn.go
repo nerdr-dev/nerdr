@@ -27,6 +27,9 @@ var (
 // blocks: a goroutine of its own writes what waits.
 type Conn struct {
 	c net.Conn
+	// Far is set, before the connection is used, when the other end is on
+	// another machine: a sleep of this one may leave it open but dead.
+	Far bool
 
 	mu     sync.Mutex
 	cond   *sync.Cond

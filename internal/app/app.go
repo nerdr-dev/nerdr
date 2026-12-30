@@ -11,6 +11,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/nerdr-dev/nerdr/internal/attach"
 	"github.com/nerdr-dev/nerdr/internal/config"
 	"github.com/nerdr-dev/nerdr/internal/core"
 	"github.com/nerdr-dev/nerdr/internal/fleet"
@@ -732,6 +733,14 @@ func (m *Model) updateOn(mc *fleet.Machine, msg tea.Msg) tea.Cmd {
 		return cmd
 
 	case core.CoreGoneMsg:
+		if mc.Conn.Past(msg) {
+			return nil // one the TUI has gone on from: see coreBack
+		}
+		if mc.TryUnderWay() {
+			// What was asked over it is let go of as the try ends, when
+			// the core can be told (see letGo).
+			return m.coreGone(mc, msg.Why)
+		}
 		// What a move asked of it will not be answered; the core gives
 		// the move up itself (see core's movesGone).
 		moved := m.moveMachineGone(mc)
@@ -742,6 +751,18 @@ func (m *Model) updateOn(mc *fleet.Machine, msg tea.Msg) tea.Cmd {
 		// it is gone as for any other end. The TUI itself goes on.
 		m.Notice("the core of " + machineLabel(mc) + " panicked: " + msg.Value)
 		return nil
+
+	case core.CoreAnswerMsg:
+		return m.coreAnswer(mc)
+
+	case coreTakenMsg:
+		if msg.try != mc.Tries.Load() {
+			return nil
+		}
+		return m.goneFor(mc, attach.ByeTakenOver, attach.ByeTakenOver)
+
+	case coreAnswersMsg:
+		return m.onCoreAnswers(mc, msg)
 
 	case coreBackMsg:
 		return m.coreBack(mc, msg.conn, msg.try)

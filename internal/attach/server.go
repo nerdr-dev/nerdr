@@ -24,7 +24,8 @@ type Config struct {
 	// must refuse a peer it cannot place. Required.
 	Check func(p hooks.Peer) string
 	// Client is given each client let in, on a goroutine of the server's:
-	// the one before it has been told it was taken over.
+	// the one before it has been told it was taken over. The next is let in
+	// only once it returns.
 	Client func(c *Conn, h Hello)
 }
 
@@ -41,10 +42,16 @@ type Server struct {
 	key  string
 
 	once sync.Once
+	// letIn is held from a client being looked at, whether it yields, until
+	// Config.Client has it: the core is given the clients in the order they
+	// become the current one, the last being that.
+	letIn sync.Mutex
 
 	mu  sync.Mutex
 	cur *Conn
-	all map[net.Conn]bool
+	// curClient is Hello.Client of cur's.
+	curClient string
+	all       map[net.Conn]bool
 	// closed is set as Close begins: a connection accepted after it is
 	// closed at once, as Close may already have closed all it knew of.
 	closed bool
@@ -195,7 +202,17 @@ func (s *Server) serve(c net.Conn) {
 		refuse(genMismatch(h, s.cfg.Version))
 		return
 	}
+	s.letIn.Lock()
+	s.mu.Lock()
+	taken := h.Yield && s.cur != nil && s.curClient != h.Client
+	s.mu.Unlock()
+	if taken {
+		s.letIn.Unlock()
+		refuse(ByeTakenOver)
+		return
+	}
 	if err := writeJSON(c, frameWelcome, Welcome{Gen: Generation, Version: s.cfg.Version, Features: s.cfg.Features}); err != nil {
+		s.letIn.Unlock()
 		_ = c.Close()
 		forget()
 		return
@@ -207,12 +224,13 @@ func (s *Server) serve(c net.Conn) {
 	s.mu.Lock()
 	if s.closed {
 		s.mu.Unlock()
+		s.letIn.Unlock()
 		cn.shut()
 		forget()
 		return
 	}
 	old := s.cur
-	s.cur = cn
+	s.cur, s.curClient = cn, h.Client
 	s.mu.Unlock()
 	if old != nil {
 		old.Close(ByeTakenOver)
@@ -220,6 +238,7 @@ func (s *Server) serve(c net.Conn) {
 	if s.cfg.Client != nil {
 		s.cfg.Client(cn, h)
 	}
+	s.letIn.Unlock()
 	<-cn.Done()
 	s.mu.Lock()
 	if s.cur == cn {
