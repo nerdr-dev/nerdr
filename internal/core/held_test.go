@@ -3,7 +3,9 @@ package core
 import (
 	"github.com/nerdr-dev/nerdr/internal/plugin"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"syscall"
 	"testing"
@@ -484,15 +486,23 @@ func TestAnAgentThatEndedIsTakenUpWithItsStart(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	script := agentScript(t, "exit 0\n")
+	script := agentScript(t, "until [ -e \"$0.end\" ]; do sleep 0.02; done\n")
 	a, tabA := heldCore(t, clA, script)
 	a.Start(tabA, false)
 	if tabA.Pane == nil || tabA.PidStart == 0 {
 		t.Fatalf("not started, or no start: %s", tabA.Err)
 	}
 	pid, start := tabA.Pane.Pid(), tabA.PidStart
-	clA.Close() // the core is gone before it saw the exit, so it is not reaped
-	time.Sleep(100 * time.Millisecond)
+	clA.Close()
+	// It ends only now: a core that saw its exit would have had it reaped.
+	if err := os.WriteFile(script+".end", nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "the agent to end", func() bool {
+		out, _ := exec.Command("ps", "-o", "stat=", "-p", strconv.Itoa(pid)).Output()
+		stat := strings.TrimSpace(string(out))
+		return stat == "" || stat[0] == 'Z'
+	})
 
 	clB, err := h.Connect()
 	if err != nil {
