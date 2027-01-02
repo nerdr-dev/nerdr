@@ -724,6 +724,10 @@ func (m *Core) SpawnPrepared(t *Tab, l agents.Launch, resume bool, prep SpawnPre
 	t.Worked = false
 	t.Tasked, t.TakenUp = len(first) > 0, false
 	t.FirstToCome, t.DraftHolds = len(first) > 0 || l.Task, false
+	// A message typed in to the program before this one is not this
+	// one's to take up: the enter after it is dropped (see PressEnter),
+	// and the queue would wait for it for good.
+	t.AwaitWork = false
 	t.Err = ""
 	t.Changed = time.Now()
 	m.Tell(StartedMsg{A: m.Ref(t)})

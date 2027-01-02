@@ -3,8 +3,12 @@ package core
 import (
 	"slices"
 	"testing"
+	"time"
 
+	"github.com/nerdr-dev/nerdr/internal/agents"
+	"github.com/nerdr-dev/nerdr/internal/detect"
 	"github.com/nerdr-dev/nerdr/internal/spawn"
+	"github.com/nerdr-dev/nerdr/internal/state"
 )
 
 // recorder starts programs as spawn.Local does, and keeps what it was
@@ -38,5 +42,42 @@ func TestTerminalStartsThroughSpawner(t *testing.T) {
 	}
 	if p.Shell.Pid() == 0 {
 		t.Fatal("no process")
+	}
+}
+
+// TestRestartLetsTheQueueGoOn: an agent started again between a message
+// from the queue being typed in and the enter after it is not waited on
+// to take that message up: the enter is not pressed in the new program,
+// and the next message goes to it.
+func TestRestartLetsTheQueueGoOn(t *testing.T) {
+	m := &Core{Client: NoClient{}, Spawner: &recorder{}}
+	m.Cfg.Agents = map[agents.Kind]agents.Spec{agents.Claude: {Command: []string{"cat"}}}
+	tab := &Tab{AgentState: *silent(t, state.Message{Text: "next", Auto: true})}
+	tab.Dir, tab.Agent = t.TempDir(), agents.Claude
+	m.Tabs = []*Tab{tab}
+	tab.Gen = 1 << 40 // none a start gives out
+	old := tab.Gen
+	tab.TypeMessage("first", time.Now())
+	if tab.ReadyForMessage(false) {
+		t.Fatal("ready for the next before the first was taken up")
+	}
+
+	m.SpawnPrepared(tab, agents.Launch{Argv: []string{"cat"}}, false, SpawnPrep{Looked: true})
+	if tab.Pane == nil || tab.Gen == old {
+		t.Fatalf("not started again: %q", tab.Err)
+	}
+	defer tab.Pane.Close()
+	before := tab.Pane.Inputs()
+	tab.PressEnter(old, time.Now())
+	if tab.Pane.Inputs() != before {
+		t.Fatal("the enter for the old program was pressed in the new one")
+	}
+	if tab.AwaitWork {
+		t.Fatal("still waiting for the old program to take the message up")
+	}
+	tab.Light, tab.Raw = StIdle, detect.Idle
+	time.Sleep(QueueQuiet + 100*time.Millisecond)
+	if !tab.ReadyForMessage(false) {
+		t.Fatal("the queue does not go on in the new program")
 	}
 }
