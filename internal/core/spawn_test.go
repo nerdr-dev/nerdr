@@ -100,9 +100,34 @@ func TestQueueWaitsForTheSwitch(t *testing.T) {
 	if m.DeliverQueue(tab, time.Now()) != nil || len(tab.Messages) != 1 || tab.Pane.Inputs() != before {
 		t.Fatal("typed in to the agent the tab switches from")
 	}
-	// Still to be typed in itself, the request goes first.
-	tab.Messages = []state.Message{asked, next}
-	if m.DeliverQueue(tab, time.Now()) == nil || len(tab.Messages) != 1 || tab.Messages[0] != next {
-		t.Fatalf("the request was not typed in: %+v", tab.Messages)
+	// Started again, the old agent is not given it on its command line
+	// either.
+	tab.Agent = agents.Grok
+	if agents.StartPrompt(tab.Agent, "x") == nil {
+		t.Fatal("grok takes its first task on its command line")
+	}
+	if args, _ := m.FirstAsArgs(tab); args != nil || len(tab.Messages) != 1 {
+		t.Fatalf("given to the agent the tab switches from as it starts: %q", args)
+	}
+	// Still to be typed in itself, the request alone goes to it, whatever
+	// was put ahead of it since: a review's findings, say.
+	findings := state.Message{Text: "findings", Auto: true}
+	tab.Messages = []state.Message{findings, asked, next}
+	if args, _ := m.FirstAsArgs(tab); args != nil {
+		t.Fatalf("the findings given to the agent the tab switches from: %q", args)
+	}
+	enter := m.DeliverQueue(tab, time.Now())
+	if enter == nil || !slices.Equal(tab.Messages, []state.Message{findings, next}) {
+		t.Fatalf("the request was not the one typed in: %+v", tab.Messages)
+	}
+	m.SendEnter(enter().(SendEnter))
+	tab.AwaitWork = false // the request taken up
+	if m.DeliverQueue(tab, time.Now()) != nil || len(tab.Messages) != 2 {
+		t.Fatalf("typed in after the request: %+v", tab.Messages)
+	}
+	// The switch given up, the queue is the agent's again.
+	m.CancelHandoff(tab)
+	if m.DeliverQueue(tab, time.Now()) == nil || !slices.Equal(tab.Messages, []state.Message{next}) {
+		t.Fatalf("the queue does not go on once the switch is given up: %+v", tab.Messages)
 	}
 }

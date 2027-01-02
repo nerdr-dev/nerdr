@@ -292,6 +292,13 @@ func (m *Core) DeliverQueue(t *Tab, now time.Time) Cmd {
 		return nil
 	}
 	i := t.NextAuto()
+	if w := t.Handoff; w != nil {
+		// Nothing but the request itself goes to the agent the tab
+		// switches from, whatever was put ahead of it since.
+		if i = t.FindMessage(w.Asked); i < 0 {
+			return nil
+		}
+	}
 	if why := m.AutoHold(t, t.Messages[i]); why != "" {
 		m.autoHeld(t, i, why)
 		return nil

@@ -40,12 +40,13 @@ func (m *Core) CancelHandoff(t *Tab) {
 	m.Tell(PanesMsg{})
 }
 
-// HandoffHolds reports whether the rest of t's queue waits for the switch
-// of agent t's agent was asked a handoff for: the request is out of the
-// queue, typed in to the agent, and what is left is for the new agent.
-// The old one, idle after its handoff, or started again before it took
-// the request up, would be typed it otherwise, in the moments before the
-// switch.
+// HandoffHolds reports whether t's queue waits for the switch of agent
+// t's agent was asked a handoff for: the request is out of the queue,
+// typed in to the agent, and what is left is for the new agent. The old
+// one, idle after its handoff, or started again before it took the
+// request up, would be typed it otherwise, in the moments before the
+// switch. While the request is still in the queue it alone goes to the
+// old agent, whatever is ahead of it: see DeliverQueue and FirstAsArgs.
 func (t *Tab) HandoffHolds() bool {
 	w := t.Handoff
 	return w != nil && t.FindMessage(w.Asked) < 0

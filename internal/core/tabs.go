@@ -362,6 +362,11 @@ func (m *Core) FirstAsArgs(t *Tab) ([]string, state.Message) {
 		return nil, state.Message{}
 	}
 	msg := t.Messages[0]
+	if w := t.Handoff; w != nil && msg != w.Asked {
+		// The queue is for the agent the tab switches to: see
+		// HandoffHolds.
+		return nil, state.Message{}
+	}
 	args := agents.StartPrompt(t.Agent, msg.Text)
 	if args == nil {
 		return nil, state.Message{}

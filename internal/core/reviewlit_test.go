@@ -141,6 +141,21 @@ func TestLitHandedOn(t *testing.T) {
 	if got := tb.Lit(); got != StBlocked {
 		t.Errorf("asking, a message sent: %v, want needs input", got.Label())
 	}
+
+	// A tab whose one agent was woken by a visit shows as asleep while it
+	// has nothing to do, and yellow with something on its way to it.
+	tb.Light, tb.AwaitWork, tb.Woken = StIdle, false, true
+	if got := tb.Lit(); got != StAsleep {
+		t.Errorf("woken, nothing on its way: %v, want asleep", got.Label())
+	}
+	tb.AwaitWork = true
+	if got := tb.Lit(); got != StWorking {
+		t.Errorf("woken, a message sent: %v, want working", got.Label())
+	}
+	tb.AwaitWork, tb.Messages = false, auto
+	if got := tb.Lit(); got != StWorking {
+		t.Errorf("woken, a message waiting: %v, want working", got.Label())
+	}
 }
 
 // TestLitWhileAReviewerStarts: a reviewer started with its task on the

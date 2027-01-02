@@ -811,7 +811,9 @@ func (t *Tab) Lit() Status {
 			s = x
 		}
 	}
-	if (s == StDone || s == StIdle) && t.HandedOn() {
+	// An agent woken by a visit shows as asleep while it is idle: with
+	// something on its way to it, it is not.
+	if (s == StDone || s == StIdle || s == StAsleep) && t.HandedOn() {
 		return StWorking
 	}
 	return s
