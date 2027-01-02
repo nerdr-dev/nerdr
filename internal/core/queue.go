@@ -95,11 +95,22 @@ func (a *Agent) ReadyForMessage(holds bool) bool {
 	if a.AwaitWork || a.QueuePaused || holds {
 		return false
 	}
-	if draft, at := a.Pane.Draft(); draft && time.Since(at) < DraftWait {
+	if a.typing() {
 		return false
 	}
 	exited, _, _ := a.Pane.Exited()
 	return !exited
+}
+
+// typing reports whether the user typed something in to the agent that
+// they have not sent, a short while ago: the queue waits DraftWait for
+// them to go on with it.
+func (a *Agent) typing() bool {
+	if a.Pane == nil {
+		return false
+	}
+	draft, at := a.Pane.Draft()
+	return draft && time.Since(at) < DraftWait
 }
 
 // AtPrompt reports whether the agent waits at its prompt for what is typed
@@ -276,8 +287,8 @@ func (m *Core) DeliverQueue(t *Tab, now time.Time) Cmd {
 	if t.Pane != nil && !t.InSandbox {
 		m.HoldSandboxed(t)
 	}
-	t.DraftHolds = t.draftIn()
-	if !t.ReadyForMessage(t.ReviewHolds()) || m.draftHolds(t) {
+	t.DraftHolds = t.draftIn() || t.typing()
+	if !t.ReadyForMessage(t.ReviewHolds() || t.HandoffHolds()) || m.draftHolds(t) {
 		return nil
 	}
 	i := t.NextAuto()

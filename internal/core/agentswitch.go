@@ -40,6 +40,17 @@ func (m *Core) CancelHandoff(t *Tab) {
 	m.Tell(PanesMsg{})
 }
 
+// HandoffHolds reports whether the rest of t's queue waits for the switch
+// of agent t's agent was asked a handoff for: the request is out of the
+// queue, typed in to the agent, and what is left is for the new agent.
+// The old one, idle after its handoff, or started again before it took
+// the request up, would be typed it otherwise, in the moments before the
+// switch.
+func (t *Tab) HandoffHolds() bool {
+	w := t.Handoff
+	return w != nil && t.FindMessage(w.Asked) < 0
+}
+
 // checkHandoff switches t once its agent is not going to send the handoff
 // it was asked for: it has stopped, did not take the request up, answered
 // it and went idle without sending one, or took too long.

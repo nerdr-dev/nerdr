@@ -831,7 +831,9 @@ func (t *Tab) Lit() Status {
 // review, or whose queue a stall paused.
 func (t *Tab) HandedOn() bool {
 	for _, a := range append([]*Tab{t}, t.ExtraAgents()...) {
-		if a.Light == StExited || a.Light == StAsleep || a.Woken {
+		// One woken by a visit counts too: shown as asleep while it has
+		// nothing to do, it is about to have.
+		if a.Light == StExited || a.Light == StAsleep {
 			continue
 		}
 		if a.ReviewLook || a.Light == StStarting && a.Tasked || a.firstToCome() || a.toCome() {

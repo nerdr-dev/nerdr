@@ -68,7 +68,7 @@ func TestRestartLetsTheQueueGoOn(t *testing.T) {
 	}
 	defer tab.Pane.Close()
 	before := tab.Pane.Inputs()
-	tab.PressEnter(old, time.Now())
+	m.SendEnter(SendEnter{ID: tab.ID, Gen: old})
 	if tab.Pane.Inputs() != before {
 		t.Fatal("the enter for the old program was pressed in the new one")
 	}
@@ -77,7 +77,32 @@ func TestRestartLetsTheQueueGoOn(t *testing.T) {
 	}
 	tab.Light, tab.Raw = StIdle, detect.Idle
 	time.Sleep(QueueQuiet + 100*time.Millisecond)
-	if !tab.ReadyForMessage(false) {
-		t.Fatal("the queue does not go on in the new program")
+	enter := m.DeliverQueue(tab, time.Now())
+	if enter == nil || len(tab.Messages) != 0 || tab.Pane.Inputs() == before {
+		t.Fatalf("the next message was not typed in to the new program: %d left", len(tab.Messages))
+	}
+	if ev, ok := enter().(SendEnter); !ok || ev.Gen != tab.Gen || tab.SentGen != tab.Gen {
+		t.Fatalf("the enter after it is not the new program's: %+v", ev)
+	}
+}
+
+// TestQueueWaitsForTheSwitch: with the request for a handoff typed in to
+// the agent, what is left in its queue is for the agent the tab switches
+// to. It is not typed in to the old one, idle in the moments before the
+// switch.
+func TestQueueWaitsForTheSwitch(t *testing.T) {
+	next := state.Message{Text: "next", Auto: true}
+	tab := &Tab{AgentState: *silent(t, next)}
+	m := &Core{Tabs: []*Tab{tab}}
+	asked := state.Message{Text: "write a handoff", Auto: true}
+	tab.Handoff = &HandoffWait{To: agents.Codex, Asked: asked, AskedAt: time.Now()}
+	before := tab.Pane.Inputs()
+	if m.DeliverQueue(tab, time.Now()) != nil || len(tab.Messages) != 1 || tab.Pane.Inputs() != before {
+		t.Fatal("typed in to the agent the tab switches from")
+	}
+	// Still to be typed in itself, the request goes first.
+	tab.Messages = []state.Message{asked, next}
+	if m.DeliverQueue(tab, time.Now()) == nil || len(tab.Messages) != 1 || tab.Messages[0] != next {
+		t.Fatalf("the request was not typed in: %+v", tab.Messages)
 	}
 }

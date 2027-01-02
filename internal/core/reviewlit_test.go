@@ -96,6 +96,8 @@ func TestLitHandedOn(t *testing.T) {
 		{"another agent that never took its first task", func(tb, other, r *Tab) {
 			other.FirstToCome, other.StartedAt = true, time.Now().Add(-FirstTaskWait)
 		}, StDone},
+		{"a message waiting for an agent woken by a visit", func(tb, other, r *Tab) { other.Messages, other.Woken = auto, true }, StWorking},
+		{"a message sent to an agent woken by a visit", func(tb, other, r *Tab) { other.AwaitWork, other.Woken = true, true }, StWorking},
 		{"another agent exited, its queue left", func(tb, other, r *Tab) { other.Light, other.Messages = StExited, auto }, StDone},
 		{"a reviewer starting", func(tb, other, r *Tab) {
 			r.Light = StStarting
