@@ -58,7 +58,14 @@ func TestAliasSettings(t *testing.T) {
 		}
 		*agent = was
 	}
+	pickSetting(t, d, "aliases", "new alias")
+	if v := ansi.Strip(strings.Join(d.footer(m, 120), "\n")); strings.Contains(v, "d remove") || strings.Contains(v, "d default") {
+		t.Fatalf("the line that adds one offers d:\n%s", v)
+	}
 	pickSetting(t, d, "aliases", "chatgpt")
+	if v := ansi.Strip(strings.Join(d.footer(m, 120), "\n")); !strings.Contains(v, "d remove") {
+		t.Fatalf("no key to remove it:\n%s", v)
+	}
 	settle(m, m.dialog.key(m, keyMsg("d")))
 	d.view(m, 120, 40)
 	if len(m.home().Core.Cfg.Aliases) != 0 || d.rows[d.cursor].heading() {
