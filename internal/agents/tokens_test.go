@@ -118,6 +118,37 @@ func TestCodexTokensAndLimits(t *testing.T) {
 	}
 }
 
+func TestSessionModel(t *testing.T) {
+	tokensHome(t)
+	if got := SessionModel(Codex, tokensCodexID); got != "gpt-6.2-astra" {
+		t.Errorf("codex: %q, want the last turn's gpt-6.2-astra", got)
+	}
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	log := filepath.Join(home, ".copilot", "session-state", "c1", "events.jsonl")
+	writeFile(t, log, "")
+	for _, c := range []struct{ line, want string }{
+		{`{"type":"session.start","data":{"sessionId":"c1"}}`, ""},
+		{`{"type":"session.model_change","data":{"newModel":"auto"}}`, "auto"},
+		{`{"type":"session.auto_mode_resolved","data":{"chosenModel":"gpt-6-luna"}}`, "gpt-6-luna"},
+		{`{"type":"assistant.message","data":{"model":"gpt-6-luna","content":"hi"}}`, "gpt-6-luna"},
+		{`{"type":"session.usage_record","data":{"usage":{"model":"gpt-6-luna","modelDisplayName":"GPT-6 Luna"}}}`, "GPT-6 Luna"},
+		{`{"type":"assistant.message","agentId":"sub","data":{"model":"mai-code-2-flash"}}`, "GPT-6 Luna"},
+		{`{"type":"session.usage_record","agentId":"sub","data":{"usage":{"model":"mai-code-2-flash","modelDisplayName":"MAI Code 2 Flash"}}}`, "GPT-6 Luna"},
+		{`{"type":"user.message","data":{"content":"x","model":"not-one"}}`, "GPT-6 Luna"},
+		{`{"type":"session.model_change","data":{"previousModel":"gpt-6-luna","newModel":"mai-code-2-flash"}}`, "MAI Code 2 Flash"},
+		{`{"type":"session.resume","data":{"selectedModel":"gpt-6-luna"}}`, "GPT-6 Luna"},
+	} {
+		appendFile(t, log, c.line+"\n")
+		if got := SessionModel(Copilot, "c1"); got != c.want {
+			t.Errorf("after %s: %q, want %q", c.line, got, c.want)
+		}
+	}
+	if got := SessionModel(Copilot, "../c1"); got != "" {
+		t.Errorf("a bad session id gave %q", got)
+	}
+}
+
 func TestTokensOfMissingAndUncountedAgents(t *testing.T) {
 	tokensHome(t)
 	if _, err := SessionTokens(Claude, "5c1d7e2a-0000-4000-8000-0000000000ff"); err == nil {

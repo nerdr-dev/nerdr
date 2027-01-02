@@ -160,8 +160,10 @@ type Core struct {
 	agentsSoon bool
 	// tokensBusy is set while the tabs' agents' logs are being read,
 	// tokensAt when they were last; counted is each conversation's tokens
-	// as last read, by tokenSession.key. See tokens.go.
+	// as last read, by tokenSession.key. tokensSoon has them read again at
+	// the next InfoTick. See tokens.go.
 	tokensBusy bool
+	tokensSoon bool
 	tokensAt   time.Time
 	counted    map[string]agents.Tokens
 	// skillsAt is when every agent's skills were last looked at, and

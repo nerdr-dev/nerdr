@@ -15,6 +15,7 @@ import (
 	"github.com/nerdr-dev/nerdr/internal/hooks"
 	"github.com/nerdr-dev/nerdr/internal/spinoff"
 	"github.com/nerdr-dev/nerdr/internal/state"
+	"github.com/nerdr-dev/nerdr/internal/usage"
 	"github.com/nerdr-dev/nerdr/internal/workspace"
 
 	tea "charm.land/bubbletea/v2"
@@ -1273,5 +1274,48 @@ func TestSpinoffFromASecondAgentAnswersIt(t *testing.T) {
 	want := fmt.Sprintf(`nerdr send --tab %s 2 "…"`, tb.ID)
 	if !strings.Contains(strings.Join(given, "\n"), want) {
 		t.Fatalf("the new agent should be told %s: %q", want, given)
+	}
+}
+
+// TestFrameNamesTheModel: the frame says the model after the agent's name,
+// cut short or left out before it takes the buttons' place.
+func TestFrameNamesTheModel(t *testing.T) {
+	m := paneModel(t)
+	fakeAgent(m, agents.Codex)
+	tb := m.Cur()
+	tb.Usage = &usage.Report{Model: "Opus 5.6"}
+	m.home().Core.NewAgent(tb, agents.Codex)
+	two := tb.ExtraAgents()[0]
+	two.Model = "gpt-6.3-astra"
+	for _, c := range []struct {
+		width int
+		wants []string
+	}{
+		{145, []string{"1:claude · Opus 5.6 ", "2:codex ", "+plugins"}}, // the buttons first
+		{220, []string{"1:claude · Opus 5.6 ", "2:codex · gpt-6.3-astra ", "+plugins"}},
+	} {
+		m.Update(tea.WindowSizeMsg{Width: c.width, Height: 24})
+		v := ansi.Strip(m.View().Content)
+		for _, want := range c.wants {
+			if !strings.Contains(v, want) {
+				t.Errorf("%d wide: no %q in the frames:\n%s", c.width, want, v)
+			}
+		}
+	}
+	p := two.PaneOf()
+	for _, c := range []struct {
+		title string
+		room  int
+		want  string
+	}{
+		{"2:codex", 16, "2:codex · gpt-6.3-astra"},
+		{"2:codex", 12, "2:codex · gpt-6.3-…"},
+		{"2:codex", 10, "2:codex"},
+		{"2:codex · tester", 30, "2:codex · gpt-6.3-astra · tester"},
+		{"", 30, ""},
+	} {
+		if got := ansi.Strip(withModel(c.title, p, c.room)); got != c.want {
+			t.Errorf("%q with room for %d: %q, want %q", c.title, c.room, got, c.want)
+		}
 	}
 }

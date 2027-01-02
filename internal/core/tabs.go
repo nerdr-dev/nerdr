@@ -776,6 +776,8 @@ type Tab struct {
 	// Tokens are what the tab's agents have used, for the bottom bar; see
 	// tokens.go. Not saved: they are read again from the logs.
 	Tokens TabTokens `json:",omitzero"`
+	// LogModel is the model the agent's log last named; see ModelName.
+	LogModel LogModel `json:",omitzero"`
 
 	// Reports is set when the agent was started with an integration that
 	// reports to nerdr as it works, heard once anything it ran has reached

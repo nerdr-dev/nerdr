@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/nerdr-dev/nerdr/internal/core"
@@ -626,7 +627,8 @@ func (m *Model) paneColumn(t *core.Tab, p *core.PaneTab, w, h int) []string {
 	default:
 		body = m.paneLines(t, p, iw, ih)
 	}
-	return framedEnd(body, w, h, title, m.paneEnd(t, p, endRoom(title, w)), active)
+	end := m.paneEnd(t, p, endRoom(title, w))
+	return framedEnd(body, w, h, withModel(title, p, endRoom(title, w)-lipgloss.Width(end)), end, active)
 }
 
 // endRoom is what the top edge of a frame w wide, titled title, has for
@@ -651,6 +653,30 @@ func (m *Model) paneTitle(t *core.Tab, p *core.PaneTab) string {
 		}
 	}
 	return title
+}
+
+// minModelW is the least of a model's name worth showing, in columns.
+const minModelW = 8
+
+// withModel is title, of pane p's frame, with the model its agent runs
+// after the agent's name: "1:copilot · GPT-6.3 Astra". It takes at most
+// room more columns, cut short in less, and is left out where next to
+// nothing of it would show: the buttons in the frame go first.
+func withModel(title string, p *core.PaneTab, room int) string {
+	if title == "" || p.A == nil {
+		return title
+	}
+	model, kind := p.A.ModelName(), string(p.A.Agent)
+	if p.Kind == core.PaneReview && p.Of != nil && p.Of.Review != nil && p.Of.Review.Name(p.A) != kind {
+		return title // two of a kind: their names tell the models already
+	}
+	const sep = " · "
+	room -= lipgloss.Width(sep)
+	before, after, ok := strings.Cut(title, kind)
+	if !ok || model == "" || room < min(minModelW, lipgloss.Width(model)) {
+		return title
+	}
+	return before + kind + dim(sep+ansi.Truncate(model, room, "…")) + after
 }
 
 // paneLines draws the program in t's pane p into a w×h area: its agent or

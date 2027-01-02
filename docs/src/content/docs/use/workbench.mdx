@@ -69,7 +69,12 @@ worktree:
 
 Each agent in the tab has a number, shown in its frame with its status
 light: `1:claude`, `2:codex`. Agents use these numbers to [talk to each
-other](../agents-together/). Agents beside the first are kept with the
+other](../agents-together/). After the name comes the model the agent runs,
+where the buttons in the frame leave room: `1:copilot · GPT-6.3 Astra`. For
+Claude, Codex and Copilot it is the one they last said they use, so it
+follows a change made in the agent, for Codex and Copilot within half a
+minute of their logging it. For the others it is shown when nerdr started
+them with a model. Agents beside the first are kept with the
 tab and resumed when nerdr starts again, each in its own conversation.
 A tab has at most eight agents beside its first.
 
