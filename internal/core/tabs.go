@@ -723,6 +723,7 @@ func (m *Core) SpawnPrepared(t *Tab, l agents.Launch, resume bool, prep SpawnPre
 	t.Raw = detect.Unknown
 	t.Worked = false
 	t.Tasked, t.TakenUp = len(first) > 0, false
+	t.FirstToCome, t.DraftHolds = len(first) > 0 || l.Task, false
 	t.Err = ""
 	t.Changed = time.Now()
 	m.Tell(StartedMsg{A: m.Ref(t)})

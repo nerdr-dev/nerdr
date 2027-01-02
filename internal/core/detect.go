@@ -163,6 +163,7 @@ func (a *Agent) Classify(visible bool, now time.Time) {
 		if a.Tasked {
 			a.Worked = true
 		}
+		a.FirstToCome = false // taken up, if it had one
 		if hooked && a.Hook.Processes > 0 && !a.backToWork(now) || a.ScreenProcesses > 0 {
 			// The turn is over, and only what it left running goes on:
 			// that is not the agent taking up a message sent from the
@@ -175,6 +176,7 @@ func (a *Agent) Classify(visible bool, now time.Time) {
 		}
 	case detect.Blocked:
 		a.AwaitWork = false // it has taken the message up: it asks about it
+		a.FirstToCome = false
 		a.Begun = true
 		a.SetStatus(StBlocked)
 	case detect.Idle:

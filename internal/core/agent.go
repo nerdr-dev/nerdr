@@ -124,6 +124,14 @@ type Agent struct {
 	// rules its light while it has one; see programState.
 	Program ProgramStatus `json:"-"`
 
+	// FirstToCome is set when the process was started with its first
+	// task on the command line, until it is seen taking it up: it may look
+	// idle for a moment before it does. See Tab.firstToCome.
+	FirstToCome bool
+	// DraftHolds is set while a text put in to the agent's input box
+	// holds its queue up, until the user sends or clears it; see
+	// draftHolds. Kept here for Lit, where a client has no pane to ask.
+	DraftHolds bool
 	// AwaitWork is set when a queued message has been sent, until the
 	// agent is seen working on it (or SentAt is long past), so the next
 	// one is not sent into the same idle moment.

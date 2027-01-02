@@ -276,6 +276,7 @@ func (m *Core) DeliverQueue(t *Tab, now time.Time) Cmd {
 	if t.Pane != nil && !t.InSandbox {
 		m.HoldSandboxed(t)
 	}
+	t.DraftHolds = t.draftIn()
 	if !t.ReadyForMessage(t.ReviewHolds()) || m.draftHolds(t) {
 		return nil
 	}
