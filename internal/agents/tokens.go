@@ -105,6 +105,10 @@ type tokenFile struct {
 	total    int64
 	limits   *usage.Report
 	limitsAt time.Time
+	// model is the model the log last named, and names what copilot calls
+	// its models, by id; see SessionModel.
+	model string
+	names map[string]string
 }
 
 var (
@@ -205,8 +209,10 @@ func claudeTokenLine(tf *tokenFile, b []byte) {
 }
 
 // codexTokenLine counts one line of a codex rollout: the tokens of each
-// answer, from token_count events, and the account's limits they carry.
+// answer, from token_count events, the account's limits they carry, and the
+// model.
 func codexTokenLine(tf *tokenFile, b []byte) {
+	codexModelLine(tf, b)
 	if !strings.Contains(string(b), `"token_count"`) {
 		return
 	}

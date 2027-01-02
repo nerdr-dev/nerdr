@@ -10,6 +10,7 @@ import (
 
 	"github.com/nerdr-dev/nerdr/internal/agents"
 	"github.com/nerdr-dev/nerdr/internal/state"
+	"github.com/nerdr-dev/nerdr/internal/usage"
 )
 
 func TestSumTokens(t *testing.T) {
@@ -142,5 +143,42 @@ func TestCodexLimitsFromTheTabsLogs(t *testing.T) {
 	}
 	if !reflect.DeepEqual(tb.Tokens.Kinds, []agents.Kind{agents.Codex}) {
 		t.Fatalf("kinds = %v, want codex", tb.Tokens.Kinds)
+	}
+}
+
+func TestModelNameFromTheLog(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	path := filepath.Join(home, ".copilot", "session-state", "c1", "events.jsonl")
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(`{"type":"assistant.message","data":{"model":"gpt-6\u001b[31m-luna"}}`+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	tb := &Tab{AgentState: Agent{Tab: state.Tab{ID: "a", Agent: agents.Copilot, SessionID: "c1", Model: "auto"}}}
+	m := &Core{Client: NoClient{}, Tabs: []*Tab{tb}}
+	if got := tb.ModelName(); got != "auto" {
+		t.Fatalf("before the log is read: %q, want the one it was started with", got)
+	}
+	lookNow(t, m)
+	if got := tb.ModelName(); got != "gpt-6[31m-luna" {
+		t.Fatalf("model = %q, want the log's, without control characters", got)
+	}
+	tb.SessionID = "c2"
+	if got := tb.ModelName(); got != "auto" {
+		t.Fatalf("in a new conversation: %q, want the one it was started with", got)
+	}
+	tb.Agent, tb.Usage = agents.Claude, &usage.Report{Model: "Opus 5.6"}
+	if got := tb.ModelName(); got != "Opus 5.6" {
+		t.Fatalf("claude: %q, want its status line's", got)
+	}
+	tb.Usage.Model = "Opus\n5.6\x1b[31m"
+	if got := tb.ModelName(); got != "Opus 5.6[31m" {
+		t.Fatalf("claude: %q, want one line without control characters", got)
+	}
+	tb.Usage, tb.Model = nil, "gpt\r\n6\x1b]0;x\a"
+	if got := tb.ModelName(); got != "gpt  6]0;x" {
+		t.Fatalf("as started: %q, want one line without control characters", got)
 	}
 }

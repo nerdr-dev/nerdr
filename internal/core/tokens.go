@@ -117,23 +117,25 @@ func sumTokens(kinds []agents.Kind, tokens []agents.Tokens, counted []bool) TabT
 type tokensMsg struct {
 	tabs        map[string]TabTokens
 	counted     map[string]agents.Tokens
+	models      map[string]string // by tokenSession.key
 	codex       *usage.Report
 	codexAt, at time.Time
 }
 
-// lookAtTokens reads what the tabs' agents have used, every TokensEvery,
-// one look at a time.
+// lookAtTokens reads what the tabs' agents have used, and their models,
+// every TokensEvery and once an agent's turn is over, one look at a time.
 func (m *Core) lookAtTokens(now time.Time) Cmd {
-	if m.tokensBusy || now.Sub(m.tokensAt) < TokensEvery {
+	if m.tokensBusy || !m.tokensSoon && now.Sub(m.tokensAt) < TokensEvery {
 		return nil
 	}
-	m.tokensBusy = true
+	m.tokensBusy, m.tokensSoon = true, false
 	byTab := map[string][]tokenSession{}
 	for _, t := range m.Tabs {
 		byTab[t.ID] = tokenSessions(t)
 	}
+	running := m.modelSessions()
 	return func() Event {
-		ev := tokensMsg{tabs: map[string]TabTokens{}, counted: map[string]agents.Tokens{}, at: now}
+		ev := tokensMsg{tabs: map[string]TabTokens{}, counted: map[string]agents.Tokens{}, models: map[string]string{}, at: now}
 		for id, ss := range byTab {
 			kinds := make([]agents.Kind, len(ss))
 			tokens, counted := make([]agents.Tokens, len(ss)), make([]bool, len(ss))
@@ -152,6 +154,11 @@ func (m *Core) lookAtTokens(now time.Time) Cmd {
 			}
 			ev.tabs[id] = sumTokens(kinds, tokens, counted)
 		}
+		for _, s := range running {
+			if name := agents.SessionModel(s.Agent, s.SessionID); name != "" {
+				ev.models[s.key()] = name
+			}
+		}
 		return ev
 	}
 }
@@ -167,6 +174,17 @@ func (m *Core) onTokens(ev tokensMsg) {
 	for id, c := range ev.tabs {
 		if t := m.TabByID(id); t != nil {
 			t.Tokens = c
+		}
+	}
+	for _, t := range m.Tabs {
+		for _, p := range t.Panes() {
+			if p.A == nil {
+				continue
+			}
+			s := tokenSession{Agent: p.A.Agent, SessionID: p.A.SessionID}
+			if name := ev.models[s.key()]; name != "" {
+				p.A.LogModel = LogModel{Agent: s.Agent, SessionID: s.SessionID, Name: name}
+			}
 		}
 	}
 	if ev.codex != nil && ev.codexAt.After(m.CodexAt) {

@@ -147,6 +147,7 @@ func (m *Core) DetectAgent(t *Tab, shown bool, now time.Time) Cmd {
 		m.TellCutOff(t)
 		// The log has the turn's prompt by now, whenever it was written.
 		m.FindingsDone(t)
+		m.tokensSoon = true // and the model that answered
 		cmds = append(cmds, m.AfterTurn(t), m.TesterAfterTurn(t), m.LookUpGoal(t), m.RecapLater(t), m.CountSkills(t), m.ClaimSession(t))
 	} else if was != StBackground && t.Light == StBackground && t.ReviewAsk != nil {
 		// The turn is over with a command left running, such as a dev
