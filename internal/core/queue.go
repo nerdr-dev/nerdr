@@ -95,11 +95,22 @@ func (a *Agent) ReadyForMessage(holds bool) bool {
 	if a.AwaitWork || a.QueuePaused || holds {
 		return false
 	}
-	if draft, at := a.Pane.Draft(); draft && time.Since(at) < DraftWait {
+	if a.typing() {
 		return false
 	}
 	exited, _, _ := a.Pane.Exited()
 	return !exited
+}
+
+// typing reports whether the user typed something in to the agent that
+// they have not sent, a short while ago: the queue waits DraftWait for
+// them to go on with it.
+func (a *Agent) typing() bool {
+	if a.Pane == nil {
+		return false
+	}
+	draft, at := a.Pane.Draft()
+	return draft && time.Since(at) < DraftWait
 }
 
 // AtPrompt reports whether the agent waits at its prompt for what is typed
@@ -276,10 +287,19 @@ func (m *Core) DeliverQueue(t *Tab, now time.Time) Cmd {
 	if t.Pane != nil && !t.InSandbox {
 		m.HoldSandboxed(t)
 	}
-	if !t.ReadyForMessage(t.ReviewHolds()) || m.draftHolds(t) {
+	t.DraftHolds = t.draftIn() || t.typing()
+	if !t.ReadyForMessage(t.ReviewHolds() || t.HandoffHolds()) || m.draftHolds(t) {
 		return nil
 	}
 	i := t.NextAuto()
+	if w := t.Handoff; w != nil {
+		// Nothing but the request itself goes to the agent the tab
+		// switches from, whatever was put ahead of it since.
+		// One the user unticked in F3 waits for them, as any other.
+		if i = t.FindMessage(w.Asked); i < 0 || !w.Asked.Auto {
+			return nil
+		}
+	}
 	if why := m.AutoHold(t, t.Messages[i]); why != "" {
 		m.autoHeld(t, i, why)
 		return nil

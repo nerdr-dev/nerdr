@@ -186,6 +186,9 @@ func (q ToggleAuto) Do(m *Core) Cmd {
 	if run := a.Review; run != nil && run.FixMsg == old {
 		run.FixMsg = l[i]
 	}
+	if w := a.Handoff; w != nil && w.Asked == old {
+		w.Asked = l[i] // still the request the switch waits on
+	}
 	m.SaveSession()
 	return nil
 }
@@ -321,6 +324,9 @@ func (q EditMessage) Do(m *Core) Cmd {
 			(*list)[i] = state.Message{Text: strings.TrimSpace(q.Text), Auto: q.Auto, Part: old.Part, By: by}
 			if run := a.Review; run != nil && run.FixMsg == old {
 				run.FixMsg = (*list)[i] // still the findings the review waits on
+			}
+			if w := a.Handoff; w != nil && w.Asked == old {
+				w.Asked = (*list)[i] // still the request the switch waits on
 			}
 			m.SaveSession()
 			return nil

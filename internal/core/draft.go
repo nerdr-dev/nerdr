@@ -265,14 +265,20 @@ func (t *Tab) noteDraft(now time.Time) {
 	d.took(t.Light == StWorking, t.Hook.WorkingAt, now)
 }
 
+// draftIn reports whether a text TypeIn put in to t's agent may still be
+// in its input box.
+func (t *Tab) draftIn() bool {
+	d := t.PutInto
+	return d != nil && d.pane == t.Pane && !d.Over()
+}
+
 // draftHolds reports whether a text TypeIn put in to t's agent may still be
 // in its input box, and says once that the queue waits for it.
 func (m *Core) draftHolds(t *Tab) bool {
-	d := t.PutInto
-	if d == nil || d.pane != t.Pane || d.Over() {
+	if !t.draftIn() {
 		return false
 	}
-	if !d.told {
+	if d := t.PutInto; !d.told {
 		d.told = true
 		m.Toast(t.Name + ": the next task waits for the text put in to " + string(t.Agent) + ": send it, or clear it with ctrl+c")
 	}

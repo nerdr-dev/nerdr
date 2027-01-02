@@ -800,6 +800,10 @@ func (t *Tab) SeatOf(r *Tab) *Seat {
 // is yellow over the others' green, as with a reviewer: the tab's work is
 // not over while any of its agents is at it, as when agents done with
 // their part hand it back to one that carries on.
+//
+// A tab whose agents are all done or idle, with work handed on that none
+// is seen at yet, shows yellow too: see HandedOn. Its green would last a
+// moment only, and take the eye for work that is not over.
 func (t *Tab) Lit() Status {
 	s := t.AgentLit()
 	for _, a := range t.ExtraAgents() {
@@ -807,7 +811,77 @@ func (t *Tab) Lit() Status {
 			s = x
 		}
 	}
+	// An agent woken by a visit shows as asleep while it is idle: with
+	// something on its way to it, it is not. Nor is the tab's light that
+	// of an agent that has exited, then: HandedOn counts none of those.
+	if (s == StDone || s == StIdle || s == StAsleep || s == StExited) && t.HandedOn() {
+		return StWorking
+	}
 	return s
+}
+
+// HandedOn reports whether work in tab t is on its way to one of its
+// agents or reviewers that is not seen at it yet: the look at the
+// worktree after a turn, which may start a review or go on with one; a
+// reviewer starting, or about to be asked for another round; an agent
+// starting with something to do; or a message waiting to be typed in to
+// one, or typed in and not yet taken up. These are the moments between
+// one agent's turn and the next one's, in which the tab is not done.
+//
+// It is narrower than WorkGoesOn, which holds news back for as long as a
+// review is under way: the light must not stay yellow over a tab that
+// waits for the user, as one whose reviewer stopped without sending a
+// review, or whose queue a stall paused.
+func (t *Tab) HandedOn() bool {
+	for _, a := range append([]*Tab{t}, t.ExtraAgents()...) {
+		// One woken by a visit counts too: shown as asleep while it has
+		// nothing to do, it is about to have.
+		if a.Light == StExited || a.Light == StAsleep {
+			continue
+		}
+		if a.ReviewLook || a.Light == StStarting && a.Tasked || a.firstToCome() || a.toCome() {
+			return true
+		}
+		if a.Review == nil || a.Review.Phase != Reviewing {
+			continue
+		}
+		for _, seat := range a.Review.Seats {
+			if r := seat.R; seat.Res == nil && (r.Light == StStarting || r.firstToCome() || r.toCome()) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// toCome reports whether a message is on its way to agent t: sent to the
+// program it runs now and not yet taken up, or waiting to be typed in
+// with nothing but the agent's next idle moment to wait for. One held for
+// the agent's reviewer, in a queue a stall paused, or behind a text the
+// user is to send or clear first, is not; nor is one typed in to a
+// program since replaced, which the enter after it never reached.
+func (t *Tab) toCome() bool {
+	if t.AwaitWork {
+		// The queue waits for this one to be taken up, whatever is
+		// behind it.
+		return t.SentGen == t.Gen
+	}
+	return t.NextAuto() >= 0 && !t.QueuePaused && !t.ReviewHolds() && !t.DraftHolds
+}
+
+// FirstTaskWait is how long an agent started with its first task on the
+// command line is taken to be about to take it up, for the tab's light:
+// one that starts up slower than that, or never does, is not held yellow
+// for good.
+const FirstTaskWait = 30 * time.Second
+
+// firstToCome reports whether agent t was started with a task it has not
+// been seen taking up yet, a short while ago. Started, it may say it is
+// idle, or show an empty screen, before it says it works: codex reports
+// idle as its session starts. Unlike one that worked and stopped, it is
+// about to work.
+func (t *Tab) firstToCome() bool {
+	return t.FirstToCome && time.Since(t.StartedAt) < FirstTaskWait
 }
 
 // WorkGoesOn reports whether the work in agent t's tab is not over: one
@@ -1278,6 +1352,7 @@ func (m *Core) AddReviewer(t *Tab, by Reviewer) Cmd {
 	}
 	add := func(l agents.Launch) agents.Launch {
 		l.Argv = slices.Concat(l.Argv, args, first)
+		l.Task = first != nil
 		return l
 	}
 	p := m.ReviewPaneFor(t, r)

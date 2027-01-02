@@ -84,12 +84,45 @@ func TestQueueWaitsForADraft(t *testing.T) {
 			t.Fatal("typed in after the draft")
 		}
 	}
+	// The queue waits for the user, not for the agent: the tab is not lit
+	// as one with work on its way.
+	if got := tb.Lit(); got != StIdle {
+		t.Fatalf("the draft holds the queue: lit %s", got.Label())
+	}
 	tb.Messages = nil
 	tb.Pane.Input([]byte("\r"))
 	tb.Pane.Input([]byte("by hand"))
 	tb.Messages = []state.Message{next}
+	tb.AwaitWork = true // hold the message back for a look at the light
+	m.DeliverQueue(tb, time.Now())
+	tb.AwaitWork = false
+	if got := tb.Lit(); got != StWorking {
+		t.Fatalf("the draft sent, a message waiting: lit %s", got.Label())
+	}
 	if m.DeliverQueue(tb, time.Now()) == nil || len(tb.Messages) != 0 {
 		t.Fatal("the draft sent, the queue should go on")
+	}
+}
+
+// TestLitWhileTheUserTypes: a text the user typed in themselves holds the
+// queue for DraftWait after the last key. The tab is not lit meanwhile as
+// one with work on its way, and is again once they have sent it.
+func TestLitWhileTheUserTypes(t *testing.T) {
+	tb := &Tab{AgentState: *silent(t, state.Message{Text: "findings", Auto: true})}
+	m := &Core{Tabs: []*Tab{tb}}
+	tb.Pane.Input([]byte("typed by hand"))
+	if m.DeliverQueue(tb, time.Now()) != nil || len(tb.Messages) != 1 {
+		t.Fatal("typed in after what the user is typing")
+	}
+	if got := tb.Lit(); got != StIdle {
+		t.Fatalf("the user types: lit %s", got.Label())
+	}
+	tb.Pane.Input([]byte("\r"))
+	tb.AwaitWork = true // hold the message back for a look at the light
+	m.DeliverQueue(tb, time.Now())
+	tb.AwaitWork = false
+	if got := tb.Lit(); got != StWorking {
+		t.Fatalf("sent, a message waiting: lit %s", got.Label())
 	}
 }
 

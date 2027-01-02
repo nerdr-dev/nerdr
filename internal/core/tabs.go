@@ -362,6 +362,11 @@ func (m *Core) FirstAsArgs(t *Tab) ([]string, state.Message) {
 		return nil, state.Message{}
 	}
 	msg := t.Messages[0]
+	if w := t.Handoff; w != nil && msg != w.Asked {
+		// The queue is for the agent the tab switches to: see
+		// HandoffHolds.
+		return nil, state.Message{}
+	}
 	args := agents.StartPrompt(t.Agent, msg.Text)
 	if args == nil {
 		return nil, state.Message{}
@@ -723,6 +728,11 @@ func (m *Core) SpawnPrepared(t *Tab, l agents.Launch, resume bool, prep SpawnPre
 	t.Raw = detect.Unknown
 	t.Worked = false
 	t.Tasked, t.TakenUp = len(first) > 0, false
+	t.FirstToCome, t.DraftHolds = len(first) > 0 || l.Task, false
+	// A message typed in to the program before this one is not this
+	// one's to take up: the enter after it is dropped (see PressEnter),
+	// and the queue would wait for it for good.
+	t.AwaitWork = false
 	t.Err = ""
 	t.Changed = time.Now()
 	m.Tell(StartedMsg{A: m.Ref(t)})

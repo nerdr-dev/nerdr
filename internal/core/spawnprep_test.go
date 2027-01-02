@@ -208,6 +208,17 @@ func TestAddReviewerAsksTheHelpAwayFromMu(t *testing.T) {
 	if r.SessionID == "" {
 		t.Error("started without the --session-id copilot said it takes")
 	}
+	// Its task is on its command line, not in its messages: the tab is
+	// not the author's green while it has yet to take it up, though it
+	// says it is idle as it starts.
+	if !r.FirstToCome || len(r.Messages) != 0 {
+		t.Fatalf("started with its task to come %v, %d messages", r.FirstToCome, len(r.Messages))
+	}
+	tab.Review.Seats = tab.Review.Seats[1:]
+	tab.Light, r.Light = StDone, StIdle
+	if got := tab.Lit(); got != StWorking {
+		t.Errorf("the reviewer idle as it starts: tab %s", got.Label())
+	}
 }
 
 // TestSpawnPutsTheSkillsAwayFromMu: with the skills put in each worktree,

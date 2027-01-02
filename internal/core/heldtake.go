@@ -91,6 +91,7 @@ func (m *Core) takeUpAgent(t *Tab) bool {
 	t.Light = StStarting
 	t.Raw = detect.Unknown
 	t.Worked, t.Tasked, t.TakenUp = false, false, true
+	t.FirstToCome = false
 	t.Err = ""
 	t.followDraft()
 	t.Changed = time.Now()

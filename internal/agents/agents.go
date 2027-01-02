@@ -295,6 +295,10 @@ type Launch struct {
 	// Note is something to tell the user as the agent starts, such as
 	// CursorGrokNote.
 	Note string
+	// Task is set when Argv ends in the agent's first task, put there by
+	// the caller rather than taken from the tab's messages: it starts
+	// with something to do.
+	Task bool
 }
 
 // StartPrompt is the arguments that start k with prompt as its first
