@@ -156,6 +156,28 @@ func TestLitHandedOn(t *testing.T) {
 	if got := tb.Lit(); got != StWorking {
 		t.Errorf("woken, a message waiting: %v, want working", got.Label())
 	}
+
+	// Beside an agent that has exited too, whichever of the two is the
+	// tab's first.
+	for _, c := range []struct{ first, other Status }{{StExited, StIdle}, {StIdle, StExited}} {
+		m := restored(t)
+		tb := m.Tabs[0]
+		other := &Tab{Light: c.other}
+		tb.Light = c.first
+		tb.PaneList = []*PaneTab{{Kind: PaneAgent, A: tb}, {Kind: PaneAgent, A: other}}
+		woken := tb
+		if c.first == StExited {
+			woken = other
+		}
+		woken.Woken, woken.Messages = true, auto
+		if got := tb.Lit(); got != StWorking {
+			t.Errorf("first %s, other %s, a message waiting for the woken one: %v, want working", c.first.Label(), c.other.Label(), got.Label())
+		}
+		woken.Messages = nil
+		if got := tb.Lit(); got == StWorking {
+			t.Errorf("first %s, other %s, nothing on its way: working", c.first.Label(), c.other.Label())
+		}
+	}
 }
 
 // TestLitWhileAReviewerStarts: a reviewer started with its task on the

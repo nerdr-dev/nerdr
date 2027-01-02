@@ -4,6 +4,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/nerdr-dev/nerdr/internal/agents"
 	"github.com/nerdr-dev/nerdr/internal/config"
 	"github.com/nerdr-dev/nerdr/internal/state"
 )
@@ -167,5 +168,31 @@ func TestEditedFindingsAreStillWaitedFor(t *testing.T) {
 		if m.AfterTurn(a); a.ReviewLook {
 			t.Fatal("went on with the review while the findings wait")
 		}
+	}
+}
+
+// TestEditedRequestForAHandoffIsStillTheRequest: the request for a
+// handoff, edited or unticked in F3 while it waits, is still the one
+// message for the agent the tab switches from, and is taken back when the
+// switch is made without it.
+func TestEditedRequestForAHandoffIsStillTheRequest(t *testing.T) {
+	m := restored(t)
+	a := m.Tabs[0]
+	asked := state.Message{Text: "write a handoff", Auto: true, By: state.ByNerdr}
+	next := state.Message{Text: "next", Auto: true}
+	a.Messages = []state.Message{asked, next}
+	a.Handoff = &HandoffWait{To: agents.Codex, Asked: asked}
+
+	EditMessage{M: m.MsgRefOf(a, TaskRef{A: a, I: 0}), To: []TabRef{m.Ref(a)}, Text: "write a handoff, a short one", Auto: true}.Do(m)
+	if a.FindMessage(a.Handoff.Asked) != 0 || a.Handoff.Asked.Text != "write a handoff, a short one" || a.HandoffHolds() {
+		t.Fatalf("edited: %+v, the switch waits on %+v", a.Messages, a.Handoff.Asked)
+	}
+	ToggleAuto{M: m.MsgRefOf(a, TaskRef{A: a, I: 0})}.Do(m)
+	if a.FindMessage(a.Handoff.Asked) != 0 || a.Handoff.Asked.Auto {
+		t.Fatalf("unticked: %+v, the switch waits on %+v", a.Messages, a.Handoff.Asked)
+	}
+	m.CancelHandoff(a)
+	if len(a.Messages) != 1 || a.Messages[0] != next {
+		t.Fatalf("the request was not taken back: %+v", a.Messages)
 	}
 }

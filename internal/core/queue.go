@@ -295,7 +295,8 @@ func (m *Core) DeliverQueue(t *Tab, now time.Time) Cmd {
 	if w := t.Handoff; w != nil {
 		// Nothing but the request itself goes to the agent the tab
 		// switches from, whatever was put ahead of it since.
-		if i = t.FindMessage(w.Asked); i < 0 {
+		// One the user unticked in F3 waits for them, as any other.
+		if i = t.FindMessage(w.Asked); i < 0 || !w.Asked.Auto {
 			return nil
 		}
 	}

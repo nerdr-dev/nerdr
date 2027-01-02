@@ -116,6 +116,12 @@ func TestQueueWaitsForTheSwitch(t *testing.T) {
 	if args, _ := m.FirstAsArgs(tab); args != nil {
 		t.Fatalf("the findings given to the agent the tab switches from: %q", args)
 	}
+	// Unticked in F3, it waits for the user, and so does the rest.
+	tab.Messages[1].Auto, tab.Handoff.Asked.Auto = false, false
+	if m.DeliverQueue(tab, time.Now()) != nil || len(tab.Messages) != 3 {
+		t.Fatalf("typed in with the request unticked: %+v", tab.Messages)
+	}
+	tab.Messages[1].Auto, tab.Handoff.Asked.Auto = true, true
 	enter := m.DeliverQueue(tab, time.Now())
 	if enter == nil || !slices.Equal(tab.Messages, []state.Message{findings, next}) {
 		t.Fatalf("the request was not the one typed in: %+v", tab.Messages)
