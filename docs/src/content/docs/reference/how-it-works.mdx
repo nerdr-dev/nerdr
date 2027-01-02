@@ -248,7 +248,8 @@ hooks and its screen: `working` is yellow, `blocked` red, and `idle`,
 is work left running in the background, which the status does not
 separate from the agent's own: copilot reports `working` while a shell
 it started runs on after its turn, and claude's hooks say what commands
-it left running while it reports `done`. So with `1 background /tasks`
+it left running while it reports `done`, or, as from 2.1.358 at the
+latest, `working`; it is at work again once its screen shows it. So with `1 background /tasks`
 on copilot's screen and no work drawn, or commands listed on claude's
 `Stop`, the light is cyan as above; and while claude's `Stop` waits on a
 subagent, a `done` leaves it at work. Copilot has a few seconds after it

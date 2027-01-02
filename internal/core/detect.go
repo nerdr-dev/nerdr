@@ -163,7 +163,7 @@ func (a *Agent) Classify(visible bool, now time.Time) {
 		if a.Tasked {
 			a.Worked = true
 		}
-		if hooked && a.Hook.Processes > 0 || a.ScreenProcesses > 0 {
+		if hooked && a.Hook.Processes > 0 && !a.backToWork(now) || a.ScreenProcesses > 0 {
 			// The turn is over, and only what it left running goes on:
 			// that is not the agent taking up a message sent from the
 			// queue, nor a reason to carry on with a queue a stall paused.
@@ -228,19 +228,43 @@ func (p ProgramStatus) Detect() (detect.State, bool) {
 // going in the background, which the status may not count: claude's turn
 // over with subagents, or commands it started, still running is not done
 // (with commands alone, it is the background's). Work it reports after
-// the hook, as the terminal took the report, is its own again.
+// the hook, as the terminal took the report, is its own again; with
+// commands left running, see backToWork.
 func (a *Agent) programState(reported detect.State) detect.State {
 	if a.Hook.Source == "" || a.Hook.State != detect.Working || a.Hook.Processes == 0 && !a.Hook.Background {
 		return reported
 	}
 	switch {
 	case reported == detect.Working && a.Program.At.After(a.Hook.At):
-		a.Hook.Processes, a.Hook.Background = 0, false
+		if a.Hook.Processes == 0 {
+			a.Hook.Background = false
+		}
 	case reported == detect.Idle:
 		return detect.Working
 	}
 	return reported
 }
+
+// backToWork reports whether an agent whose hooks said its turn is over,
+// with commands left running, is at work again by its own status. The
+// status alone does not say: claude 2.1.358 reports working right after
+// the Stop for as long as they run ("1 shell still running"), at its
+// prompt, and a dev server does not end. So its screen must show the work
+// too, and not the turn's last spinner. An overlay (overlayRule) is not
+// work: it says nothing of the agent under it, and must not pass for it
+// taking up a message sent from the queue.
+func (a *Agent) backToWork(now time.Time) bool {
+	reported, ok := a.Program.Detect()
+	if !ok || reported != detect.Working || !a.Program.At.After(a.Hook.At) || now.Sub(a.Hook.At) < StaleIdle {
+		return false
+	}
+	s := a.ReadScreen()
+	return s.State == detect.Working && s.Visible && s.Rule != overlayRule
+}
+
+// overlayRule is the rule of claude's manifest for what the user opens over
+// the agent, /btw and whatever "esc to close" closes, which it has as work.
+const overlayRule = "btw_overlay_working"
 
 // screenProcesses is how many commands the agent's screen shows it left
 // running in the background once its turn is over, or 0. Copilot's hooks

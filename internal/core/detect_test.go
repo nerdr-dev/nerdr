@@ -261,9 +261,75 @@ func TestProgramStatusWithShellsInTheBackground(t *testing.T) {
 	if c.Classify(false, now); c.Light != StBackground {
 		t.Errorf("claude done with a command running: %s (%s)", c.Light.Label(), c.Why)
 	}
-	c.Pane.Feed([]byte("\x1b]7501;state=working:app=claude-code\x07"))
-	if c.Classify(false, now.Add(time.Second)); c.Light != StWorking || c.Hook.Processes != 0 {
+	c.Pane.Feed([]byte("\x1b[2J\x1b[H✻ Thinking… (3s · esc to interrupt)\x1b]7501;state=working:app=claude-code\x07"))
+	if c.Classify(false, now.Add(StaleIdle)); c.Light != StWorking {
 		t.Errorf("claude at work again: %s with %d (%s)", c.Light.Label(), c.Hook.Processes, c.Why)
+	}
+}
+
+// TestClaudeReportsItsShellsAsWork: claude 2.1.358 reports working right
+// after its Stop while a command it left running goes on. At its prompt it
+// is in the background, and takes the next message, such as a review's
+// findings; it is at work once its screen shows that.
+func TestClaudeReportsItsShellsAsWork(t *testing.T) {
+	const (
+		spinner = "\x1b[2J\x1b[H✻ Thinking… (3s · esc to interrupt)"
+		rule    = "────────────────────────────────────────\r\n"
+		prompt  = "\x1b[2J\x1b[H● ok\r\n✻ Churned for 2s · 1 shell still running\r\n" + rule + "❯ \r\n" + rule + "  ⏵⏵ auto mode on · 1 shell"
+		// "1 shell still running"
+		report = "\x1b]7501;state=working:app=claude-code:msg=MSBzaGVsbCBzdGlsbCBydW5uaW5n\x07"
+	)
+	a := silent(t, state.Message{Text: "findings", Auto: true})
+	a.Agent = agents.Claude
+	a.Tasked = true
+	now := time.Now()
+	a.Hook = HookAuthority{Source: hooks.ClaudeSource, State: detect.Working, At: now, Background: true, Processes: 1}
+	// The report can come before the turn's spinner is off the screen.
+	a.Pane.Feed([]byte(spinner + report))
+	if a.Classify(false, now.Add(50*time.Millisecond)); a.Light != StBackground || a.Hook.Processes != 1 {
+		t.Fatalf("the last spinner: %s with %d (%s)", a.Light.Label(), a.Hook.Processes, a.Why)
+	}
+	if a.AtPrompt() {
+		t.Error("at the prompt with the spinner still there")
+	}
+	a.Pane.Feed([]byte(prompt))
+	time.Sleep(QueueQuiet + 100*time.Millisecond)
+	if a.Classify(false, now.Add(time.Minute)); a.Light != StBackground || a.Hook.Processes != 1 {
+		t.Fatalf("at the prompt: %s with %d (%s)", a.Light.Label(), a.Hook.Processes, a.Why)
+	}
+	if !a.ReadyForMessage(false) {
+		t.Error("the findings are not typed in")
+	}
+	// A dialog the user opens, which no rule knows, is not work.
+	// Nor is it the prompt, whatever the title says.
+	for _, title := range []string{"Claude Code", "✳ Claude Code"} {
+		a.Pane.Feed([]byte("\x1b]0;" + title + "\x07\x1b[2J\x1b[HShell details"))
+		if a.Classify(false, now.Add(time.Minute)); a.Light != StBackground || a.AtPrompt() {
+			t.Errorf("a dialog, title %q: %s, at prompt %v (%s)", title, a.Light.Label(), a.AtPrompt(), a.Why)
+		}
+	}
+	// An overlay the rules take for work holds the queue while open, and
+	// is not the agent taking up a message, nor a reason to carry on with
+	// a paused queue.
+	a.AwaitWork, a.QueuePaused, a.Begun = true, true, false
+	a.Pane.Feed([]byte("\x1b[2J\x1b[H/btw why\r\nEsc to close"))
+	a.Classify(false, now.Add(time.Minute))
+	if a.Reading.Res.Rule != overlayRule {
+		t.Fatalf("the overlay is read by %s", a.Reading.Res.Rule)
+	}
+	if a.Light != StBackground || a.AtPrompt() {
+		t.Errorf("an overlay: %s, at prompt %v (%s)", a.Light.Label(), a.AtPrompt(), a.Why)
+	}
+	a.Pane.Feed([]byte(prompt))
+	if a.Classify(false, now.Add(time.Minute)); a.Light != StBackground || !a.AtPrompt() {
+		t.Errorf("the overlay closed: %s, at prompt %v (%s)", a.Light.Label(), a.AtPrompt(), a.Why)
+	}
+	if !a.AwaitWork || !a.QueuePaused || a.Begun {
+		t.Errorf("the overlay changed the queue: await %v, paused %v, begun %v", a.AwaitWork, a.QueuePaused, a.Begun)
+	}
+	a.Pane.Feed([]byte(spinner))
+	if a.Classify(false, now.Add(time.Minute)); a.Light != StWorking || a.AwaitWork || a.QueuePaused {
+		t.Errorf("at work again: %s, await %v, paused %v (%s)", a.Light.Label(), a.AwaitWork, a.QueuePaused, a.Why)
 	}
 }
 

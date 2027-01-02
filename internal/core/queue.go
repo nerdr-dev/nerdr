@@ -107,14 +107,19 @@ func (a *Agent) ReadyForMessage(holds bool) bool {
 // started still running (StBackground). Claude, codex and the others take a
 // prompt then, and a dev server that never ends would otherwise hold the
 // queue up for good. Raw is the hook's working then, so the screen is what
-// says it is at the prompt.
+// says it is at the prompt: it must show the prompt itself, where the
+// agent's manifest knows it. A screen no rule knows, or known by its title
+// alone, may be a dialog, which a message and its enter would answer.
 func (a *Agent) AtPrompt() bool {
 	switch a.Light {
 	case StIdle, StDone:
 		return a.Raw == detect.Idle
 	case StBackground:
 		r := a.Reading.Res
-		return a.Reading.pane == a.Pane && !r.Skip && r.State == detect.Idle
+		if a.Reading.pane != a.Pane || r.Skip || r.State != detect.Idle {
+			return false
+		}
+		return !detect.For(a.AgentID()).KnowsIdle() || r.Visible && !strings.HasPrefix(r.Rule, "osc_")
 	}
 	return false
 }
