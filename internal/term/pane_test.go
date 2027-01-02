@@ -35,6 +35,22 @@ func TestPaneRunsAndCapturesScreen(t *testing.T) {
 	_ = time.Second
 }
 
+// TestExitedKeepsHowLongItRan: how long a program ran does not grow once
+// it has exited, however late it is asked.
+func TestExitedKeepsHowLongItRan(t *testing.T) {
+	p, err := Start([]string{"sh", "-c", "exit 0"}, t.TempDir(), os.Environ(), 40, 5, func() {})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer p.Close()
+	<-p.Done()
+	_, _, ran := p.Exited()
+	time.Sleep(20 * time.Millisecond)
+	if _, _, later := p.Exited(); later != ran {
+		t.Fatalf("ran %v, then %v", ran, later)
+	}
+}
+
 // TestPaneTakesWhatIsCopied covers OSC 52: what a program copies is kept
 // for the app to put on the clipboard, once, and a query is not.
 func TestPaneTakesWhatIsCopied(t *testing.T) {

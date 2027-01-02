@@ -23,7 +23,10 @@ type Pane struct {
 	started time.Time
 	// exitErr is how the program exited; Screen.mu guards it.
 	exitErr error
-	done    chan struct{}
+	// ran is how long the program ran, once it has exited; Screen.mu
+	// guards it.
+	ran  time.Duration
+	done chan struct{}
 	// readDone is closed when all output has been read, which on some
 	// systems is after the program has exited.
 	readDone chan struct{}
@@ -231,6 +234,7 @@ func (p *Pane) replyLoop() {
 
 func (p *Pane) wait() {
 	err := p.proc.Wait()
+	ran := time.Since(p.started)
 	// Let the last of the output reach the screen before saying the
 	// program is gone; a background child holding the pty open must not
 	// keep the tab waiting, though.
@@ -239,7 +243,7 @@ func (p *Pane) wait() {
 	case <-time.After(time.Second):
 	}
 	p.mu.Lock()
-	p.exited, p.exitErr = true, err
+	p.exited, p.exitErr, p.ran = true, err, ran
 	p.drawGen++
 	p.mu.Unlock()
 	close(p.done)
@@ -256,11 +260,20 @@ func (p *Pane) Done() <-chan struct{} { return p.done }
 // screen is sent to a client in another process, which draws it there.
 func (p *Pane) Watch(on bool) { p.watched.Store(on) }
 
+// ranFor is how long the program has run, or ran until it exited. Screen.mu
+// is held.
+func (p *Pane) ranFor() time.Duration {
+	if p.exited {
+		return p.ran
+	}
+	return time.Since(p.started)
+}
+
 // Exited reports whether the program has exited, how, and how long it ran.
 func (p *Pane) Exited() (bool, error, time.Duration) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	return p.exited, p.exitErr, time.Since(p.started)
+	return p.exited, p.exitErr, p.ranFor()
 }
 
 // Write sends raw input to the program. It does not wait for the program

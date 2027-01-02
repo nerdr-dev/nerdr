@@ -50,7 +50,7 @@ func (p *Pane) ViewInto(v *View, scroll int) {
 	if p.exited {
 		v.Mouse = -1
 	}
-	v.Exited, v.ExitAfter = p.exited, time.Since(p.started)
+	v.Exited, v.ExitAfter = p.exited, p.ranFor()
 	v.ExitErr = ""
 	if p.exitErr != nil {
 		v.ExitErr = p.exitErr.Error()

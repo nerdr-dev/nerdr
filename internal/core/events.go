@@ -23,7 +23,7 @@ func registerEvents(evs ...Event) {
 func init() {
 	registerEvents(
 		ToastMsg(""), NoticeMsg(""), HistoryMsg{}, LightMsg{}, ReviewNewsMsg{}, ReviewMsg{},
-		PaneOpenedMsg{}, PaneClosedMsg{}, PanesMsg{}, LayoutMsg{}, StartedMsg{},
+		PaneOpenedMsg{}, PaneClosedMsg{}, PanesMsg{}, LayoutMsg{}, StartedMsg{}, AgentLeftMsg{},
 		TermsMsg{}, SwitchedMsg{}, SpinoffAskMsg{}, SwitchAskMsg{}, SpinoffPromptMsg{}, IssuesMsg{},
 		IssueNewsMsg{}, IssuesDueMsg{}, PRsMsg{}, PRNewsMsg{}, PRMarkMsg{}, AutoMsg{},
 		OverlapsMsg{}, DetectStartMsg{}, DetectDoneMsg{}, PluginUIStartedMsg{},

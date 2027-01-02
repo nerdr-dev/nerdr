@@ -125,6 +125,9 @@ type (
 	LayoutMsg struct{}
 	// StartedMsg is A's program just started, afresh or again.
 	StartedMsg struct{ A TabRef }
+	// AgentLeftMsg is T's own agent ended by the user (/exit), for the
+	// client to ask whether the tab is to close too.
+	AgentLeftMsg struct{ T TabRef }
 	// TermsMsg is a change in the programs running in T's panes.
 	TermsMsg struct{ T TabRef }
 	// SwitchedMsg is T's agent switched to another kind.
