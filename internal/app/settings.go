@@ -1274,7 +1274,15 @@ func (d *settings) footer(m *Model, w int) []string {
 	if r.kind == sInt || r.kind == sChoice || len(r.choices) > 0 {
 		pairs = append(pairs, "- +", "change")
 	}
-	pairs = append(pairs, "?", "about", "d", "default", "esc", "close")
+	pairs = append(pairs, "?", "about")
+	switch {
+	case r.adds: // nothing there to take out
+	case r.kind == sAlias:
+		pairs = append(pairs, "d", "remove")
+	default:
+		pairs = append(pairs, "d", "default")
+	}
+	pairs = append(pairs, "esc", "close")
 	return append(out, m.withMachineKey(m.keys(pairs...)))
 }
 

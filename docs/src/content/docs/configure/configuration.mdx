@@ -29,7 +29,7 @@ defaults.
 | `?` | Help for it |
 | `enter` | Toggle, cycle or edit it |
 | `-` / `+` | Change a number or a choice |
-| `d` | Restore the default |
+| `d` | Restore the default; on an alias, remove it |
 
 Type a list as words separated by spaces, with quotes around a value
 that has spaces, and a variable as `NAME=value`. Changes are saved at once without rewriting the
@@ -277,7 +277,7 @@ opus = { agent = "claude", model = "opus" }
 Ask for *"a review with chatgpt and opus"*, and both start just as set
 here. Capitals, spaces, dashes and underscores do not matter: "Chat GPT" is
 `chatgpt`. `ctrl+q s` adds, changes and removes them under Aliases, in the
-Agents view.
+Agents view: `enter` on one changes it, and `d` removes it.
 
 - `agent` is the agent it starts, and must be there. `model` is in the
   agent's own name for it; without it, the agent's usual model.
