@@ -393,7 +393,10 @@ func (c *Copy) Exited() (bool, error, time.Duration) {
 	if c.view.ExitErr != "" {
 		err = errors.New(c.view.ExitErr)
 	}
-	return c.view.Exited, err, time.Since(c.started)
+	if c.view.Exited {
+		return true, err, c.view.ExitAfter
+	}
+	return false, err, time.Since(c.started)
 }
 
 func (c *Copy) Busy() bool {

@@ -174,6 +174,11 @@ func (m *Model) Tell(ev core.Event) core.Cmd {
 				pr.Focus(true)
 			}
 		}
+	case core.AgentLeftMsg:
+		m.fleet.Bump()
+		if t := m.fleet.ByRef(ev.T); t != nil {
+			return toCore(m.agentLeft(t))
+		}
 	case core.TermsMsg:
 		m.fleet.Bump()
 		if t := m.fleet.ByRef(ev.T); t != nil {

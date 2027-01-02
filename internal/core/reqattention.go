@@ -149,9 +149,15 @@ func (q Restart) Do(m *Core) Cmd {
 		m.Toast(m.AgentName(t) + ": being moved to another machine; it starts again if the move does not go")
 		return nil
 	}
+	if t.Pane == nil && t.Light == StStarting {
+		return nil // on its way already: it would be started twice
+	}
 	if t.Pane != nil {
+		// Let go of now: the start may take a while, and a look at the
+		// agent meanwhile would take the old program's end for its.
 		old := t.Pane
 		go old.Close()
+		t.Pane = nil
 	}
 	t.FallbackTried = false
 	return m.Start(t, true)

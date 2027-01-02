@@ -78,6 +78,14 @@ them with a model. Agents beside the first are kept with the
 tab and resumed when nerdr starts again, each in its own conversation.
 A tab has at most eight agents beside its first.
 
+Leave an agent with its own command, such as `/exit`, and its pane closes,
+as a terminal's does when its shell exits. When it is the tab's first
+agent, alone in the tab, nerdr asks whether to [close the
+tab](../tabs/#closing-a-tab); `n` keeps it, and `enter` then starts the
+agent again in the same conversation. With other panes open, the first
+agent's pane stays and says how to start it again. An agent that ends with
+an error, or is being reviewed, keeps its pane too.
+
 The tab's light in the tab list, and the waiting list, cover all of its
 agents. Tasks, restarts, switches and reviews are for the agent whose pane
 has the keyboard.

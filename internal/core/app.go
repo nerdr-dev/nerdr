@@ -141,6 +141,9 @@ func (m *Core) DetectAgent(t *Tab, shown bool, now time.Time) Cmd {
 	}
 	if t.Light == StExited && was != StExited {
 		cmds = append(cmds, m.OnExit(t))
+		if !m.Live(t) {
+			return Batch(cmds...) // its pane closed with it
+		}
 	}
 	m.WatchForStarter(t, was, now)
 	if was.AtWork() && (t.Light == StIdle || t.Light == StDone) {
@@ -166,10 +169,17 @@ func (m *Core) DetectAgent(t *Tab, shown bool, now time.Time) Cmd {
 	return Batch(cmds...)
 }
 
+// leftAfter is how long an agent must have run for its end without an
+// error to be the user leaving it (/exit), rather than a start that came
+// to nothing, whose screen says why.
+var leftAfter = 3 * time.Second
+
 // onExit handles an agent that has stopped. One that was resuming an old
 // conversation and died at once most likely could not find it (claude
 // says so and exits when the conversation was never saved): start a new
-// one in its place, once.
+// one in its place, once. One the user left (/exit) has its pane closed,
+// as a terminal's is when its shell exits; the tab's own stays, and the
+// client is told, to ask whether the tab is to close.
 func (m *Core) OnExit(t *Tab) Cmd {
 	if t.Pane == nil {
 		return nil
@@ -195,6 +205,17 @@ func (m *Core) OnExit(t *Tab) Cmd {
 	m.TellStarter(t, how, nil)
 	if t.Tester {
 		m.TesterGone(t.Owner(), t, "has stopped", nil)
+	}
+	if err != nil || ran < leftAfter || m.Quitting || t.ReviewOf != nil || t.Handoff != nil {
+		return nil // with a handoff waited for, CheckHandoff goes on without it
+	}
+	o := t.Owner()
+	if t == o {
+		return m.Tell(AgentLeftMsg{T: m.Ref(t)})
+	}
+	if p := t.PaneOf(); p != nil && t.Review == nil {
+		// One under review keeps its pane: closing it would end the review.
+		return m.ClosePane(o, p, nil)
 	}
 	return nil
 }

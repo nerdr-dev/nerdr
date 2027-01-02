@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/nerdr-dev/nerdr/internal/agents"
 	"github.com/nerdr-dev/nerdr/internal/core"
 
 	tea "charm.land/bubbletea/v2"
@@ -216,5 +217,37 @@ func TestCloseMergedWithAnUntouchedRepository(t *testing.T) {
 		if !strings.Contains(v, want) {
 			t.Fatalf("moved %v: no %q:\n%s", moved, want, v)
 		}
+	}
+}
+
+// TestAgentLeftAsksToCloseTheTab: the only agent of the tab in front left
+// with /exit brings up the close dialog; not with another pane in the tab,
+// while its scrollback is read, nor over a dialog already open.
+func TestAgentLeftAsksToCloseTheTab(t *testing.T) {
+	m := paneModel(t)
+	tb := m.Cur()
+	left := core.AgentLeftMsg{T: m.home().Core.Ref(tb)}
+	m.Tell(left)
+	c, ok := m.dialog.(*closeTab)
+	if !ok || c.t != tb {
+		t.Fatalf("no close dialog: %T", m.dialog)
+	}
+	m.Tell(left)
+	if m.dialog != c {
+		t.Fatal("the open dialog was replaced")
+	}
+	m.dialog = nil
+	m.scrolling = true
+	m.Tell(left)
+	if m.dialog != nil {
+		t.Fatal("asked while the scrollback is read, whose keys would answer")
+	}
+	m.scrolling = false
+	fakeAgent(m, agents.Codex)
+	m.home().Core.NewAgent(tb, agents.Codex)
+	m.focusPane(tb, tb.OwnPane())
+	m.Tell(left)
+	if m.dialog != nil {
+		t.Fatal("asked with another agent in the tab")
 	}
 }

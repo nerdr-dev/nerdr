@@ -264,6 +264,17 @@ func (m *Model) openCloseFor(t *core.Tab) tea.Cmd {
 		tea.Tick(closeWait, func(time.Time) tea.Msg { return closeShowMsg{c} }))
 }
 
+// agentLeft asks about closing t, whose own agent the user has just left
+// (/exit), when that was all there was in it. Only in front, with the
+// keyboard at the agent and not at its scrollback: else the user is at something else, and the
+// agent's pane says how to start it again or close the tab.
+func (m *Model) agentLeft(t *core.Tab) tea.Cmd {
+	if t != m.Cur() || len(t.Panes()) > 1 || m.focus != core.FocusAgent || m.scrolling || m.dialog != nil || m.editor != nil {
+		return nil
+	}
+	return m.openCloseFor(t)
+}
+
 // onCloseInfo has the close dialog of the tab show what closing it would
 // lose.
 func (m *Model) onCloseInfo(msg core.CloseInfoMsg) {
